@@ -1123,6 +1123,10 @@ async function telaRodada() {
 const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
 // Numa decisão do dono (p.sugere), "Não sei" quer dizer: a ovelha sugere e eu confirmo.
 const respostaTxt = (r, p) => (!r.nao_sei ? r.texto : p.sugere ? `Não sei: ${ovelha(p.agente).nome}, sugira você` : "Não sei");
+const ORIGEM = { aceita: "sugestão aceita", ajustada: "sugestão ajustada", recusada: "sugestão recusada" };
+// A sugestão da ovelha, logo abaixo da pergunta.
+const bolhaSugestao = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)} · minha sugestão</small><div class="sug-txt">${esc(p.sugestao.texto)}</div>${p.sugestao.porque ? `<p class="sug-porque">Por quê: ${esc(p.sugestao.porque)}</p>` : ""}</div></div>`; };
+const bolhaPreparando = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>Estou preparando uma sugestão com o que já sei da empresa <span class="rd-dig"><i></i><i></i><i></i></span></div></div>`; };
 
 function rodadaAberta(R, focoIdx = null) {
   const ps = R.perguntas;
@@ -1141,14 +1145,16 @@ function rodadaAberta(R, focoIdx = null) {
     if (k > atual && !p.resposta) return "";
     const t = ovelha(p.agente);
     const q = `<div class="rd-m" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>${esc(p.texto)}</div></div>`;
-    if (!p.resposta || k === atual) return q;
-    return q + `<div class="rd-m eu"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
+    if (!p.resposta || k === atual) return q + (k === atual ? (p.sugestao ? bolhaSugestao(p) : p.rascunho && R.preparando.includes(p.agente) ? bolhaPreparando(p) : "") : "");
+    return q + `<div class="rd-m eu"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}${ORIGEM[p.resposta.origem] ? `<span class="tg">${ORIGEM[p.resposta.origem]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
   }).join("");
   const naoSei = ps.filter((p) => p.quem_sabe);
+  const pendentes = ps.filter((p) => !p.resposta && p.sugestao).length;
   casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}${R.atrasada ? " · atrasada" : ""}</div>
     <h1>Algumas perguntas<br><span>sobre a semana.</span></h1>
-    <p>Responda do jeito que vier. Se não souber, toque em “Não sei”: a ovelha deixa a pergunta pronta para você mandar a quem sabe ou, quando a decisão é sua, sugere e você confirma.</p>
-    <div class="rd-passos">${passos}<span class="tempo">${ps.length - R.faltam} de ${ps.length} respondidas</span></div></section>
+    <p>${R.ia ? "Onde dá, a ovelha já traz a resposta sugerida com o que sabe da empresa: é só confirmar, ajustar ou recusar. " : ""}No que só você sabe, responda do jeito que vier. Se não souber, toque em “Não sei”.</p>
+    <div class="rd-passos">${passos}<span class="tempo">${ps.length - R.faltam} de ${ps.length} respondidas</span></div>
+    ${pendentes > 1 ? `<div class="rd-todas"><button class="btn" id="todas">✓ Aceitar as ${pendentes} sugestões</button><span>Você pode mudar qualquer uma depois.</span></div>` : ""}</section>
     <div class="rd-grade">
       <div class="rd-chat"><div class="rd-msgs" id="msgs">${abertura}${bolhas}</div><div class="rd-resp" id="resp"></div></div>
       <div class="rd-lado">
@@ -1159,6 +1165,22 @@ function rodadaAberta(R, focoIdx = null) {
       </div>
     </div>`, "rodada");
   $$("[data-muda]").forEach((b) => (b.onclick = () => rodadaAberta(R, Number(b.dataset.muda))));
+  if ($("#todas")) $("#todas").onclick = async () => {
+    $("#todas").disabled = true;
+    try { const r = await api("/api/rodada/aceitar-sugestoes", { method: "POST", body: {} }); aviso(`${r.aceitas} sugestões aceitas.`); rodadaAberta(await api("/api/rodada")); }
+    catch (e) { aviso(e.message); $("#todas").disabled = false; }
+  };
+  // Enquanto alguma ovelha prepara as sugestões, a tela confere de novo a cada 4 segundos,
+  // sem apagar o que o dono está escrevendo.
+  clearTimeout(rodadaAberta.t);
+  const confere = async () => {
+    if (location.pathname !== "/rodada") return;
+    // Se o dono está escrevendo, espera mais um pouco.
+    const campo = $("#resp textarea, #resp input");
+    if ($("#resp[data-ajustando]") || (campo && campo.value.trim())) { rodadaAberta.t = setTimeout(confere, 4000); return; }
+    try { rodadaAberta(await api("/api/rodada"), focoIdx); } catch { rodadaAberta.t = setTimeout(confere, 8000); }
+  };
+  if (R.preparando.length) rodadaAberta.t = setTimeout(confere, 4000);
   $$("[data-copia]").forEach((b) => (b.onclick = () => copiar(b.dataset.copia, "Pergunta copiada.")));
   const msgs = $("#msgs");
   msgs.scrollTop = msgs.scrollHeight;
@@ -1176,11 +1198,13 @@ function rodadaAberta(R, focoIdx = null) {
   respostaDe(R, ps[atual], resp);
 }
 
-function respostaDe(R, p, el) {
+function respostaDe(R, p, el, ajustando = false) {
+  const origem = ajustando ? { origem: "ajustada" } : {};
+  if (ajustando) el.dataset.ajustando = "1"; else delete el.dataset.ajustando;
   const envia = async (corpo) => {
     $$("button", el).forEach((b) => (b.disabled = true));
     try {
-      const r = await api("/api/rodada/resposta", { method: "POST", body: { agente: p.agente, pergunta: p.id, ...corpo } });
+      const r = await api("/api/rodada/resposta", { method: "POST", body: { agente: p.agente, pergunta: p.id, ...origem, ...corpo } });
       if (r.quem_sabe) aviso("Deixei a pergunta pronta ao lado, para mandar a quem sabe.");
       if (r.sugere) aviso(`Combinado: ${maiuscula(oA(ovelha(p.agente)))} sugere na entrega, e você confirma.`);
       rodadaAberta(await api("/api/rodada"));
@@ -1192,9 +1216,17 @@ function respostaDe(R, p, el) {
     el.innerHTML = `<p class="rd-q">Como você sabe?</p><div class="rd-ops">${Object.entries(PROVA).map(([k, n]) => `<button class="rd-op" data-p="${k}">${n}</button>`).join("")}</div>`;
     $$("[data-p]", el).forEach((b) => (b.onclick = () => envia({ texto, prova: b.dataset.p })));
   };
-  const valor = p.resposta && !p.resposta.nao_sei ? p.resposta.texto : "";
-  const ajuda = p.ajuda ? `<small class="rd-ajuda">${esc(p.ajuda)}</small>` : "";
-  const nsei = `<button class="rd-op nsei" id="nsei">${p.sugere ? `Não sei: ${esc(ovelha(p.agente).nome)}, sugira você` : "Não sei"}</button>`;
+  // A ovelha já sugeriu: o dono confirma, ajusta ou recusa, sem escrever.
+  if (p.sugestao && !p.resposta && !ajustando) {
+    el.innerHTML = `<div class="rd-ops sug-ops"><button class="rd-op sim" id="sug-sim">✓ Isso mesmo</button><button class="rd-op" id="sug-aj">Ajustar</button><button class="rd-op nsei" id="sug-nao">Não se aplica</button></div>`;
+    $("#sug-sim", el).onclick = () => envia({ texto: p.sugestao.texto, origem: "aceita" });
+    $("#sug-nao", el).onclick = () => envia({ origem: "recusada" });
+    $("#sug-aj", el).onclick = () => respostaDe(R, p, el, true);
+    return;
+  }
+  const valor = p.resposta && !p.resposta.nao_sei ? p.resposta.texto : ajustando && p.tipo !== "opcoes" ? p.sugestao.texto : "";
+  const ajuda = p.ajuda && !ajustando ? `<small class="rd-ajuda">${esc(p.ajuda)}</small>` : "";
+  const nsei = ajustando ? "" : `<button class="rd-op nsei" id="nsei">${p.sugere ? `Não sei: ${esc(ovelha(p.agente).nome)}, sugira você` : "Não sei"}</button>`;
   if (p.tipo === "opcoes") {
     el.innerHTML = `<div class="rd-ops">${p.opcoes.map((o, k) => `<button class="rd-op" data-o="${k}">${esc(o)}</button>`).join("")}${nsei}</div>${ajuda}<div id="det"></div>`;
     $$("[data-o]", el).forEach((b) => (b.onclick = () => {
@@ -1212,7 +1244,7 @@ function respostaDe(R, p, el) {
     ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) f.requestSubmit(); };
     f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (v) pedeProva(v); else aviso("Escreva a resposta, ou toque em “Não sei”."); };
   }
-  $("#nsei", el).onclick = () => envia({ nao_sei: true });
+  if ($("#nsei", el)) $("#nsei", el).onclick = () => envia({ nao_sei: true });
 }
 
 function rodadaPreparando(R) {

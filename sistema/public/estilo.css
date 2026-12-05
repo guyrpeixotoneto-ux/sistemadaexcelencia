@@ -852,3 +852,11 @@ details.caixa-cc p{margin:10px 0 0}
 .com-importa.solta{outline:2px dashed var(--indigo);outline-offset:4px}
 #diag-le{cursor:pointer}#diag-le.ocupado{opacity:.6;pointer-events:none}
 @media (max-width:700px){.com-importa-dica{display:none}}
+
+/* A sugestão da ovelha na rodada */
+.rd-m.rd-sug .b{background:#fff;border:2px dashed color-mix(in srgb,var(--c) 45%,transparent);border-radius:16px 16px 16px 4px}
+.rd-sug .sug-txt{font-weight:600;color:var(--marinho)}
+.rd-sug .sug-porque{margin:6px 0 0;font-size:13.5px;color:#6b6880;white-space:normal}
+.sug-ops .rd-op.sim{background:var(--indigo);color:#fff;border-color:var(--indigo);font-weight:700}
+.rd-todas{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.rd-todas span{font-size:13.5px;opacity:.8}

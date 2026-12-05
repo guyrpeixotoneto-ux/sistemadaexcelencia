@@ -23,7 +23,12 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    ativada, as de toda semana depois). "Não sei" numa pergunta de fato deixa
    uma mensagem pronta para mandar a quem sabe; numa decisão do dono, a ovelha
    sugere na entrega e o dono confirma. Algumas perguntas pedem "Eu vi / Me contaram / Tenho
-   prova". Ao fechar, cada ovelha faz a sua entrega (`entregaDaRodada` em
+   prova". Na montagem, a ovelha sugere a resposta primeiro: ao abrir a
+   rodada, ela lê o cérebro, o Começar e o Diagnóstico e deixa uma sugestão
+   nas perguntas de rascunho (`rascunho` em `perguntas.js`, `sugestoesDaRodada`
+   em `ia.js`, tabela `sugestoes`). O dono toca em "Isso mesmo", "Ajustar" ou
+   "Não se aplica", ou aceita todas de uma vez; a entrega sabe o que veio de
+   sugestão (coluna `respostas.origem`). Ao fechar, cada ovelha faz a sua entrega (`entregaDaRodada` em
    `ia.js`) e o Shepherd resume a semana e sugere a coisa mais importante.
    Sem a chave da API, a rodada fecha guardando as respostas.
 3. **Seu time** (`/time/<ovelha>`): ativa ou apagada, as entregas, as perguntas,

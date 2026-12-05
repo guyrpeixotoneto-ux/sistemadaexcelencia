@@ -6,7 +6,7 @@ import QRCode from "qrcode";
 import { randomBytes } from "node:crypto";
 import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
-import { iaLigada, entregaDaRodada } from "./ia.js";
+import { iaLigada, entregaDaRodada, sugestoesDaRodada } from "./ia.js";
 import { emailLigado, enviaEmail } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
 import { leDiagnostico } from "./diagnostico.js";
@@ -153,29 +153,74 @@ async function perguntasDe(licencaId, rodada, marco) {
 
 async function leRodada(licencaId, rodada, marco, md) {
   const perguntas = await perguntasDe(licencaId, rodada, marco);
-  const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei FROM respostas WHERE rodada_id = $1", [rodada.id]);
+  const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei, origem FROM respostas WHERE rodada_id = $1", [rodada.id]);
   const { rows: ent } = await q("SELECT id, agente, texto, propostas, engate, aprovada_em FROM entregas WHERE rodada_id = $1", [rodada.id]);
+  const { rows: sug } = await q("SELECT agente, estado, itens FROM sugestoes WHERE rodada_id = $1", [rodada.id]);
   const chave = (r) => r.agente + "/" + (r.pergunta ?? r.id);
   const respostas = Object.fromEntries(resp.map((r) => [chave(r), r]));
+  const sugestao = (p) => p.rascunho ? sug.find((s) => s.agente === p.agente && s.estado === "pronta")?.itens.find((i) => i.pergunta === p.id) || null : null;
   const faltam = perguntas.filter((p) => !respostas[chave(p)]).length;
   const semana = isoData(rodada.semana);
+  // As ovelhas que ainda estão escrevendo as sugestões das perguntas sem resposta.
+  const preparando = sug.filter((s) => s.estado === "preparando" && perguntas.some((p) => p.agente === s.agente && p.rascunho && !respostas[chave(p)])).map((s) => s.agente);
   return {
     id: rodada.id, semana, semana_br: dataBR(semana), atrasada: semana < segundaDe(), estado: rodada.estado, prioridade: rodada.prioridade,
     resumo_html: md(rodada.resumo || ""), erro: rodada.erro,
-    perguntas: perguntas.map((p) => ({ ...p, resposta: respostas[chave(p)] || null, quem_sabe: respostas[chave(p)]?.nao_sei ? paraQuemSabe(p) : null })),
-    faltam,
+    perguntas: perguntas.map((p) => ({ ...p, resposta: respostas[chave(p)] || null, quem_sabe: respostas[chave(p)]?.nao_sei ? paraQuemSabe(p) : null, sugestao: sugestao(p) })),
+    faltam, preparando,
     entregas: ORDEM.map((s) => ent.find((e) => e.agente === s)).filter(Boolean).map((e) => ({ ...e, html: md(e.texto) })),
   };
 }
 
-const linhaResposta = (p, r) => `- ${p.texto}\n  → ${r ? (r.nao_sei ? (p.sugere ? "NÃO SEI: é uma decisão do dono, e ele quer que você sugira. Sugira, deixando claro que é sugestão para ele confirmar" : "NÃO SEI (o dono vai perguntar a quem sabe)") : r.texto || "(em branco)") + (r.prova ? ` [${PROVAS[r.prova] || r.prova}]` : "") : "(sem resposta)"}`;
+const ORIGEM = { aceita: " [sugestão da ovelha, aceita pelo dono]", ajustada: " [sugestão da ovelha, ajustada pelo dono]", recusada: " [o dono recusou a sugestão da ovelha: não se aplica]" };
+const linhaResposta = (p, r) => `- ${p.texto}\n  → ${r ? (r.nao_sei ? (p.sugere ? "NÃO SEI: é uma decisão do dono, e ele quer que você sugira. Sugira, deixando claro que é sugestão para ele confirmar" : "NÃO SEI (o dono vai perguntar a quem sabe)") : r.texto || "(em branco)") + (r.prova ? ` [${PROVAS[r.prova] || r.prova}]` : "") + (ORIGEM[r.origem] || "") : "(sem resposta)"}`;
+
+// ---------- As sugestões ao abrir a rodada ----------
+// Cada ovelha com perguntas de rascunho ainda sem resposta escreve as suas sugestões, em segundo plano.
+// Uma vez por rodada; se deu erro (ou ficou presa), tenta de novo depois de alguns minutos.
+export async function preparaSugestoes({ C, licenca, rodada, marco, cerebroMd }) {
+  if (!iaLigada() || rodada.estado !== "aberta") return;
+  const perguntas = await perguntasDe(licenca.id, rodada, marco);
+  const { rows: resp } = await q("SELECT agente, pergunta FROM respostas WHERE rodada_id = $1", [rodada.id]);
+  const respondida = (p) => resp.some((r) => r.agente === p.agente && r.pergunta === p.id);
+  const slugs = [...new Set(perguntas.filter((p) => p.rascunho && !respondida(p)).map((p) => p.agente))];
+  for (const slug of slugs) {
+    const { rows: [vez] } = await q(
+      `INSERT INTO sugestoes (rodada_id, agente) VALUES ($1, $2)
+       ON CONFLICT (rodada_id, agente) DO UPDATE SET estado = 'preparando', itens = '[]'::jsonb, criado_em = now()
+         WHERE (sugestoes.estado = 'erro' AND sugestoes.criado_em < now() - interval '10 minutes')
+            OR (sugestoes.estado = 'preparando' AND sugestoes.criado_em < now() - interval '5 minutes')
+       RETURNING agente`, [rodada.id, slug]);
+    if (!vez) continue; // já está pronta ou alguém já está preparando
+    const a = C.agentes.find((x) => x.slug === slug);
+    const ps = perguntas.filter((p) => p.agente === slug && p.rascunho && !respondida(p));
+    const empresa = licenca.cerebro?.empresa || licenca.empresa;
+    const contexto = `<cerebro_da_empresa>\n${cerebroMd}\n\n${marcoMd(marco)}\n</cerebro_da_empresa>`;
+    const mensagem = `Rodada da semana de ${dataBR(isoData(rodada.semana))}. É a sua primeira rodada no time do dono: a fase de MONTAGEM.
+
+## As perguntas para você sugerir a resposta
+${ps.map((p) => `- id "${p.id}": ${p.texto}${p.tipo === "opcoes" ? `\n  Opções: ${p.opcoes.map((o) => `"${o.replace("…", "")}"`).join(", ")}` : ""}${p.ajuda ? `\n  (o que o dono vê de ajuda: ${p.ajuda})` : ""}`).join("\n")}
+
+## O que a sua parte precisa deixar pronto (o critério para liberar a próxima ovelha)
+${LIBERA[slug]}
+
+Escreva agora as sugestões. Pule só a pergunta em que você não teria nada concreto a sugerir sem inventar.`;
+    sugestoesDaRodada({ agente: a, empresa, contexto, mensagem })
+      .then((r) => q("UPDATE sugestoes SET estado = 'pronta', itens = $3, tokens_entrada = $4, tokens_saida = $5 WHERE rodada_id = $1 AND agente = $2",
+        [rodada.id, slug, JSON.stringify(r.sugestoes.filter((s) => ps.some((p) => p.id === s.pergunta))), r.entrada, r.saida]))
+      .catch(async (err) => {
+        console.error("sugestões:", slug, err?.status || "", err?.message);
+        await q("UPDATE sugestoes SET estado = 'erro' WHERE rodada_id = $1 AND agente = $2", [rodada.id, slug]).catch(() => {});
+      });
+  }
+}
 
 // Fecha a rodada: cada ovelha ativa faz a sua entrega; o Shepherd junta e sugere a coisa mais importante da semana.
 export async function processaRodada({ C, licenca, rodadaId, cerebroMd }) {
   const { rows: [rodada] } = await q(`SELECT ${COLS} FROM rodadas WHERE id = $1`, [rodadaId]);
   const marco = await leMarco(licenca.id);
   const perguntas = await perguntasDe(licenca.id, rodada, marco.dados);
-  const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei FROM respostas WHERE rodada_id = $1", [rodadaId]);
+  const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei, origem FROM respostas WHERE rodada_id = $1", [rodadaId]);
   const r = (p) => resp.find((x) => x.agente === p.agente && x.pergunta === p.id);
   const empresa = licenca.cerebro?.empresa || licenca.empresa;
   const contexto = `<cerebro_da_empresa>\n${cerebroMd}\n\n${marcoMd(marco.dados)}\n</cerebro_da_empresa>`;
@@ -446,6 +491,11 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     const marco = await leMarco(req.licenca.id);
     if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar.", comecar: true });
     const r = await rodadaAtual(req.licenca.id);
+    // Rodada aberta, com a API ligada: as ovelhas preparam as sugestões (em segundo plano).
+    if (r.estado === "aberta" && iaLigada()) {
+      const cer = await leCerebro(req.licenca);
+      await preparaSugestoes({ C, licenca: { ...req.licenca, cerebro: cer.dados }, rodada: r, marco: marco.dados, cerebroMd: cerebroMd(cer.dados, cer.versao) });
+    }
     res.json({ ...(await leRodada(req.licenca.id, r, marco.dados, md)), ia: iaLigada() });
   }));
 
@@ -458,13 +508,32 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     const p = (await perguntasDe(req.licenca.id, r, marco.dados)).find((x) => x.agente === agente && x.id === pergunta);
     if (!p) return res.status(404).json({ erro: "Pergunta não encontrada." });
     const naoSei = req.body?.nao_sei === true;
-    const texto = naoSei ? "" : String(req.body?.texto || "").trim().slice(0, 8000);
+    // Resposta que veio da sugestão da ovelha: aceita como está, ajustada pelo dono ou recusada.
+    const origem = !naoSei && p.rascunho && ["aceita", "ajustada", "recusada"].includes(req.body?.origem) ? req.body.origem : null;
+    const texto = naoSei ? "" : origem === "recusada" ? "Não se aplica" : String(req.body?.texto || "").trim().slice(0, 8000);
     if (!naoSei && !texto) return res.status(400).json({ erro: "Escreva a resposta, ou escolha “Não sei”." });
     const prova = naoSei ? null : PROVAS[req.body?.prova] ? req.body.prova : null;
-    await q(`INSERT INTO respostas (rodada_id, agente, pergunta, texto, prova, nao_sei) VALUES ($1,$2,$3,$4,$5,$6)
-             ON CONFLICT (rodada_id, agente, pergunta) DO UPDATE SET texto = $4, prova = $5, nao_sei = $6, criado_em = now()`,
-      [r.id, agente, pergunta, texto, prova, naoSei]);
+    await q(`INSERT INTO respostas (rodada_id, agente, pergunta, texto, prova, nao_sei, origem) VALUES ($1,$2,$3,$4,$5,$6,$7)
+             ON CONFLICT (rodada_id, agente, pergunta) DO UPDATE SET texto = $4, prova = $5, nao_sei = $6, origem = $7, criado_em = now()`,
+      [r.id, agente, pergunta, texto, prova, naoSei, origem]);
     res.json({ ok: true, quem_sabe: naoSei ? paraQuemSabe(p) : null, sugere: naoSei && !!p.sugere });
+  }));
+
+  // "Aceitar todas": cada sugestão pronta, de pergunta ainda sem resposta, vira a resposta do dono.
+  app.post("/api/rodada/aceitar-sugestoes", exige, assincrono(async (req, res) => {
+    const marco = await leMarco(req.licenca.id);
+    if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar." });
+    const r = await rodadaAtual(req.licenca.id);
+    if (r.estado !== "aberta") return res.status(409).json({ erro: "Esta rodada já foi fechada." });
+    const l = await leRodada(req.licenca.id, r, marco.dados, md);
+    const so = req.body?.agente ? String(req.body.agente) : null;
+    let n = 0;
+    for (const p of l.perguntas) {
+      if (p.resposta || !p.sugestao || (so && p.agente !== so)) continue;
+      await q(`INSERT INTO respostas (rodada_id, agente, pergunta, texto, origem) VALUES ($1,$2,$3,$4,'aceita') ON CONFLICT DO NOTHING`, [r.id, p.agente, p.id, p.sugestao.texto]);
+      n++;
+    }
+    res.json({ ok: true, aceitas: n });
   }));
 
   app.post("/api/rodada/fechar", exige, assincrono(async (req, res) => {

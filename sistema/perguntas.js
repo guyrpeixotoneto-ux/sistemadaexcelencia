@@ -167,10 +167,12 @@ const PARA_QUEM_SABE = {
 };
 // As decisões do dono: no "Não sei", a ovelha sugere na entrega e o dono confirma.
 const A_OVELHA_SUGERE = new Set([
-  "aurora-rotina/poucas", "aurora-rotina/onde", "mimosa-equipe/proxima", "mimosa-equipe/conversas",
+  "aurora-rotina/poucas", "aurora-rotina/modelo", "aurora-rotina/onde", "mimosa-equipe/proxima", "mimosa-equipe/conversas",
   "clara-cliente/momento", "clara-cliente/quem", "firmina-acoes/gestao", "lupita-auditoria/quem", "lupita-auditoria/quando",
   "estrela-meta/meta", "estrela-meta/certa",
 ]);
+// Perguntas de montagem que não são decisão, mas que a ovelha consegue rascunhar para o dono conferir.
+const RASCUNHO = new Set(["aurora-rotina/lembrar", "mimosa-equipe/donos", "clara-cliente/canais", "estrela-meta/fonte"]);
 // A diária da Aurora existe nas duas fases: na montagem é uma decisão (que horário), toda semana é um fato.
 // A alavanca da Estrela também: na montagem é decisão, toda semana é fato.
 for (const [agente, fases] of Object.entries(PERGUNTAS))
@@ -180,6 +182,10 @@ for (const [agente, fases] of Object.entries(PERGUNTAS))
       const decisao = A_OVELHA_SUGERE.has(k) || (fase === "montagem" && ["aurora-rotina/diaria", "estrela-meta/alavanca"].includes(k));
       if (decisao) p.sugere = true;
       else p.pergunte = PARA_QUEM_SABE[k];
+      // A ovelha adianta uma sugestão ao abrir a rodada: nas decisões do dono e nas perguntas
+      // de montagem que dá para rascunhar a partir da empresa, do ponto de partida e do Diagnóstico.
+      // Os fatos da semana (o que aconteceu, os números) continuam sendo perguntados.
+      if (fase === "montagem" && (decisao || RASCUNHO.has(k))) p.rascunho = true;
     }
 
 // A pergunta pronta para o dono mandar a quem sabe. Numa decisão do dono, não há mensagem: a ovelha sugere.

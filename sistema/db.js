@@ -144,6 +144,20 @@ export async function criaSchema() {
       criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS pesquisa_respostas_token ON pesquisa_respostas(token, criado_em);
+    -- As sugestões que cada ovelha prepara ao abrir a rodada, para o dono só confirmar.
+    -- itens: [{"pergunta":"poucas","texto":"...","porque":"..."}]. estado: preparando, pronta ou erro.
+    CREATE TABLE IF NOT EXISTS sugestoes (
+      rodada_id   INTEGER NOT NULL REFERENCES rodadas(id) ON DELETE CASCADE,
+      agente      TEXT NOT NULL,
+      estado      TEXT NOT NULL DEFAULT 'preparando' CHECK (estado IN ('preparando','pronta','erro')),
+      itens       JSONB NOT NULL DEFAULT '[]'::jsonb,
+      tokens_entrada INTEGER NOT NULL DEFAULT 0,
+      tokens_saida   INTEGER NOT NULL DEFAULT 0,
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (rodada_id, agente)
+    );
+    -- De onde veio a resposta: escrita pelo dono (NULL), a sugestão aceita, ajustada ou recusada.
+    ALTER TABLE respostas ADD COLUMN IF NOT EXISTS origem TEXT;
     CREATE TABLE IF NOT EXISTS lembretes (
       licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
       tipo        TEXT NOT NULL,

@@ -122,7 +122,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -444,14 +444,17 @@ comBanco("API", () => {
   test("o fechamento com IA: cada ovelha entrega e o Shepherd sugere a prioridade", async () => {
     const http = await import("node:http");
     const pedidos = [];
+    const sugeridos = [];
     const fake = http.createServer((req, res) => {
       let corpo = "";
       req.on("data", (c) => (corpo += c));
       req.on("end", () => {
         const b = JSON.parse(corpo);
-        pedidos.push(b);
         const quem = b.system[0].text.match(/Você é (?:o|a) (\w+)/)[1];
-        const texto = `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
+        // As sugestões da rodada: sugere a resposta de cada pergunta listada na mensagem.
+        const ids = /SUA SUGESTÃO/.test(b.system[0].text) ? [...b.messages[0].content.matchAll(/- id "([^"]+)"/g)].map((m) => m[1]) : null;
+        if (ids) sugeridos.push({ quem, ids }); else pedidos.push(b);
+        const texto = ids ? "```json\n" + JSON.stringify({ sugestoes: [...ids.map((id) => ({ pergunta: id, texto: "Sugestão " + id, porque: "porque Padrão está em 22%" })), { pergunta: "inventada", texto: "x" }] }) + "\n```" : `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         const ev = (tipo, d) => res.write(`event: ${tipo}\ndata: ${JSON.stringify({ type: tipo, ...d })}\n\n`);
         ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: b.model, content: [], stop_reason: null, usage: { input_tokens: 100, output_tokens: 0 } } });
@@ -475,7 +478,34 @@ comBanco("API", () => {
       assert.deepEqual(mz.diagnostico, { rotina: 42, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 });
       assert.equal(mz.diagnostico_total, 62);
       assert.equal(mz.diagnostico_estagio, "Sincronização");
-      const rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      // Ao abrir a rodada, as ovelhas preparam as sugestões das perguntas de rascunho.
+      let rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.ok(rod.preparando.length > 0);
+      for (let i = 0; i < 50 && rod.preparando.length; i++) {
+        await new Promise((ok) => setTimeout(ok, 50));
+        rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      }
+      assert.deepEqual(rod.preparando, []);
+      assert.ok(sugeridos.length > 0);
+      // A Aurora já foi respondida num teste anterior: só a Mimosa sugere, e só as perguntas de rascunho.
+      assert.deepEqual(sugeridos.map((x) => x.quem), ["Mimosa"]);
+      assert.deepEqual(sugeridos[0].ids, ["donos", "proxima"]);
+      const comSug = rod.perguntas.filter((p) => p.sugestao);
+      assert.ok(comSug.length >= 2);
+      assert.ok(comSug.every((p) => p.rascunho && p.sugestao.texto === "Sugestão " + p.id && /22%/.test(p.sugestao.porque)));
+      assert.ok(!rod.perguntas.some((p) => p.sugestao && p.id === "inventada"));
+      // Abrir de novo não pede as sugestões outra vez.
+      const vezes = sugeridos.length;
+      await chama("m", "GET", "/api/rodada");
+      assert.equal(sugeridos.length, vezes);
+      // Uma é recusada ("Não se aplica"); as outras, aceitas de uma vez.
+      const recusa = await chama("m", "POST", "/api/rodada/resposta", { agente: comSug[0].agente, pergunta: comSug[0].id, origem: "recusada" });
+      assert.equal(recusa.status, 200);
+      const todas = await chama("m", "POST", "/api/rodada/aceitar-sugestoes", {});
+      assert.equal(todas.corpo.aceitas, comSug.length - 1);
+      rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(rod.perguntas.find((p) => p.id === comSug[0].id && p.agente === comSug[0].agente).resposta.origem, "recusada");
+      assert.equal(rod.perguntas.find((p) => p.id === comSug[1].id && p.agente === comSug[1].agente).resposta.texto, "Sugestão " + comSug[1].id);
       for (const p of rod.perguntas.filter((x) => !x.resposta))
         await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta " + p.id });
       const f = await chama("m", "POST", "/api/rodada/fechar", {});
@@ -499,6 +529,10 @@ comBanco("API", () => {
       assert.match(pedidos[0].system[1].text, /Relatório do Diagnóstico da Excelência \(importado pelo dono[^\n]*\n[\s\S]*Padrão\s+22%/);
       assert.match(pedidos[0].messages[0].content, /Resposta de lembrar|Resposta lembrar/);
       assert.equal(pedidos[0].system[0].cache_control.type, "ephemeral");
+      // A entrega sabe o que veio de sugestão aceita e o que foi recusado.
+      const todasMsgs = pedidos.map((p) => p.messages[0].content).join("\n");
+      assert.match(todasMsgs, /Sugestão [^\n]*aceita pelo dono/);
+      assert.match(todasMsgs, /Não se aplica[^\n]*recusou/);
       // A Aurora disse que está pronta: a Mimosa passa a ser a recomendada... e a Clara, a próxima.
       const m = (await chama("m", "GET", "/api/motor")).corpo;
       assert.equal(m.time.find((t) => t.slug === "aurora-rotina").pronta, true);
