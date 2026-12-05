@@ -83,8 +83,9 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    "atrasada", e a página da ovelha mostra as atrasadas dela no topo.
 3. **Seu time** (`/time/<ovelha>`): ativa ou apagada, as ações dela no plano, as
    entregas, as perguntas, o critério para liberar a próxima e o botão Ativar.
-   Embaixo, "Como ela trabalha" (Visão geral, Como trabalha, Arquivos e modelos,
-   Resultado esperado), sem sair da página; instalar no Claude segue à parte. As ovelhas entram uma de
+   Logo abaixo do cabeçalho, as abas: No seu time (abre primeiro), Entender
+   (Visão geral, Como trabalha, Arquivos e modelos, Resultado esperado), Usar e
+   Instalar no Claude, as mesmas de `/agentes/<ovelha>`, sem sair da página. As ovelhas entram uma de
    cada vez; ativar antes de a anterior pegar mostra o aviso do Shepherd e a
    decisão é do dono. A Clara e a Mimosa têm o link e o QR da pesquisa
    (`/p/<token>`, página pública): clientes com nota, motivo e contato

@@ -1916,7 +1916,9 @@ async function telaTime(slug) {
   const m = estado.motor, t = ovelha(slug);
   if (!t) return ir("/", true);
   const a = r.agentes.find((x) => x.slug === slug);
-  const [info, P] = await Promise.all([api(`/api/ovelhas/${slug}/entregas`), m.plano && slug !== "shepherd" ? api("/api/plano").catch(() => null) : null]);
+  const [info, P, ag] = await Promise.all([api(`/api/ovelhas/${slug}/entregas`), m.plano && slug !== "shepherd" ? api("/api/plano").catch(() => null) : null,
+    api(`/api/agentes/${slug}`).catch(() => null)]);
+  if (ag) estado.agentes[slug] = ag;
   const noPlano = P?.plano ? cartaoNoPlano(P, slug) : "";
   const dep = t.depende ? ovelha(t.depende.slug) : null;
   const ela = slug === "shepherd" ? "ele" : "ela";
@@ -1948,38 +1950,53 @@ async function telaTime(slug) {
         <div class="cartao"><span class="kick">Na rodada, ${ela} pergunta</span>${listaPerg || `<p class="rd-vazio">Abre a rodada toda segunda e, no fim, resume a semana.</p>`}</div>
         ${t.libera ? `<div class="cartao"><span class="kick">Para liberar a próxima</span><p>${esc(t.libera)}</p><p class="ent-eng ${t.pronta ? "ok" : ""}">${t.pronta ? "✓ Já pegou." : "Ainda não pegou."} ${esc(t.motivo || "")}</p></div>` : ""}
         <div class="cartao"><span class="kick">Conversar</span><p>Quer pedir algo fora da rodada? Converse com ${esc(oA(t))} aqui no portal.</p>
-          <a class="btn peq" href="/agentes/${slug}/usar/conversar" data-ir style="background:var(--cor)">Conversar ${I.seta}</a>
-          <a class="btn fantasma peq" href="/agentes/${slug}/instalar" data-ir>Usar no seu Claude</a></div>
+          <a class="btn peq" href="/agentes/${slug}/usar/conversar" data-ir data-ov-ir="usar/conversar" style="background:var(--cor)">Conversar ${I.seta}</a>
+          <a class="btn fantasma peq" href="/agentes/${slug}/instalar" data-ir data-ov-ir="instalar">Usar no seu Claude</a></div>
       </div></div>`;
   }
   casca(`<div style="${corVars(t)}"><section class="ag-cab ${t.ativa ? "" : "ag-trava"}"><div><div class="kick">${kick}</div>
     <h1>${esc(t.nome)} <span>· ${esc(t.engrenagem)}</span></h1><p>${esc(PAPEL[slug] || a?.o_que_faz || "")}</p>
     <div class="chips"><span class="chip ${t.ativa ? "verde" : ""}">${t.ativa ? "✓ No seu time" : "Apagada"}</span>${t.ativa && t.pronta && slug !== "shepherd" ? `<span class="chip verde">✓ Pegou</span>` : ""}
-      <button type="button" class="chip" id="ir-conhecer">Como ${ela} trabalha</button></div></div>
-    <img src="/img/${t.imagem}" alt="${esc(t.nome)}"></section>${corpo}
-    <section class="ov-conhecer" id="conhecer"><div class="titulo-sec"><div><span class="kick">Para conhecer melhor</span><h2>Como ${esc(oA(t))} trabalha</h2></div>
-      <a class="btn fantasma peq" href="/agentes/${slug}/instalar" data-ir>Usar no seu Claude</a></div>
-      <div id="subabas"></div><div id="aba"><p class="rd-vazio">Carregando…</p></div></section></div>`, slug);
+      </div></div>
+    <img src="/img/${t.imagem}" alt="${esc(t.nome)}"></section>
+    ${ag ? abasDaOvelha(ag) : ""}
+    <div id="ov-subs"></div><div id="ov-time">${corpo}</div><div id="ov-aba" hidden></div></div>`, slug);
   ligaEntregas();
   if ($("#ativar")) $("#ativar").onclick = () => ativaOvelha(t);
   if ($("#pesq")) carregaPesquisa(slug === "clara-cliente" ? "cliente" : "equipe", $("#pesq"));
   ligaAcoes();
-  $("#ir-conhecer").onclick = () => $("#conhecer").scrollIntoView({ behavior: "smooth", block: "start" });
-  conhecer(slug);
+  if (ag) $$("#ov-abas button").forEach((b) => (b.onclick = () => (b.classList.contains("travada") ? aviso(`Libera depois ${deX(ag.depende)}.`) : abaDaOvelha(ag, b.dataset.ov))));
+  // Os atalhos do cartão Conversar abrem a aba aqui mesmo, sem sair da página.
+  if (ag) $$("[data-ov-ir]").forEach((l) => l.addEventListener("click", (e) => {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const [aba, sub] = l.dataset.ovIr.split("/");
+    abaDaOvelha(ag, aba, sub);
+    $("#ov-abas").scrollIntoView({ behavior: "smooth", block: "start" });
+  }, true));
 }
 
-// "Como ela trabalha" fica na própria página da ovelha, abaixo do trabalho dela: as mesmas
-// quatro partes do Entender, sem sair do seu time. Instalar no Claude segue à parte (opcional).
-async function conhecer(slug, sub = "visao-geral") {
-  try {
-    const a = estado.agentes[slug] || (estado.agentes[slug] = await api(`/api/agentes/${slug}`));
-    const el = $("#conhecer #aba");
-    if (!el) return;
-    $("#conhecer #subabas").innerHTML = `<div class="subabas">${SUBS.entender.map(([k, n]) => `<button data-sub="${k}" class="${k === sub ? "on" : ""}">${n}</button>`).join("")}</div>`;
-    $$("#conhecer #subabas button").forEach((b) => (b.onclick = () => conhecer(slug, b.dataset.sub)));
-    el.innerHTML = "";
-    ({ "visao-geral": abaVisao, arquitetura: abaArquitetura, templates: abaTemplates, "resultado-esperado": abaResultado })[sub](a, el);
-  } catch { const el = $("#conhecer #aba"); if (el) el.innerHTML = `<p class="rd-vazio">Não deu para carregar agora.</p>`; }
+// As abas da página da ovelha, logo abaixo do cabeçalho: "No seu time" (o trabalho dela agora: o
+// plano, as entregas, as perguntas) e as mesmas abas da página do Claude: Entender, Usar e Instalar.
+const ABAS_OV = [["time", "No seu time"], ["entender", "Entender"], ["usar", "Usar"], ["instalar", "Instalar no Claude"]];
+function abasDaOvelha(a) {
+  const inst = a.progresso.status === "Instalado";
+  const travada = (k) => !a.liberado && (k === "usar" || k === "instalar");
+  return `<nav class="abas3 ov-abas3" id="ov-abas">${ABAS_OV.map(([k, n]) => `<button type="button" data-ov="${k}" class="${k === "time" ? "on" : ""} ${travada(k) ? "travada" : ""}">${travada(k) ? CAD : ""}${k === "entender" ? `Entender ${oA(a)}` : n}${k === "instalar" && a.liberado ? `<span class="c">${inst ? "✓" : a.progresso.n + "/" + a.progresso.total}</span>` : ""}</button>`).join("")}</nav>`;
+}
+function abaDaOvelha(a, aba, sub) {
+  $$("#ov-abas button").forEach((b) => b.classList.toggle("on", b.dataset.ov === aba));
+  const time = $("#ov-time"), el = $("#ov-aba"), subsEl = $("#ov-subs");
+  time.hidden = aba !== "time";
+  el.hidden = aba === "time";
+  const subs = aba === "time" ? [] : subsDe(aba);
+  if (!subs.length) sub = null;
+  else if (!subs.some(([k]) => k === sub)) sub = subs[0][0];
+  subsEl.innerHTML = subs.length ? `<div class="subabas">${subs.map(([k, n]) => `<button type="button" data-sub="${k}" class="${k === sub ? "on" : ""}">${n}</button>`).join("")}</div>` : "";
+  $$("#ov-subs button").forEach((b) => (b.onclick = () => abaDaOvelha(a, aba, b.dataset.sub)));
+  if (aba === "time") return;
+  el.innerHTML = "";
+  ({ instalar: abaInstalar, conversar: abaConversar, "primeiro-teste": abaTeste, exemplos: abaExemplos, "visao-geral": abaVisao,
+    arquitetura: abaArquitetura, templates: abaTemplates, "resultado-esperado": abaResultado })[sub || aba](a, el);
 }
 
 // O que é da ovelha no Plano da Excelência: o foco dela e as ações que ela acompanha nesta semana
