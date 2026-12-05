@@ -17,6 +17,7 @@ import {
   asaasLigado, emailLigado, asaas, enviaEmail, emailDoCodigo, validadeDoPagamento, linksDoRebanho, RECEBIDO, ESTORNO, ESTORNO_DESFEITO,
 } from "./vendas.js";
 import { timingSafeEqual } from "node:crypto";
+import { rotasDoMotor, ovelhaAtiva, mandaLembretes } from "./motor.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PRODUCAO = process.env.NODE_ENV === "production";
@@ -196,7 +197,10 @@ function jornada(p, dados) {
   });
   return { empresa: { ok: empresaOk, minimo }, lib };
 }
+// Agora as ovelhas trabalham no portal: conversar com uma ovelha pede que ela esteja ativa no time.
+// Quem já tinha começado a instalar pela jornada antiga mantém o acesso.
 async function liberado(licenca, slug) {
+  if (await ovelhaAtiva(licenca.id, slug)) return true;
   const p = await progresso(licenca.id);
   const cer = await leCerebro(licenca);
   return jornada(p, cer.dados).lib[slug]?.liberado;
@@ -531,6 +535,9 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- O Motor no portal (Começar, o time, a rodada, as pesquisas) ----------
+rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, portalDe });
+
 // ---------- Páginas ----------
 app.use(express.static(join(AQUI, "public"), { index: false, maxAge: PRODUCAO ? "1h" : 0 }));
 app.get("/saude", (_req, res) => res.json({ ok: true }));
@@ -581,5 +588,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     console.log(`Rebanho do Shepherd em http://localhost:${porta} · IA ${iaLigada() ? "ligada (" + MODELO + ")" : "desligada"}`);
   });
+  // Os lembretes de segunda (e de quarta, se a rodada ainda estiver aberta). Confere a cada 15 minutos.
+  const portal = (process.env.PORTAL_URL || "").trim().replace(/\/$/, "");
+  if (portal) setInterval(() => mandaLembretes(portal).catch((e) => console.error("lembretes:", e.message)), 15 * 60e3).unref();
+  else console.warn("Sem PORTAL_URL nos Segredos: os lembretes da rodada por e-mail ficam desligados.");
   process.on("SIGTERM", () => pool.end().then(() => process.exit(0)));
 }

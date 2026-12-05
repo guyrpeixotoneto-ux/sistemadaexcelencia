@@ -71,7 +71,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -261,6 +261,208 @@ comBanco("API", () => {
     }
     assert.equal((await chama("anon", "POST", "/api/esqueci", { email: "comprador@teste.com" })).status, 503);
     assert.equal((await aviso("tok-secreto", { id: "evt_99", event: "PAYMENT_CONFIRMED" })).status, 404);
+  });
+
+  test("o Motor no portal: Começar, o time, a rodada e o fechamento sem IA", async () => {
+    const { codigo } = await criaLicenca({ email: "motor@teste.com", nome: "Rita Alves", empresa: "Padaria Trigo" });
+    assert.equal((await chama("m", "POST", "/api/ativar", { email: "motor@teste.com", codigo, senha: "senha-da-rita-1" })).status, 200);
+    let m = await chama("m", "GET", "/api/motor");
+    assert.equal(m.corpo.marco.feito, false);
+    assert.equal(m.corpo.rodada, null);
+    assert.equal(m.corpo.time.length, 8);
+    assert.ok(m.corpo.time.every((t) => !t.ativa));
+    assert.equal((await chama("m", "GET", "/api/rodada")).status, 409);
+    assert.equal((await chama("m", "POST", "/api/ovelhas/mimosa-equipe/ativar", {})).status, 409);
+    // Marco Zero pela metade: salva, mas ninguém entra ainda.
+    let r = await chama("m", "PUT", "/api/marco-zero", { dados: { escopo: "A empresa inteira", dor: "Perda de pão" } });
+    assert.equal(r.corpo.feito, false);
+    assert.ok(r.corpo.faltam.length >= 4);
+    r = await chama("m", "PUT", "/api/marco-zero", { dados: {
+      escopo: "A empresa inteira", dor: "Perda de pão", dor_numero: "4,1%", processo: "A fornada da tarde", reuniao_dia: "Segunda", reuniao_hora: "8h30",
+      diagnostico: { rotina: "42", equipe: 150, cliente: "", invasor: 1 }, invasor: "x" } });
+    assert.equal(r.corpo.feito, true);
+    m = await chama("m", "GET", "/api/motor");
+    assert.deepEqual(m.corpo.marco.dados.diagnostico, { rotina: 42, equipe: 100 });
+    assert.equal(m.corpo.marco.dados.invasor, undefined);
+    assert.deepEqual(m.corpo.time.filter((t) => t.ativa).map((t) => t.slug), ["shepherd", "aurora-rotina"]);
+    assert.equal(m.corpo.proxima, "mimosa-equipe");
+    assert.equal(m.corpo.time.find((t) => t.slug === "mimosa-equipe").recomendada, false);
+
+    // A primeira rodada: sem abertura do Shepherd, só a montagem da Aurora.
+    const rod = await chama("m", "GET", "/api/rodada");
+    assert.equal(rod.status, 200);
+    assert.equal(rod.corpo.estado, "aberta");
+    assert.ok(rod.corpo.perguntas.length > 0);
+    assert.ok(rod.corpo.perguntas.every((p) => p.agente === "aurora-rotina" && p.fase === "montagem"));
+    assert.equal(rod.corpo.faltam, rod.corpo.perguntas.length);
+    assert.equal((await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "inventada", texto: "x" })).status, 404);
+    assert.equal((await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "lembrar", texto: "  " })).status, 400);
+    const ns = await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "lembrar", nao_sei: true });
+    assert.match(ns.corpo.quem_sabe, /Preciso de uma ajuda rápida/);
+    assert.equal((await chama("m", "POST", "/api/rodada/fechar", {})).status, 400);
+    for (const p of rod.corpo.perguntas)
+      await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta de " + p.id, prova: "visto" });
+    const rod2 = await chama("m", "GET", "/api/rodada");
+    assert.equal(rod2.corpo.faltam, 0);
+    assert.equal(rod2.corpo.perguntas[0].resposta.prova, "visto");
+    // Sem a chave da API, a rodada fecha guardando as respostas, e avisa.
+    const f = await chama("m", "POST", "/api/rodada/fechar", {});
+    assert.equal(f.corpo.estado, "fechada");
+    const rod3 = await chama("m", "GET", "/api/rodada");
+    assert.equal(rod3.corpo.estado, "fechada");
+    assert.match(rod3.corpo.erro, /chave da API/);
+    assert.equal((await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "lembrar", texto: "x" })).status, 409);
+    assert.equal((await chama("m", "POST", "/api/rodada/prioridade", { texto: "Fornada da tarde no horário" })).status, 200);
+    // Dá para refazer quando o fechamento não trouxe as entregas.
+    assert.equal((await chama("m", "POST", "/api/rodada/reabrir", {})).status, 200);
+    assert.equal((await chama("m", "GET", "/api/rodada")).corpo.estado, "aberta");
+
+    // Ativar antes da hora: o Shepherd avisa; com "antecipar", a decisão é do dono.
+    const a1 = await chama("m", "POST", "/api/ovelhas/mimosa-equipe/ativar", {});
+    assert.equal(a1.status, 409);
+    assert.equal(a1.corpo.aviso, true);
+    assert.match(a1.corpo.erro, /Aurora ainda não pegou/);
+    assert.equal((await chama("m", "POST", "/api/ovelhas/inventada/ativar", {})).status, 404);
+    const a2 = await chama("m", "POST", "/api/ovelhas/mimosa-equipe/ativar", { antecipar: true });
+    assert.equal(a2.corpo.antecipada, true);
+    const t = (await chama("m", "GET", "/api/motor")).corpo.time.find((x) => x.slug === "mimosa-equipe");
+    assert.equal(t.ativa, true);
+    assert.equal(t.antecipada, true);
+    // A Mimosa ativa entra na rodada aberta, com as perguntas de montagem.
+    const rod4 = await chama("m", "GET", "/api/rodada");
+    assert.ok(rod4.corpo.perguntas.some((p) => p.agente === "mimosa-equipe" && p.fase === "montagem"));
+    assert.ok(rod4.corpo.faltam > 0);
+    // Ativa, a ovelha conversa (aqui, sem chave da API, a conversa explica que ainda não foi ligada).
+    assert.equal((await chama("m", "POST", "/api/agentes/mimosa-equipe/conversar", { texto: "oi" })).status, 503);
+    const e = await chama("m", "GET", "/api/ovelhas/aurora-rotina/entregas");
+    assert.deepEqual(e.corpo.entregas, []);
+    assert.ok(e.corpo.perguntas.semana.length > 0);
+    assert.match(e.corpo.libera, /duas semanas/);
+  });
+
+  test("pesquisa por link: cliente com contato, equipe anônima", async () => {
+    const pc = await chama("m", "GET", "/api/pesquisas/cliente");
+    assert.equal(pc.status, 200);
+    assert.match(pc.corpo.qr, /<svg/);
+    assert.equal(pc.corpo.n, 0);
+    const caminho = new URL(pc.corpo.link).pathname;
+    assert.equal((await chama("m", "GET", "/api/pesquisas/cliente")).corpo.link, pc.corpo.link);
+    assert.equal((await chama("m", "GET", "/api/pesquisas/fornecedor")).status, 404);
+    const pag = await fetch(base + caminho);
+    assert.equal(pag.status, 200);
+    assert.match(await pag.text(), /Padaria Trigo[\s\S]*recomendaria/);
+    assert.equal((await fetch(base + "/p/naoexiste")).status, 404);
+    const envia = (c, corpo) => fetch(base + c, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(corpo) });
+    assert.equal((await envia(caminho, { nota: "11" })).status, 400);
+    const ok = await envia(caminho, { nota: "10", motivo: "Pão quente", contato: "11 99999-0000" });
+    assert.equal(ok.status, 303);
+    await envia(caminho, { nota: "4", motivo: "Fila grande" });
+    await envia(caminho, { nota: "8", site: "robô" }); // a armadilha de robô não conta
+    const rc = (await chama("m", "GET", "/api/pesquisas/cliente")).corpo;
+    assert.equal(rc.n, 2);
+    assert.equal(rc.nps, 0);
+    assert.equal(rc.itens.find((i) => i.nota === 10).contato, "11 99999-0000");
+    // Equipe: o contato não é guardado, e os comentários só aparecem a partir de 5 respostas.
+    const pe = (await chama("m", "GET", "/api/pesquisas/equipe")).corpo;
+    const ce = new URL(pe.link).pathname;
+    for (let i = 0; i < 4; i++) await envia(ce, { nota: String(6 + i), motivo: "motivo " + i, contato: "não guardar" });
+    let re = (await chama("m", "GET", "/api/pesquisas/equipe")).corpo;
+    assert.equal(re.n, 4);
+    assert.equal(re.escondido, true);
+    assert.deepEqual(re.itens, []);
+    await envia(ce, { nota: "10" });
+    re = (await chama("m", "GET", "/api/pesquisas/equipe")).corpo;
+    assert.equal(re.itens.length, 5);
+    assert.ok(re.itens.every((i) => i.contato === null));
+    // Outra empresa não enxerga as respostas desta.
+    assert.equal((await chama("anon", "GET", "/api/pesquisas/cliente")).status, 401);
+  });
+
+  test("o fechamento com IA: cada ovelha entrega e o Shepherd sugere a prioridade", async () => {
+    const http = await import("node:http");
+    const pedidos = [];
+    const fake = http.createServer((req, res) => {
+      let corpo = "";
+      req.on("data", (c) => (corpo += c));
+      req.on("end", () => {
+        const b = JSON.parse(corpo);
+        pedidos.push(b);
+        const quem = b.system[0].text.match(/Você é (?:o|a) (\w+)/)[1];
+        const texto = `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        const ev = (tipo, d) => res.write(`event: ${tipo}\ndata: ${JSON.stringify({ type: tipo, ...d })}\n\n`);
+        ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: b.model, content: [], stop_reason: null, usage: { input_tokens: 100, output_tokens: 0 } } });
+        ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+        ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: texto } });
+        ev("content_block_stop", { index: 0 });
+        ev("message_delta", { delta: { stop_reason: "end_turn" }, usage: { output_tokens: 50 } });
+        ev("message_stop", {});
+        res.end();
+      });
+    });
+    await new Promise((ok) => fake.listen(0, ok));
+    Object.assign(process.env, { ANTHROPIC_API_KEY: "sk-teste", ANTHROPIC_BASE_URL: `http://localhost:${fake.address().port}` });
+    try {
+      const rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      for (const p of rod.perguntas.filter((x) => !x.resposta))
+        await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta " + p.id });
+      const f = await chama("m", "POST", "/api/rodada/fechar", {});
+      assert.equal(f.status, 202);
+      let r;
+      for (let i = 0; i < 50; i++) {
+        r = (await chama("m", "GET", "/api/rodada")).corpo;
+        if (r.estado === "fechada") break;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      assert.equal(r.estado, "fechada");
+      assert.equal(r.erro, null);
+      assert.deepEqual(r.entregas.map((e) => e.agente), ["shepherd", "aurora-rotina", "mimosa-equipe"]);
+      assert.match(r.resumo_html, /Entrega da Shepherd/);
+      assert.equal(r.entregas[1].propostas[0].titulo, "Ação de Aurora");
+      assert.equal(pedidos.length, 3);
+      // O cérebro e o Marco Zero vão no contexto; as respostas vão na mensagem.
+      assert.match(pedidos[0].system[1].text, /A fornada da tarde/);
+      assert.match(pedidos[0].messages[0].content, /Resposta de lembrar|Resposta lembrar/);
+      assert.equal(pedidos[0].system[0].cache_control.type, "ephemeral");
+      // A Aurora disse que está pronta: a Mimosa passa a ser a recomendada... e a Clara, a próxima.
+      const m = (await chama("m", "GET", "/api/motor")).corpo;
+      assert.equal(m.time.find((t) => t.slug === "aurora-rotina").pronta, true);
+      assert.equal(m.proxima, "clara-cliente");
+      const ap = await chama("m", "POST", `/api/entregas/${r.entregas[1].id}/aprovar`, {});
+      assert.ok(ap.corpo.aprovada_em);
+      assert.equal((await chama("m", "GET", "/api/ovelhas/aurora-rotina/entregas")).corpo.entregas.length, 1);
+      // A rodada seguinte: a Aurora já entregou, então pergunta a semana (e não a montagem).
+      const { segundaDe } = await import("../motor.js");
+      assert.match(segundaDe(new Date("2026-12-05T12:00:00Z")), /^2026-11-30$/);
+      assert.equal(segundaDe(new Date("2026-12-07T02:00:00Z")), "2026-11-30"); // domingo à noite em Brasília
+    } finally {
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.ANTHROPIC_BASE_URL;
+      fake.close();
+    }
+  });
+
+  test("lembrete da rodada: segunda de manhã, uma vez por semana", async () => {
+    const http = await import("node:http");
+    const emails = [];
+    const fake = http.createServer((req, res) => { let c = ""; req.on("data", (x) => (c += x)); req.on("end", () => { emails.push(JSON.parse(c)); res.setHeader("Content-Type", "application/json"); res.end('{"id":"em"}'); }); });
+    await new Promise((ok) => fake.listen(0, ok));
+    Object.assign(process.env, { RESEND_API_KEY: "re_teste", RESEND_API_URL: `http://localhost:${fake.address().port}`, EMAIL_DE: "Rebanho <r@exemplo.com>" });
+    try {
+      const { mandaLembretes } = await import("../motor.js");
+      assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-08T12:00:00Z")), 0); // terça: nada
+      assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T10:00:00Z")), 0); // segunda, 7h em Brasília: cedo
+      assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T12:00:00Z")), 1); // segunda, 9h: só quem fez o Começar
+      assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T13:00:00Z")), 0);
+      assert.deepEqual(emails[0].to, ["motor@teste.com"]);
+      assert.match(emails[0].text, /Bom dia, Rita![\s\S]*https:\/\/p\.exemplo\.com\/rodada/);
+      // Quarta: a rodada daquela semana ainda não foi fechada, então vai o lembrete.
+      assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-09T13:00:00Z")), 1);
+      assert.match(emails[1].subject, /ainda está aberta/);
+    } finally {
+      for (const k of ["RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE"]) delete process.env[k];
+      fake.close();
+    }
   });
 
   test("pedido de outra origem é recusado", async () => {

@@ -75,5 +75,81 @@ export async function criaSchema() {
       criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS asaas_eventos_pagamento ON asaas_eventos(pagamento);
+
+    -- O Motor no portal: o Marco Zero, as ovelhas ativas, a rodada da semana, as entregas e as pesquisas.
+    CREATE TABLE IF NOT EXISTS marco_zero (
+      licenca_id    INTEGER PRIMARY KEY REFERENCES licencas(id) ON DELETE CASCADE,
+      dados         JSONB NOT NULL DEFAULT '{}'::jsonb,
+      feito_em      TIMESTAMPTZ,
+      atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS ativacoes (
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      agente      TEXT NOT NULL,
+      ativada_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      antecipada  BOOLEAN NOT NULL DEFAULT FALSE,
+      engatada_em TIMESTAMPTZ,
+      PRIMARY KEY (licenca_id, agente)
+    );
+    CREATE TABLE IF NOT EXISTS rodadas (
+      id          SERIAL PRIMARY KEY,
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      semana      DATE NOT NULL,
+      estado      TEXT NOT NULL DEFAULT 'aberta' CHECK (estado IN ('aberta','processando','fechada')),
+      prioridade  TEXT,
+      resumo      TEXT,
+      erro        TEXT,
+      criada_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      fechada_em  TIMESTAMPTZ,
+      UNIQUE (licenca_id, semana)
+    );
+    CREATE TABLE IF NOT EXISTS respostas (
+      rodada_id   INTEGER NOT NULL REFERENCES rodadas(id) ON DELETE CASCADE,
+      agente      TEXT NOT NULL,
+      pergunta    TEXT NOT NULL,
+      texto       TEXT NOT NULL DEFAULT '',
+      prova       TEXT,
+      nao_sei     BOOLEAN NOT NULL DEFAULT FALSE,
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (rodada_id, agente, pergunta)
+    );
+    CREATE TABLE IF NOT EXISTS entregas (
+      id          SERIAL PRIMARY KEY,
+      rodada_id   INTEGER NOT NULL REFERENCES rodadas(id) ON DELETE CASCADE,
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      agente      TEXT NOT NULL,
+      texto       TEXT NOT NULL,
+      propostas   JSONB NOT NULL DEFAULT '[]'::jsonb,
+      engate      JSONB,
+      aprovada_em TIMESTAMPTZ,
+      tokens_entrada INTEGER NOT NULL DEFAULT 0,
+      tokens_saida   INTEGER NOT NULL DEFAULT 0,
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (rodada_id, agente)
+    );
+    CREATE INDEX IF NOT EXISTS entregas_licenca ON entregas(licenca_id, agente, criado_em DESC);
+    CREATE TABLE IF NOT EXISTS pesquisas (
+      token       TEXT PRIMARY KEY,
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      tipo        TEXT NOT NULL CHECK (tipo IN ('cliente','equipe')),
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (licenca_id, tipo)
+    );
+    CREATE TABLE IF NOT EXISTS pesquisa_respostas (
+      id          SERIAL PRIMARY KEY,
+      token       TEXT NOT NULL REFERENCES pesquisas(token) ON DELETE CASCADE,
+      nota        INTEGER NOT NULL CHECK (nota BETWEEN 0 AND 10),
+      motivo      TEXT NOT NULL DEFAULT '',
+      contato     TEXT,
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS pesquisa_respostas_token ON pesquisa_respostas(token, criado_em);
+    CREATE TABLE IF NOT EXISTS lembretes (
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      tipo        TEXT NOT NULL,
+      semana      DATE NOT NULL,
+      enviado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (licenca_id, tipo, semana)
+    );
   `);
 }
