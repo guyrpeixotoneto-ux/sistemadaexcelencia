@@ -4,6 +4,24 @@ import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+// O e-mail do resultado do Diagnóstico da Excelência (enviado pelo Cloone), como fica ao copiar o texto.
+const EMAIL_DIAGNOSTICO = `Diagnóstico da Excelência
+Resultado da avaliação — Padaria Trigo
+Olá, Rita! Aqui está o resultado da sua avaliação.
+62/100
+Diagnóstico da Excelência
+Estágio: Em construção
+Engrenagem\tMaturidade
+Rotina\t30%
+Equipe\t55%
+Cliente\t71%
+Ações\t48%
+Padrão\t22%
+Auditoria\t35%
+Meta\t60%
+Conhecer o livro No Ritmo da Excelência
+Você recebeu este e-mail porque solicitou o resultado do Diagnóstico da Excelência.`;
+
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
 describe("conteúdo", () => {
@@ -45,6 +63,15 @@ describe("conteúdo", () => {
     assert.equal(pendentes({ empresa: "X", faturamento: NAO_SEI }).length, CAMPOS.length - 2);
     assert.deepEqual(MINIMO, ["empresa", "o_que_fazemos", "quem_servimos", "promessa", "cadeiras"]);
   });
+  test("o e-mail do Diagnóstico colado vira as porcentagens, a nota e o estágio", async () => {
+    const { leDiagnostico } = await import("../public/diagnostico.js");
+    assert.deepEqual(leDiagnostico(EMAIL_DIAGNOSTICO), {
+      engrenagens: { rotina: 30, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 }, total: 62, estagio: "Em construção" });
+    // Os nomes do portal também valem, com número logo abaixo do nome.
+    assert.deepEqual(leDiagnostico("Tarefas do dia a dia\n40 %\nConferência: 12,5%").engrenagens, { rotina: 40, auditoria: 12 });
+    assert.deepEqual(leDiagnostico("oi, tudo bem?"), { engrenagens: {}, total: null, estagio: null });
+  });
+
   test("seis etapas de instalação por agente", () => {
     for (const a of C.agentes) assert.equal(etapas(a).length, 6);
   });
@@ -426,6 +453,15 @@ comBanco("API", () => {
     await new Promise((ok) => fake.listen(0, ok));
     Object.assign(process.env, { ANTHROPIC_API_KEY: "sk-teste", ANTHROPIC_BASE_URL: `http://localhost:${fake.address().port}` });
     try {
+      // O dono importa o relatório do Diagnóstico: o que ele digitou (Rotina 42) vale; o resto vem do e-mail.
+      const imp = await chama("m", "PUT", "/api/marco-zero", { dados: {
+        escopo: "A empresa inteira", dor: "Perda de pão", dor_numero: "4,1%", processo: "A fornada da tarde", reuniao_dia: "Segunda", reuniao_hora: "8h30",
+        diagnostico: { rotina: "42" }, diagnostico_relatorio: EMAIL_DIAGNOSTICO } });
+      assert.equal(imp.corpo.feito, true);
+      const mz = (await chama("m", "GET", "/api/motor")).corpo.marco.dados;
+      assert.deepEqual(mz.diagnostico, { rotina: 42, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 });
+      assert.equal(mz.diagnostico_total, 62);
+      assert.equal(mz.diagnostico_estagio, "Em construção");
       const rod = (await chama("m", "GET", "/api/rodada")).corpo;
       for (const p of rod.perguntas.filter((x) => !x.resposta))
         await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta " + p.id });
@@ -445,6 +481,9 @@ comBanco("API", () => {
       assert.equal(pedidos.length, 3);
       // O cérebro e o Marco Zero vão no contexto; as respostas vão na mensagem.
       assert.match(pedidos[0].system[1].text, /A fornada da tarde/);
+      // O Diagnóstico vai para as ovelhas: as porcentagens em ordem e o relatório inteiro.
+      assert.match(pedidos[0].system[1].text, /nota geral 62\/100 \(estágio: Em construção\) · Passo a passo 22% · Conferência 35%/);
+      assert.match(pedidos[0].system[1].text, /Relatório do Diagnóstico da Excelência \(importado pelo dono[^\n]*\n[\s\S]*Padrão 22%/);
       assert.match(pedidos[0].messages[0].content, /Resposta de lembrar|Resposta lembrar/);
       assert.equal(pedidos[0].system[0].cache_control.type, "ephemeral");
       // A Aurora disse que está pronta: a Mimosa passa a ser a recomendada... e a Clara, a próxima.

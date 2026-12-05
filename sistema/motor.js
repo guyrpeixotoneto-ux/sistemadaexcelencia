@@ -9,6 +9,7 @@ import { exige, limita } from "./auth.js";
 import { iaLigada, entregaDaRodada } from "./ia.js";
 import { emailLigado, enviaEmail } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
+import { leDiagnostico } from "./public/diagnostico.js";
 
 const FUSO = "America/Sao_Paulo";
 const PROVAS = { contado: "contado", visto: "visto", prova: "com prova" };
@@ -45,15 +46,30 @@ export const marcoCompleto = (d) => MARCO.filter((c) => c.obrigatorio).every((c)
 export function marcoMd(d) {
   if (!d || !Object.keys(d).length) return "## Marco Zero\nAinda não feito.";
   const v = (id) => String(d[id] || "").trim() || "PREENCHER";
-  const diag = d.diagnostico && ENGRENAGENS.some(([k]) => d.diagnostico[k] !== undefined && d.diagnostico[k] !== "")
-    ? ENGRENAGENS.map(([k, n]) => `${n} ${d.diagnostico[k] ?? "?"}%`).join(" · ")
-    : "ainda não feito (link: https://cloone.app/diagnostico-da-excelencia/pesquisa)";
   return `## Marco Zero (feito no portal)
 - **Escopo:** ${v("escopo")}
-- **Diagnóstico da Excelência:** ${diag}
+- **Diagnóstico da Excelência:** ${diagnosticoMd(d)}
 - **O resultado que mais dói:** ${v("dor")} · hoje: ${v("dor_numero")} · fonte: ${v("dor_fonte")}
 - **O processo mais crítico:** ${v("processo")}
-- **A reunião semanal (cadência):** ${v("reuniao_dia")}, ${v("reuniao_hora")} · ${v("reuniao_quem")}`;
+- **A reunião semanal (cadência):** ${v("reuniao_dia")}, ${v("reuniao_hora")} · ${v("reuniao_quem")}${d.diagnostico_relatorio ? `
+
+### Relatório do Diagnóstico da Excelência (importado pelo dono, como chegou no e-mail)
+${d.diagnostico_relatorio}` : ""}`;
+}
+
+// As porcentagens do Diagnóstico, da mais fraca para a mais forte: a mais fraca é por onde a
+// empresa mais perde. Vale o que o dono digitou ou o que veio do relatório importado.
+export function diagnosticoMd(d) {
+  const g = d?.diagnostico || {};
+  const tem = ENGRENAGENS.filter(([k]) => Number.isFinite(g[k]));
+  if (!tem.length && !d?.diagnostico_relatorio) return "ainda não feito (link: https://cloone.app/diagnostico-da-excelencia/pesquisa)";
+  const partes = [];
+  if (d.diagnostico_total != null) partes.push(`nota geral ${d.diagnostico_total}/100${d.diagnostico_estagio ? ` (estágio: ${d.diagnostico_estagio})` : ""}`);
+  if (tem.length) partes.push([...tem].sort((a, b) => g[a[0]] - g[b[0]]).map(([k, n]) => `${n} ${g[k]}%`).join(" · ") + " (da mais fraca para a mais forte)");
+  const faltam = ENGRENAGENS.filter(([k]) => !Number.isFinite(g[k])).map(([, n]) => n);
+  if (tem.length && faltam.length) partes.push(`sem número: ${faltam.join(", ")}`);
+  partes.push(d.diagnostico_relatorio ? "relatório completo importado, abaixo" : "digitado pelo dono");
+  return partes.join(" · ");
 }
 
 async function leMarco(licencaId) {
@@ -356,6 +372,16 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
         const n = Number(e.diagnostico[k]);
         if (e.diagnostico[k] !== "" && e.diagnostico[k] != null && Number.isFinite(n)) dados.diagnostico[k] = Math.max(0, Math.min(100, Math.round(n)));
       }
+    }
+    // O relatório do Diagnóstico importado (o texto do e-mail, colado pelo dono). O que o dono
+    // digitou nos campos vale; o que ficou em branco vem do relatório.
+    const rel = typeof e.diagnostico_relatorio === "string" ? e.diagnostico_relatorio.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim().slice(0, 6000) : "";
+    if (rel) {
+      const lido = leDiagnostico(rel);
+      dados.diagnostico_relatorio = rel;
+      dados.diagnostico = { ...lido.engrenagens, ...(dados.diagnostico || {}) };
+      if (lido.total != null) dados.diagnostico_total = lido.total;
+      if (lido.estagio) dados.diagnostico_estagio = lido.estagio.slice(0, 80);
     }
     const completo = marcoCompleto(dados);
     const { rows: [m] } = await q(

@@ -828,3 +828,23 @@ details.caixa-cc p{margin:10px 0 0}
 .com-etapa{margin-bottom:16px}
 .com-campos .perg{margin-top:18px}
 .com-campos .com-rodape .fantasma{white-space:normal;text-align:left}
+
+/* Importar o Diagnóstico da Excelência */
+.com-importa{margin-top:12px;background:var(--lavanda);border:1px solid var(--lavanda-2);border-radius:16px;padding:16px 18px}
+.com-importa.feito{background:var(--verde-bg);border-color:#c9ecdc}
+.com-importa b{color:var(--marinho);font-size:15.5px}
+.com-importa p{margin:4px 0 10px;color:var(--suave);font-size:14px}
+.com-importa textarea{width:100%;border:1px solid var(--linha);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:#fff;resize:vertical}
+.com-importa textarea:focus{outline:2px solid var(--lilas);border-color:transparent}
+.com-importa-acoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.com-importa-acoes .fantasma{white-space:normal;text-align:left}
+.com-importa-st{margin:10px 0 0!important;font-weight:600}
+.com-importa-st:empty{display:none}
+.com-importa-st.ok{color:var(--verde)!important}.com-importa-st.erro{color:var(--vermelho)!important}
+.com-ou{margin:16px 0 0;color:var(--suave);font-size:14px}
+.com-diag label.lido{background:var(--verde-bg)}
+.diag-conv{display:flex;gap:18px;align-items:center;text-decoration:none;color:inherit;margin-bottom:22px;border-left:4px solid var(--indigo)}
+.diag-conv .diag-ico{width:64px;height:64px;border-radius:16px;background:var(--lavanda);color:var(--indigo);display:grid;place-items:center;font:700 28px var(--mono);flex:none}
+.diag-conv h3{margin:4px 0 2px}.diag-conv p{margin:0;color:var(--suave);font-size:14.5px}
+.diag-conv .btn{margin-left:auto;flex:none}
+@media (max-width:700px){.diag-conv{flex-wrap:wrap}.diag-conv .btn{margin-left:0}}

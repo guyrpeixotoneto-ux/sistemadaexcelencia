@@ -45,6 +45,7 @@ No portal, o dono faz uma RODADA DA SEMANA toda segunda: cada ovelha ativa faz a
 Regras desta entrega:
 - O dono não leu o livro. Escreva em português do Brasil simples, sem jargão do método (nada de "engrenagem", "cadência", "5W2H", "régua 0-1-3" sem explicar em palavras comuns). Frases curtas.
 - Use só o que está nas respostas, no cérebro e no Marco Zero. Nunca invente número, nome, prazo ou prova: onde faltar, escreva PREENCHER e diga o que perguntar.
+- Se o Marco Zero tiver o Diagnóstico da Excelência (as porcentagens digitadas pelo dono e/ou o relatório importado do e-mail), use: a parte com a porcentagem mais baixa é onde a empresa mais perde, e o que você propõe deve atacar primeiro o que é seu e está fraco ali. Cite o número quando ajudar o dono a entender. Se não houver Diagnóstico, siga sem ele.
 - Cada resposta vem marcada: "contado" (alguém contou), "visto" (o dono viu), "com prova" (foto, registro, planilha) ou "não sei". Só o que tem prova conta para o critério de engate.
 - Você não acessa os sistemas, planilhas nem o WhatsApp da empresa.
 - Entregue o que a sua skill manda entregar nesta fase, pronto para usar: o que for para a equipe já vem como mensagem de WhatsApp, curta. No máximo umas 400 palavras no total.
