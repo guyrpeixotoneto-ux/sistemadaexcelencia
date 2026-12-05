@@ -19,7 +19,7 @@ const AMBIENTE = (a, empresa) => `Você está rodando dentro do Portal do Rebanh
 Como o portal funciona, e como isso muda o que a sua skill pede:
 - Não existe pasta motor/ nem arquivos de projeto aqui. O CEREBRO.md da empresa está logo abaixo, montado pelo dono na Inicialização do portal. Leia antes de responder.
 - Quando a skill mandar salvar ou atualizar um arquivo (CEREBRO.md, PAINEL.md, entregas), entregue o conteúdo completo num bloco de código markdown, com o nome do arquivo na linha antes, para o dono copiar. Diga onde ele guarda (na Inicialização do portal, se for o cérebro).
-- Quando a skill mandar chamar outra ovelha, diga ao dono para abrir aquela ovelha no portal (menu Agentes, aba Conversar) e entregue o texto que ele deve colar lá, no formato da entrega para o próximo.
+- Quando a skill mandar chamar outra ovelha, diga ao dono para abrir aquela ovelha no portal (em "Seu time", no menu) e entregue o texto que ele deve colar lá, no formato da entrega para o próximo. O que é de rotina semanal vai para a Rodada da semana, que o dono faz toda segunda.
 - Os campos do cérebro que estão como PREENCHER são lacunas: não invente; pergunte quando precisar deles.
 - Você não acessa os sistemas, planilhas nem o WhatsApp da empresa. Peça que o dono cole o registro, a planilha ou o print.
 - Escreva sempre em português do Brasil, no tom da skill: direto, concreto, sem jargão.
@@ -33,6 +33,57 @@ function textoSkill(a) {
   const ex = join(pasta, "exemplo-padaria-trigo-bom.md");
   if (existsSync(ex)) s += `\n\n<regua_de_qualidade nome="exemplo-padaria-trigo-bom.md">\n${readFileSync(ex, "utf-8")}\n</regua_de_qualidade>`;
   return s;
+}
+
+// ---------- A rodada da semana ----------
+// No portal, o circuito da skill (um dia por ovelha) vira uma rodada só, na segunda:
+// cada ovelha ativa pergunta, o dono responde, e no fechamento cada uma faz a sua entrega.
+const AMBIENTE_RODADA = (a, empresa) => `Você está rodando dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
+
+No portal, o dono faz uma RODADA DA SEMANA toda segunda: cada ovelha ativa faz as suas perguntas, ele responde em poucos minutos, e no fechamento cada ovelha devolve a sua entrega da semana. Ela substitui o circuito da sua skill (um dia por ovelha): tudo o que a skill pede ao longo da semana chega aqui, de uma vez, nas respostas da rodada.
+
+Regras desta entrega:
+- O dono não leu o livro. Escreva em português do Brasil simples, sem jargão do método (nada de "engrenagem", "cadência", "5W2H", "régua 0-1-3" sem explicar em palavras comuns). Frases curtas.
+- Use só o que está nas respostas, no cérebro e no Marco Zero. Nunca invente número, nome, prazo ou prova: onde faltar, escreva PREENCHER e diga o que perguntar.
+- Cada resposta vem marcada: "contado" (alguém contou), "visto" (o dono viu), "com prova" (foto, registro, planilha) ou "não sei". Só o que tem prova conta para o critério de engate.
+- Você não acessa os sistemas, planilhas nem o WhatsApp da empresa.
+- Entregue o que a sua skill manda entregar nesta fase, pronto para usar: o que for para a equipe já vem como mensagem de WhatsApp, curta. No máximo umas 400 palavras no total.
+- Termine SEMPRE com um bloco de código \`\`\`json exatamente neste formato:
+{"propostas":[{"titulo":"...","detalhe":"quem · até quando · prova"}],"engate":{"pronto":false,"motivo":"..."}}
+  "propostas": de 1 a 3 ações para esta semana, cada uma com dono e prazo quando der.
+  "engate": "pronto" só é true se o critério de engate (abaixo) estiver cumprido nas respostas, com prova. "motivo" diz, em uma frase simples, o que falta ou por que já está pronto.
+
+Você é ${a.nome === "Shepherd" ? "o Shepherd" : "a " + a.nome} (${a.engrenagem}). Siga a skill abaixo.`;
+
+async function chamaClaude({ system, mensagem, max = 6000 }) {
+  const stream = claude().messages.stream({ model: MODELO, max_tokens: max, system, messages: [{ role: "user", content: mensagem }] });
+  const final = await stream.finalMessage();
+  const texto = final.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+  return {
+    texto,
+    entrada: (final.usage.input_tokens || 0) + (final.usage.cache_read_input_tokens || 0) + (final.usage.cache_creation_input_tokens || 0),
+    saida: final.usage.output_tokens || 0,
+  };
+}
+
+// Separa o texto da entrega do bloco json do fim. Se o json não vier, a entrega fica sem propostas.
+export function separaJson(texto) {
+  const m = [...String(texto).matchAll(/```json\s*([\s\S]*?)```/g)].pop();
+  if (!m) return { texto: String(texto).trim(), json: null };
+  let json = null;
+  try { json = JSON.parse(m[1]); } catch { json = null; }
+  return { texto: String(texto).replace(m[0], "").trim(), json };
+}
+
+export async function entregaDaRodada({ agente, empresa, contexto, mensagem }) {
+  const r = await chamaClaude({
+    system: [
+      { type: "text", text: AMBIENTE_RODADA(agente, empresa) + "\n\n" + textoSkill(agente), cache_control: { type: "ephemeral" } },
+      { type: "text", text: contexto },
+    ],
+    mensagem,
+  });
+  return { ...r, ...separaJson(r.texto) };
 }
 
 // Responde em streaming. aoTexto recebe cada pedaço; devolve o texto final e o uso.

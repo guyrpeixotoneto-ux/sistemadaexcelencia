@@ -1,0 +1,506 @@
+// O Motor no portal: o Marco Zero, o time (ovelhas ativas), a rodada da semana,
+// as entregas, as pesquisas por link e os lembretes de segunda.
+// O dono não instala nada: as ovelhas rodam aqui, pela chave da API do Claude.
+import express from "express";
+import QRCode from "qrcode";
+import { randomBytes } from "node:crypto";
+import { q } from "./db.js";
+import { exige, limita } from "./auth.js";
+import { iaLigada, entregaDaRodada } from "./ia.js";
+import { emailLigado, enviaEmail } from "./vendas.js";
+import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
+
+const FUSO = "America/Sao_Paulo";
+const PROVAS = { contado: "contado", visto: "visto", prova: "com prova" };
+
+// ---------- Datas ----------
+function partesSP(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: FUSO, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false, weekday: "short" })
+    .formatToParts(d).map((x) => [x.type, x.value]));
+  return { ano: +p.year, mes: +p.month, dia: +p.day, hora: +p.hour % 24, semana: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday) };
+}
+// A segunda-feira da semana (no horário de Brasília), como AAAA-MM-DD.
+export function segundaDe(d = new Date()) {
+  const p = partesSP(d);
+  const dt = new Date(Date.UTC(p.ano, p.mes - 1, p.dia));
+  dt.setUTCDate(dt.getUTCDate() - ((p.semana + 6) % 7));
+  return dt.toISOString().slice(0, 10);
+}
+const dataBR = (iso) => { const [a, m, d] = String(iso).slice(0, 10).split("-"); return `${d}/${m}/${a}`; };
+
+// ---------- Marco Zero ----------
+export const MARCO = [
+  { id: "escopo", rotulo: "Vamos começar pela empresa inteira, por uma loja ou por uma área?", obrigatorio: true, exemplo: "A empresa inteira" },
+  { id: "dor", rotulo: "Qual problema mais te custa hoje?", obrigatorio: true, exemplo: "Perda de pão no fim do dia" },
+  { id: "dor_numero", rotulo: "Quanto ele está hoje?", obrigatorio: true, exemplo: "4,1% da venda no último mês" },
+  { id: "dor_fonte", rotulo: "De onde você tirou esse número?", exemplo: "Relatório do caixa" },
+  { id: "processo", rotulo: "Qual tarefa, quando dá errado, mais piora esse problema?", obrigatorio: true, exemplo: "A fornada da tarde" },
+  { id: "reuniao_dia", rotulo: "Dia da reunião semanal", obrigatorio: true, exemplo: "Segunda" },
+  { id: "reuniao_hora", rotulo: "Hora", obrigatorio: true, exemplo: "8h30" },
+  { id: "reuniao_quem", rotulo: "Quem conduz e quem participa?", exemplo: "Eu conduzo; Marina e Rui participam" },
+];
+export const ENGRENAGENS = [["rotina", "Tarefas do dia a dia"], ["equipe", "Equipe"], ["cliente", "Cliente"], ["acoes", "Combinados com dono e prazo"], ["padrao", "Passo a passo"], ["auditoria", "Conferência"], ["meta", "Meta"]];
+export const marcoCompleto = (d) => MARCO.filter((c) => c.obrigatorio).every((c) => String(d?.[c.id] || "").trim());
+
+export function marcoMd(d) {
+  if (!d || !Object.keys(d).length) return "## Marco Zero\nAinda não feito.";
+  const v = (id) => String(d[id] || "").trim() || "PREENCHER";
+  const diag = d.diagnostico && ENGRENAGENS.some(([k]) => d.diagnostico[k] !== undefined && d.diagnostico[k] !== "")
+    ? ENGRENAGENS.map(([k, n]) => `${n} ${d.diagnostico[k] ?? "?"}%`).join(" · ")
+    : "ainda não feito (link: https://cloone.app/diagnostico-da-excelencia/pesquisa)";
+  return `## Marco Zero (feito no portal)
+- **Escopo:** ${v("escopo")}
+- **Diagnóstico da Excelência:** ${diag}
+- **O resultado que mais dói:** ${v("dor")} · hoje: ${v("dor_numero")} · fonte: ${v("dor_fonte")}
+- **O processo mais crítico:** ${v("processo")}
+- **A reunião semanal (cadência):** ${v("reuniao_dia")}, ${v("reuniao_hora")} · ${v("reuniao_quem")}`;
+}
+
+async function leMarco(licencaId) {
+  const { rows } = await q("SELECT dados, feito_em FROM marco_zero WHERE licenca_id = $1", [licencaId]);
+  return { dados: rows[0]?.dados || {}, feito: !!rows[0]?.feito_em, feito_em: rows[0]?.feito_em || null };
+}
+
+// ---------- O time ----------
+async function leAtivacoes(licencaId) {
+  const { rows } = await q("SELECT agente, ativada_em, antecipada, engatada_em FROM ativacoes WHERE licenca_id = $1", [licencaId]);
+  return Object.fromEntries(rows.map((r) => [r.agente, r]));
+}
+export async function ovelhaAtiva(licencaId, slug) {
+  const { rows } = await q("SELECT 1 FROM ativacoes WHERE licenca_id = $1 AND agente = $2", [licencaId, slug]);
+  return !!rows[0];
+}
+// A última entrega de cada ovelha diz se ela já está pronta para liberar a próxima.
+async function ultimasEntregas(licencaId) {
+  const { rows } = await q(`SELECT DISTINCT ON (agente) agente, engate, criado_em FROM entregas WHERE licenca_id = $1 ORDER BY agente, criado_em DESC`, [licencaId]);
+  return Object.fromEntries(rows.map((r) => [r.agente, r]));
+}
+
+function montaTime(C, at, ult) {
+  const proxima = ORDEM.find((s) => !at[s]) || null;
+  return {
+    proxima,
+    time: ORDEM.map((slug, i) => {
+      const a = C.agentes.find((x) => x.slug === slug);
+      const antes = i ? ORDEM[i - 1] : null;
+      const pronta = slug === "shepherd" ? true : !!(at[slug]?.engatada_em || ult[slug]?.engate?.pronto);
+      return {
+        slug, nome: a.nome, engrenagem: a.engrenagem, cor: a.cor, tom: a.tom, imagem: a.imagem,
+        ativa: !!at[slug], ativada_em: at[slug]?.ativada_em || null, antecipada: !!at[slug]?.antecipada, engatada_em: at[slug]?.engatada_em || null,
+        pronta, motivo: ult[slug]?.engate?.motivo || null,
+        semana: SEMANA_SUGERIDA[slug], libera: LIBERA[slug] || null,
+        depende: antes ? { slug: antes, nome: C.agentes.find((x) => x.slug === antes).nome } : null,
+        // A próxima pode ser ativada sem aviso quando a anterior já está pronta.
+        recomendada: slug === proxima && !!antes && !!at[antes] && !!(at[antes]?.engatada_em || ult[antes]?.engate?.pronto),
+      };
+    }),
+  };
+}
+
+// ---------- A rodada ----------
+const COLS = "id, licenca_id, semana::text AS semana, estado, prioridade, resumo, erro";
+async function rodadaAtual(licencaId) {
+  const { rows: [ult] } = await q(`SELECT ${COLS} FROM rodadas WHERE licenca_id = $1 ORDER BY semana DESC LIMIT 1`, [licencaId]);
+  const hoje = segundaDe();
+  // Uma rodada aberta de uma semana passada continua valendo: é a rodada atrasada.
+  if (ult && (ult.estado !== "fechada" || ult.semana >= hoje)) return ult;
+  const { rows: [nova] } = await q(
+    `INSERT INTO rodadas (licenca_id, semana) VALUES ($1, $2) ON CONFLICT (licenca_id, semana) DO UPDATE SET licenca_id = EXCLUDED.licenca_id RETURNING ${COLS}`,
+    [licencaId, hoje]);
+  return nova;
+}
+const isoData = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+
+
+// As perguntas desta rodada: a abertura do Shepherd (a partir da segunda rodada) e as de cada ovelha ativa,
+// na ordem do Motor. Na primeira rodada depois de ativada, a ovelha faz as perguntas de montagem.
+async function perguntasDe(licencaId, rodada, marco) {
+  const at = await leAtivacoes(licencaId);
+  const { rows: ant } = await q("SELECT prioridade FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' AND semana < $2 ORDER BY semana DESC LIMIT 1", [licencaId, rodada.semana]);
+  const { rows: ent } = await q("SELECT DISTINCT agente FROM entregas WHERE licenca_id = $1 AND rodada_id <> $2", [licencaId, rodada.id]);
+  const jaEntregou = new Set(ent.map((r) => r.agente));
+  const lista = [];
+  if (ant[0]) {
+    const reuniao = [marco.reuniao_dia, marco.reuniao_hora].filter(Boolean).join(", ") || "a combinada";
+    for (const p of PERGUNTAS.shepherd.abre)
+      lista.push({ ...p, agente: "shepherd", fase: "abre", texto: p.texto.replace("{prioridade}", ant[0].prioridade || "a combinada").replace("{reuniao}", reuniao) });
+  }
+  for (const slug of ORDEM.slice(1)) {
+    if (!at[slug]) continue;
+    const fase = jaEntregou.has(slug) ? "semana" : "montagem";
+    for (const p of PERGUNTAS[slug][fase]) lista.push({ ...p, agente: slug, fase });
+  }
+  return lista;
+}
+
+async function leRodada(licencaId, rodada, marco, md) {
+  const perguntas = await perguntasDe(licencaId, rodada, marco);
+  const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei FROM respostas WHERE rodada_id = $1", [rodada.id]);
+  const { rows: ent } = await q("SELECT id, agente, texto, propostas, engate, aprovada_em FROM entregas WHERE rodada_id = $1", [rodada.id]);
+  const chave = (r) => r.agente + "/" + (r.pergunta ?? r.id);
+  const respostas = Object.fromEntries(resp.map((r) => [chave(r), r]));
+  const faltam = perguntas.filter((p) => !respostas[chave(p)]).length;
+  const semana = isoData(rodada.semana);
+  return {
+    id: rodada.id, semana, semana_br: dataBR(semana), atrasada: semana < segundaDe(), estado: rodada.estado, prioridade: rodada.prioridade,
+    resumo_html: md(rodada.resumo || ""), erro: rodada.erro,
+    perguntas: perguntas.map((p) => ({ ...p, resposta: respostas[chave(p)] || null, quem_sabe: respostas[chave(p)]?.nao_sei ? paraQuemSabe(p.texto) : null })),
+    faltam,
+    entregas: ORDEM.map((s) => ent.find((e) => e.agente === s)).filter(Boolean).map((e) => ({ ...e, html: md(e.texto) })),
+  };
+}
+
+const linhaResposta = (p, r) => `- ${p.texto}\n  → ${r ? (r.nao_sei ? "NÃO SEI (o dono vai perguntar a quem sabe)" : r.texto || "(em branco)") + (r.prova ? ` [${PROVAS[r.prova] || r.prova}]` : "") : "(sem resposta)"}`;
+
+// Fecha a rodada: cada ovelha ativa faz a sua entrega; o Shepherd junta e sugere a coisa mais importante da semana.
+export async function processaRodada({ C, licenca, rodadaId, cerebroMd }) {
+  const { rows: [rodada] } = await q(`SELECT ${COLS} FROM rodadas WHERE id = $1`, [rodadaId]);
+  const marco = await leMarco(licenca.id);
+  const perguntas = await perguntasDe(licenca.id, rodada, marco.dados);
+  const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei FROM respostas WHERE rodada_id = $1", [rodadaId]);
+  const r = (p) => resp.find((x) => x.agente === p.agente && x.pergunta === p.id);
+  const empresa = licenca.cerebro?.empresa || licenca.empresa;
+  const contexto = `<cerebro_da_empresa>\n${cerebroMd}\n\n${marcoMd(marco.dados)}\n</cerebro_da_empresa>`;
+  const todas = ORDEM.map((s) => {
+    const ps = perguntas.filter((p) => p.agente === s);
+    return ps.length ? `### ${C.agentes.find((a) => a.slug === s).nome}\n${ps.map((p) => linhaResposta(p, r(p))).join("\n")}` : "";
+  }).filter(Boolean).join("\n\n");
+  const semana = dataBR(isoData(rodada.semana));
+  const erros = [];
+  const feitas = [];
+
+  for (const slug of ORDEM.slice(1)) {
+    const ps = perguntas.filter((p) => p.agente === slug);
+    if (!ps.length) continue;
+    const a = C.agentes.find((x) => x.slug === slug);
+    const { rows: antes } = await q("SELECT texto, criado_em FROM entregas WHERE licenca_id = $1 AND agente = $2 AND rodada_id <> $3 ORDER BY criado_em DESC LIMIT 2", [licenca.id, slug, rodadaId]);
+    const pesquisa = slug === "clara-cliente" ? await resumoPesquisa(licenca.id, "cliente") : slug === "mimosa-equipe" ? await resumoPesquisa(licenca.id, "equipe") : null;
+    const mensagem = `Rodada da semana de ${semana}. Fase da sua parte: ${ps[0].fase === "montagem" ? "MONTAGEM (a primeira rodada depois de você ser ativada: monte o que a sua skill manda montar nas semanas de instalação)" : "TODA SEMANA (você já está montada: acompanhe e ajuste)"}.
+
+## As suas perguntas e as respostas do dono
+${ps.map((p) => linhaResposta(p, r(p))).join("\n")}
+
+## A rodada inteira (para você ver o que as outras ovelhas ouviram)
+${todas}
+${pesquisa ? `\n## As respostas do link de pesquisa (últimos 14 dias)\n${pesquisa.texto}\n` : ""}
+## As suas duas últimas entregas
+${antes.length ? antes.map((e) => `--- ${dataBR(isoData(e.criado_em))}\n${e.texto.slice(0, 3000)}`).join("\n\n") : "Nenhuma: esta é a primeira."}
+
+## O critério para liberar a próxima ovelha (o Critério de Engate da sua parte)
+${LIBERA[slug]}
+
+Faça agora a sua entrega da semana.`;
+    try {
+      const e = await entregaDaRodada({ agente: a, empresa, contexto, mensagem });
+      await q(`INSERT INTO entregas (rodada_id, licenca_id, agente, texto, propostas, engate, tokens_entrada, tokens_saida) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+               ON CONFLICT (rodada_id, agente) DO UPDATE SET texto = $4, propostas = $5, engate = $6, tokens_entrada = $7, tokens_saida = $8, criado_em = now()`,
+        [rodadaId, licenca.id, slug, e.texto, JSON.stringify(e.json?.propostas || []), e.json?.engate ? JSON.stringify(e.json.engate) : null, e.entrada, e.saida]);
+      feitas.push({ nome: a.nome, texto: e.texto, propostas: e.json?.propostas || [], engate: e.json?.engate || null });
+    } catch (err) {
+      console.error("rodada:", slug, err?.status || "", err?.message);
+      erros.push(a.nome);
+    }
+  }
+
+  // O Shepherd fecha: o resumo da semana e as sugestões para a coisa mais importante.
+  try {
+    const sh = C.agentes.find((x) => x.slug === "shepherd");
+    const e = await entregaDaRodada({
+      agente: sh, empresa, contexto,
+      mensagem: `Rodada da semana de ${semana}. Você fecha a rodada.
+
+## O que o dono respondeu
+${todas || "(só o Shepherd está ativo)"}
+
+## As entregas das ovelhas nesta rodada
+${feitas.map((f) => `### ${f.nome}\n${f.texto.slice(0, 2500)}\nPronta para liberar a próxima? ${f.engate ? (f.engate.pronto ? "sim" : "não") + " · " + (f.engate.motivo || "") : "não disse"}`).join("\n\n") || "Nenhuma."}
+
+Escreva o resumo da semana para o dono em no máximo 6 linhas: o que andou, o que travou e o que pede decisão dele. Se alguma ovelha está pronta para liberar a próxima, diga qual e por quê.
+No json, "propostas" são de 1 a 3 sugestões para a coisa mais importante desta semana (a prioridade número um), uma frase cada. Em "engate", use {"pronto": false, "motivo": ""}.`,
+    });
+    await q(`INSERT INTO entregas (rodada_id, licenca_id, agente, texto, propostas, tokens_entrada, tokens_saida) VALUES ($1,$2,'shepherd',$3,$4,$5,$6)
+             ON CONFLICT (rodada_id, agente) DO UPDATE SET texto = $3, propostas = $4, tokens_entrada = $5, tokens_saida = $6, criado_em = now()`,
+      [rodadaId, licenca.id, e.texto, JSON.stringify(e.json?.propostas || []), e.entrada, e.saida]);
+    await q("UPDATE rodadas SET resumo = $2 WHERE id = $1", [rodadaId, e.texto]);
+  } catch (err) {
+    console.error("rodada: shepherd", err?.status || "", err?.message);
+    erros.push("Shepherd");
+  }
+  await q("UPDATE rodadas SET estado = 'fechada', fechada_em = now(), erro = $2 WHERE id = $1",
+    [rodadaId, erros.length ? `Não consegui a entrega de: ${erros.join(", ")}. Tente fechar de novo.` : null]);
+}
+
+// ---------- Pesquisas por link ----------
+const PESQUISA = {
+  cliente: { titulo: "Sua opinião", pergunta: "De 0 a 10, o quanto você recomendaria a gente a um amigo ou colega?", motivo: "Qual é o principal motivo da sua nota?", contato: true },
+  equipe: { titulo: "Pesquisa da equipe", pergunta: "De 0 a 10, o quanto você recomendaria esta empresa como um bom lugar para trabalhar?", motivo: "Em uma frase: o que mais aumentaria essa nota?", contato: false },
+};
+// A equipe só vê os comentários quando há respostas suficientes para não identificar ninguém.
+export const MINIMO_ANONIMO = 5;
+
+async function tokenDe(licencaId, tipo) {
+  const { rows } = await q(
+    `INSERT INTO pesquisas (token, licenca_id, tipo) VALUES ($1,$2,$3) ON CONFLICT (licenca_id, tipo) DO UPDATE SET tipo = EXCLUDED.tipo RETURNING token`,
+    [randomBytes(9).toString("base64url"), licencaId, tipo]);
+  return rows[0].token;
+}
+export async function resumoPesquisa(licencaId, tipo, dias = 14) {
+  const { rows } = await q(`SELECT r.nota, r.motivo, r.contato, r.criado_em FROM pesquisa_respostas r JOIN pesquisas p ON p.token = r.token
+    WHERE p.licenca_id = $1 AND p.tipo = $2 AND r.criado_em >= now() - ($3 || ' days')::interval ORDER BY r.criado_em DESC`, [licencaId, tipo, String(dias)]);
+  const n = rows.length;
+  const prom = rows.filter((r) => r.nota >= 9).length, detr = rows.filter((r) => r.nota <= 6).length;
+  const nps = n ? Math.round(((prom - detr) / n) * 100) : null;
+  const mostra = tipo === "cliente" || n >= MINIMO_ANONIMO;
+  const itens = mostra ? rows.map((r) => ({ nota: r.nota, motivo: r.motivo, contato: tipo === "cliente" ? r.contato : null, data: r.criado_em })) : [];
+  const texto = n
+    ? `${n} respostas · promotores (9-10): ${prom} · detratores (0-6): ${detr} · saldo (NPS): ${nps}${n < 30 && tipo === "cliente" ? " (menos de 30 respostas: ainda é só uma primeira leitura)" : ""}\n` +
+      (mostra ? itens.slice(0, 60).map((r) => `- ${r.nota}: ${r.motivo || "(sem motivo)"}${r.contato ? " · deixou contato" : ""}`).join("\n") : `Os comentários ficam escondidos até ${MINIMO_ANONIMO} respostas, para ninguém ser identificado.`)
+    : "Nenhuma resposta ainda.";
+  return { n, promotores: prom, detratores: detr, nps, itens, escondido: !mostra && n > 0, texto };
+}
+
+const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function paginaPesquisa({ empresa, tipo, token, ok, erro }) {
+  const P = PESQUISA[tipo];
+  const notas = Array.from({ length: 11 }, (_, i) => `<label><input type="radio" name="nota" value="${i}" required><span>${i}</span></label>`).join("");
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>${escHtml(P.titulo)} · ${escHtml(empresa)}</title><style>
+body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:#f6f5fb;color:#211c63}
+main{max-width:520px;margin:0 auto;padding:28px 18px 40px}
+h1{font-size:24px;margin:0 0 4px}p.sub{color:#5b5975;margin:0 0 22px}
+form{background:#fff;border-radius:18px;padding:22px;box-shadow:0 6px 24px rgba(33,28,99,.08)}
+.q{font-weight:700;margin:0 0 12px;font-size:17px;line-height:1.35}
+.notas{display:grid;grid-template-columns:repeat(11,1fr);gap:4px;margin-bottom:6px}
+.notas input{position:absolute;opacity:0}.notas span{display:grid;place-items:center;height:42px;border:1.5px solid #d9d6ee;border-radius:10px;font-weight:700;cursor:pointer}
+.notas input:checked+span{background:#3b12de;border-color:#3b12de;color:#fff}.notas input:focus-visible+span{outline:2px solid #3b12de}
+.leg{display:flex;justify-content:space-between;font-size:12px;color:#8a889c;margin-bottom:22px}
+textarea,input[type=text]{width:100%;box-sizing:border-box;border:1px solid #d9d6ee;border-radius:12px;padding:12px;font:inherit;font-size:16px}
+textarea{min-height:90px;margin-bottom:18px}small{display:block;color:#8a889c;margin:6px 0 18px;font-size:13px}
+button{width:100%;border:0;border-radius:999px;background:#3b12de;color:#fff;font:inherit;font-weight:700;font-size:16px;padding:14px;cursor:pointer}
+.ok{background:#fff;border-radius:18px;padding:28px 22px;text-align:center;box-shadow:0 6px 24px rgba(33,28,99,.08)}.ok b{font-size:22px;display:block;margin-bottom:6px}
+.erro{background:#fdecee;color:#a1222f;border-radius:12px;padding:10px 14px;margin-bottom:14px}.hp{position:absolute;left:-9999px}
+@media (max-width:420px){.notas{grid-template-columns:repeat(6,1fr)}}
+</style></head><body><main>
+<h1>${escHtml(empresa)}</h1><p class="sub">${tipo === "equipe" ? "Sem identificação: ninguém sabe quem respondeu. Não escreva o seu nome." : "Leva 30 segundos. Obrigado por ajudar a gente a melhorar."}</p>
+${ok ? `<div class="ok"><b>Obrigado!</b>Sua resposta foi recebida.</div>` : `<form method="post" action="/p/${escHtml(token)}">
+${erro ? `<div class="erro">${escHtml(erro)}</div>` : ""}
+<p class="q">${escHtml(P.pergunta)}</p><div class="notas">${notas}</div><div class="leg"><span>0 · nada provável</span><span>10 · com certeza</span></div>
+<p class="q">${escHtml(P.motivo)}</p><textarea name="motivo" maxlength="1000"></textarea>
+${P.contato ? `<p class="q" style="font-size:15px">Quer uma resposta nossa? Deixe seu WhatsApp ou e-mail (opcional).</p><input type="text" name="contato" maxlength="120" autocomplete="off"><small>Usamos só para responder a você. Não entra em lista de propaganda.</small>` : ""}
+<input class="hp" type="text" name="site" tabindex="-1" autocomplete="off" aria-hidden="true">
+<button type="submit">Enviar</button></form>`}
+</main></body></html>`;
+}
+
+// ---------- Lembretes ----------
+// Segunda de manhã: a rodada da semana. Quarta: se a rodada ainda estiver aberta, um lembrete curto.
+export async function mandaLembretes(portal, agora = new Date()) {
+  if (!emailLigado()) return 0;
+  const p = partesSP(agora);
+  const tipo = p.semana === 1 && p.hora >= 8 ? "rodada" : p.semana === 3 && p.hora >= 9 ? "atrasada" : null;
+  if (!tipo) return 0;
+  const semana = segundaDe(agora);
+  const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa FROM licencas l JOIN marco_zero m ON m.licenca_id = l.id
+    WHERE l.ativa AND l.senha_hash IS NOT NULL AND m.feito_em IS NOT NULL AND (l.validade IS NULL OR l.validade >= current_date)
+      AND NOT EXISTS (SELECT 1 FROM lembretes x WHERE x.licenca_id = l.id AND x.tipo = $1 AND x.semana = $2)
+      AND ($1 = 'rodada' OR NOT EXISTS (SELECT 1 FROM rodadas r WHERE r.licenca_id = l.id AND r.semana = $2 AND r.estado <> 'aberta'))`, [tipo, semana]);
+  let n = 0;
+  for (const l of rows) {
+    const { rows: ok } = await q("INSERT INTO lembretes (licenca_id, tipo, semana) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING 1", [l.id, tipo, semana]);
+    if (!ok[0]) continue;
+    const nome = (l.nome || "").split(" ")[0] || "tudo bem";
+    const link = `${portal}/rodada`;
+    const [assunto, frase] = tipo === "rodada"
+      ? ["Sua rodada da semana está pronta", "As ovelhas têm algumas perguntas sobre a semana que passou. Leva poucos minutos, e dá para responder do celular. Se não souber alguma, é só dizer: elas deixam a pergunta pronta para você mandar a quem sabe."]
+      : ["Sua rodada da semana ainda está aberta", "A rodada desta semana ainda não foi fechada. Sem ela, as ovelhas não conseguem preparar o que fazer na semana. Leva poucos minutos."];
+    try {
+      await enviaEmail({
+        para: l.email, assunto,
+        texto: `Bom dia, ${nome}!\n\n${frase}\n\nComeçar a rodada: ${link}\n\nRebanho do Shepherd`,
+        html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#211c63;max-width:520px"><p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5b4bdb;font-weight:700">Rebanho do Shepherd</p><p><b>Bom dia, ${escHtml(nome)}!</b></p><p>${escHtml(frase)}</p><p><a href="${escHtml(link)}" style="display:inline-block;background:#3b12de;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">Começar a rodada</a></p></div>`,
+      });
+      n++;
+    } catch (e) {
+      console.error("lembrete:", l.id, e?.message);
+      await q("DELETE FROM lembretes WHERE licenca_id = $1 AND tipo = $2 AND semana = $3", [l.id, tipo, semana]);
+    }
+  }
+  return n;
+}
+
+// ---------- Rotas ----------
+export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, portalDe }) {
+  const nomeDe = (slug) => C.agentes.find((a) => a.slug === slug)?.nome;
+
+  app.get("/api/motor", exige, assincrono(async (req, res) => {
+    const marco = await leMarco(req.licenca.id);
+    const at = await leAtivacoes(req.licenca.id);
+    const t = montaTime(C, at, await ultimasEntregas(req.licenca.id));
+    let rodada = null;
+    if (marco.feito) {
+      const r = await rodadaAtual(req.licenca.id);
+      const l = await leRodada(req.licenca.id, r, marco.dados, md);
+      rodada = { id: l.id, semana_br: l.semana_br, atrasada: l.atrasada, estado: l.estado, faltam: l.faltam, total: l.perguntas.length };
+    }
+    res.json({ marco: { ...marco, campos: MARCO, engrenagens: ENGRENAGENS, completo: marcoCompleto(marco.dados) }, ...t, rodada, ia: iaLigada() });
+  }));
+
+  app.put("/api/marco-zero", exige, assincrono(async (req, res) => {
+    const e = req.body?.dados || {};
+    const dados = {};
+    for (const c of MARCO) if (typeof e[c.id] === "string") dados[c.id] = e[c.id].slice(0, 2000);
+    if (e.diagnostico && typeof e.diagnostico === "object") {
+      dados.diagnostico = {};
+      for (const [k] of ENGRENAGENS) {
+        const n = Number(e.diagnostico[k]);
+        if (e.diagnostico[k] !== "" && e.diagnostico[k] != null && Number.isFinite(n)) dados.diagnostico[k] = Math.max(0, Math.min(100, Math.round(n)));
+      }
+    }
+    const completo = marcoCompleto(dados);
+    const { rows: [m] } = await q(
+      `INSERT INTO marco_zero (licenca_id, dados, feito_em) VALUES ($1, $2, CASE WHEN $3 THEN now() END)
+       ON CONFLICT (licenca_id) DO UPDATE SET dados = $2, atualizado_em = now(), feito_em = COALESCE(marco_zero.feito_em, CASE WHEN $3 THEN now() END)
+       RETURNING feito_em`, [req.licenca.id, dados, completo]);
+    // Feito o Marco Zero, o Shepherd e a Aurora entram: a primeira rodada já pode começar.
+    if (m.feito_em) {
+      await q(`INSERT INTO ativacoes (licenca_id, agente, engatada_em) VALUES ($1, 'shepherd', now()) ON CONFLICT DO NOTHING`, [req.licenca.id]);
+      await q(`INSERT INTO ativacoes (licenca_id, agente) VALUES ($1, 'aurora-rotina') ON CONFLICT DO NOTHING`, [req.licenca.id]);
+    }
+    res.json({ ok: true, completo, feito: !!m.feito_em, faltam: MARCO.filter((c) => c.obrigatorio && !String(dados[c.id] || "").trim()).map((c) => c.rotulo) });
+  }));
+
+  // Ativar a próxima ovelha. Antes da hora, o Shepherd avisa; a decisão é do dono.
+  app.post("/api/ovelhas/:slug/ativar", exige, assincrono(async (req, res) => {
+    const slug = req.params.slug;
+    const i = ORDEM.indexOf(slug);
+    if (i < 1) return res.status(404).json({ erro: "Ovelha não encontrada." });
+    const marco = await leMarco(req.licenca.id);
+    if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar: o Shepherd precisa do seu Marco Zero." });
+    const at = await leAtivacoes(req.licenca.id);
+    if (at[slug]) return res.json({ ok: true, ja: true });
+    const t = montaTime(C, at, await ultimasEntregas(req.licenca.id));
+    const antes = ORDEM[i - 1];
+    if (!at[antes]) return res.status(409).json({ erro: `Primeiro ative ${nomeDe(antes)}: as ovelhas entram uma de cada vez.` });
+    const pronta = !!t.time.find((x) => x.slug === antes)?.pronta;
+    if (!pronta && !req.body?.antecipar)
+      return res.status(409).json({ aviso: true, erro: `Recomendo esperar: a ${nomeDe(antes)} ainda não pegou. Se a equipe receber duas mudanças de uma vez, as duas ficam pela metade. Mas a decisão é sua.` });
+    await q("INSERT INTO ativacoes (licenca_id, agente, antecipada) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [req.licenca.id, slug, !pronta]);
+    if (pronta) await q("UPDATE ativacoes SET engatada_em = COALESCE(engatada_em, now()) WHERE licenca_id = $1 AND agente = $2", [req.licenca.id, antes]);
+    res.json({ ok: true, antecipada: !pronta });
+  }));
+
+  app.get("/api/ovelhas/:slug/entregas", exige, assincrono(async (req, res) => {
+    const { rows } = await q(`SELECT e.id, e.texto, e.propostas, e.engate, e.aprovada_em, e.criado_em, r.semana::text AS semana FROM entregas e JOIN rodadas r ON r.id = e.rodada_id
+      WHERE e.licenca_id = $1 AND e.agente = $2 ORDER BY e.criado_em DESC LIMIT 20`, [req.licenca.id, req.params.slug]);
+    const p = PERGUNTAS[req.params.slug];
+    res.json({
+      entregas: rows.map((e) => ({ ...e, semana_br: dataBR(isoData(e.semana)), html: md(e.texto) })),
+      perguntas: p ? { montagem: p.montagem || [], semana: p.semana || p.abre || [] } : null,
+      libera: LIBERA[req.params.slug] || null,
+    });
+  }));
+
+  app.get("/api/rodada", exige, assincrono(async (req, res) => {
+    const marco = await leMarco(req.licenca.id);
+    if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar.", comecar: true });
+    const r = await rodadaAtual(req.licenca.id);
+    res.json({ ...(await leRodada(req.licenca.id, r, marco.dados, md)), ia: iaLigada() });
+  }));
+
+  app.post("/api/rodada/resposta", exige, assincrono(async (req, res) => {
+    const marco = await leMarco(req.licenca.id);
+    if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar." });
+    const r = await rodadaAtual(req.licenca.id);
+    if (r.estado !== "aberta") return res.status(409).json({ erro: "Esta rodada já foi fechada." });
+    const { agente, pergunta } = req.body || {};
+    const p = (await perguntasDe(req.licenca.id, r, marco.dados)).find((x) => x.agente === agente && x.id === pergunta);
+    if (!p) return res.status(404).json({ erro: "Pergunta não encontrada." });
+    const naoSei = req.body?.nao_sei === true;
+    const texto = naoSei ? "" : String(req.body?.texto || "").trim().slice(0, 8000);
+    if (!naoSei && !texto) return res.status(400).json({ erro: "Escreva a resposta, ou escolha “Não sei”." });
+    const prova = naoSei ? null : PROVAS[req.body?.prova] ? req.body.prova : null;
+    await q(`INSERT INTO respostas (rodada_id, agente, pergunta, texto, prova, nao_sei) VALUES ($1,$2,$3,$4,$5,$6)
+             ON CONFLICT (rodada_id, agente, pergunta) DO UPDATE SET texto = $4, prova = $5, nao_sei = $6, criado_em = now()`,
+      [r.id, agente, pergunta, texto, prova, naoSei]);
+    res.json({ ok: true, quem_sabe: naoSei ? paraQuemSabe(p.texto) : null });
+  }));
+
+  app.post("/api/rodada/fechar", exige, assincrono(async (req, res) => {
+    const marco = await leMarco(req.licenca.id);
+    if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar." });
+    const atual = await rodadaAtual(req.licenca.id);
+    const l = await leRodada(req.licenca.id, atual, marco.dados, md);
+    if (l.estado !== "aberta") return res.status(409).json({ erro: "Esta rodada já está sendo fechada." });
+    if (l.faltam) return res.status(400).json({ erro: `Faltam ${l.faltam} perguntas. Se não souber, escolha “Não sei”.` });
+    if (!iaLigada()) {
+      await q("UPDATE rodadas SET estado = 'fechada', fechada_em = now(), erro = $2 WHERE id = $1",
+        [atual.id, "As ovelhas ainda não foram ligadas no portal (falta a chave da API do Claude). As respostas ficaram guardadas."]);
+      return res.json({ ok: true, estado: "fechada" });
+    }
+    const { rows } = await q("UPDATE rodadas SET estado = 'processando' WHERE id = $1 AND estado = 'aberta' RETURNING id", [atual.id]);
+    if (!rows[0]) return res.status(409).json({ erro: "Esta rodada já está sendo fechada." });
+    const cer = await leCerebro(req.licenca);
+    const licenca = { ...req.licenca, cerebro: cer.dados };
+    processaRodada({ C, licenca, rodadaId: atual.id, cerebroMd: cerebroMd(cer.dados, cer.versao) }).catch(async (e) => {
+      console.error("rodada:", e);
+      await q("UPDATE rodadas SET estado = 'fechada', fechada_em = now(), erro = $2 WHERE id = $1", [atual.id, "Não consegui fechar a rodada. Tente de novo."]);
+    });
+    res.status(202).json({ ok: true, estado: "processando" });
+  }));
+
+  // Se o fechamento deu erro, o dono pode refazer: a rodada volta a ficar aberta, com as respostas.
+  app.post("/api/rodada/reabrir", exige, assincrono(async (req, res) => {
+    const { rows } = await q(`UPDATE rodadas SET estado = 'aberta', erro = NULL, fechada_em = NULL
+      WHERE id = (SELECT id FROM rodadas WHERE licenca_id = $1 ORDER BY semana DESC LIMIT 1) AND estado = 'fechada' AND erro IS NOT NULL RETURNING id`, [req.licenca.id]);
+    if (!rows[0]) return res.status(409).json({ erro: "Não há rodada para refazer." });
+    res.json({ ok: true });
+  }));
+
+  app.post("/api/rodada/prioridade", exige, assincrono(async (req, res) => {
+    const texto = String(req.body?.texto || "").trim().slice(0, 300);
+    if (!texto) return res.status(400).json({ erro: "Escolha ou escreva a coisa mais importante da semana." });
+    const { rows } = await q(`UPDATE rodadas SET prioridade = $2 WHERE id = (SELECT id FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1) RETURNING id`, [req.licenca.id, texto]);
+    if (!rows[0]) return res.status(409).json({ erro: "Feche a rodada primeiro." });
+    res.json({ ok: true });
+  }));
+
+  app.post("/api/entregas/:id/aprovar", exige, assincrono(async (req, res) => {
+    const { rows } = await q("UPDATE entregas SET aprovada_em = CASE WHEN $3 THEN COALESCE(aprovada_em, now()) END WHERE id = $1 AND licenca_id = $2 RETURNING aprovada_em",
+      [Number(req.params.id) || 0, req.licenca.id, req.body?.aprovada !== false]);
+    if (!rows[0]) return res.status(404).json({ erro: "Entrega não encontrada." });
+    res.json({ ok: true, aprovada_em: rows[0].aprovada_em });
+  }));
+
+  // ---------- Pesquisas ----------
+  app.get("/api/pesquisas/:tipo", exige, assincrono(async (req, res) => {
+    const tipo = req.params.tipo;
+    if (!PESQUISA[tipo]) return res.status(404).json({ erro: "Pesquisa não encontrada." });
+    const token = await tokenDe(req.licenca.id, tipo);
+    const link = `${portalDe(req)}/p/${token}`;
+    res.json({ link, qr: await QRCode.toString(link, { type: "svg", margin: 1, color: { dark: "#211c63", light: "#ffffff" } }), minimo_anonimo: MINIMO_ANONIMO, ...(await resumoPesquisa(req.licenca.id, tipo)) });
+  }));
+
+  const urlenc = express.urlencoded({ extended: false, limit: "8kb" });
+  const daPesquisa = async (token) => {
+    const { rows } = await q(`SELECT p.token, p.tipo, l.empresa, l.ativa, (SELECT dados->>'empresa' FROM cerebros c WHERE c.licenca_id = l.id) AS nome
+      FROM pesquisas p JOIN licencas l ON l.id = p.licenca_id WHERE p.token = $1`, [String(token).slice(0, 40)]);
+    return rows[0] && rows[0].ativa ? { ...rows[0], empresa: rows[0].nome || rows[0].empresa || "Pesquisa" } : null;
+  };
+  app.get("/p/:token", assincrono(async (req, res) => {
+    const p = await daPesquisa(req.params.token);
+    if (!p) return res.status(404).type("html").send("<!doctype html><meta charset=utf-8><p style='font-family:sans-serif'>Este link de pesquisa não existe mais.</p>");
+    res.type("html").set("Cache-Control", "no-store").send(paginaPesquisa({ empresa: p.empresa, tipo: p.tipo, token: p.token, ok: req.query.ok === "1" }));
+  }));
+  app.post("/p/:token", urlenc, assincrono(async (req, res) => {
+    const p = await daPesquisa(req.params.token);
+    if (!p) return res.status(404).send("Link não encontrado.");
+    if (req.body?.site) return res.redirect(303, `/p/${p.token}?ok=1`);
+    const nota = Number(req.body?.nota);
+    if (!Number.isInteger(nota) || nota < 0 || nota > 10)
+      return res.status(400).type("html").send(paginaPesquisa({ empresa: p.empresa, tipo: p.tipo, token: p.token, erro: "Escolha uma nota de 0 a 10." }));
+    if (limita(`pesquisa:${p.token}:${req.ip}`, 5, 60 * 60e3)) return res.redirect(303, `/p/${p.token}?ok=1`);
+    const contato = p.tipo === "cliente" ? String(req.body?.contato || "").trim().slice(0, 120) || null : null;
+    await q("INSERT INTO pesquisa_respostas (token, nota, motivo, contato) VALUES ($1,$2,$3,$4)", [p.token, nota, String(req.body?.motivo || "").trim().slice(0, 1000), contato]);
+    res.redirect(303, `/p/${p.token}?ok=1`);
+  }));
+}

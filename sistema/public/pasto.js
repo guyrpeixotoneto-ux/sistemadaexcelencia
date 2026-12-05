@@ -112,6 +112,36 @@ const quando = (iso) => {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }) + ", " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 };
 
+// O pasto do time: no pasto quem está ativa; "pegou" quando já pode liberar a próxima.
+function figuraTime(t, proxima, i) {
+  const p = POS[t.slug], st = t.ativa ? "no-pasto" : "fora", prox = t.slug === proxima;
+  const pill = t.ativa ? (t.pronta && t.slug !== "shepherd" ? `<em class="pl pl-ok">Pegou</em>` : `<em class="pl pl-ok">Ativa</em>`)
+    : prox ? `<em class="pl pl-prox">Próxima</em>` : `<em class="pl pl-fora">Apagada</em>`;
+  return `<a class="pc-ov ${st}${prox ? " prox" : ""}${t.slug === "shepherd" ? " pastor" : ""}" href="/time/${t.slug}" data-ir title="${esc(t.nome)} · ${esc(t.engrenagem)}. Clique para abrir."
+    style="left:${(p.x / L * 100).toFixed(2)}%;top:${(p.y / A * 100).toFixed(2)}%;--h:${(p.h / L * 100).toFixed(2)}cqw;z-index:${p.y};--atraso:${(-i * 0.7).toFixed(1)}s">
+    <span class="pc-sombra"></span>
+    <span class="pc-corpo"><img src="/img/${esc(t.imagem)}" alt="${esc(t.nome)}"></span>
+    <span class="pc-rotulo"><span><b>${esc(t.nome)}</b> <small>${esc(t.slug === "shepherd" ? "O pastor" : t.engrenagem)}</small></span>${pill}</span>
+  </a>`;
+}
+export function pastoTimeHtml(m, r, empresa) {
+  const ag = m.time.map((t) => ({ ...t, progresso: { status: t.ativa ? "Instalado" : "Não instalado" } }));
+  const ativas = ag.filter((t) => t.ativa).length, pegou = ag.filter((t) => t.ativa && t.pronta && t.slug !== "shepherd").length;
+  return `<section class="pasto">
+    <div class="pasto-cab"><h2>O pasto ${empresa ? "da " + esc(empresa) : "do rebanho"}</h2><p>O seu time no Motor da Excelência</p></div>
+    <div class="pasto-num">
+      <div><span>Ativas</span><b>${ativas} <i>de ${ag.length}</i></b></div>
+      <div><span>Já pegaram</span><b>${pegou}</b></div>
+      <div><span>Apagadas</span><b>${ag.length - ativas}</b></div>
+      <div><span>Próxima</span><b class="peq">${esc((m.marco.feito && ag.find((t) => t.slug === m.proxima)?.nome) || "—")}</b></div>
+      <div><span>Minha empresa</span><b>${r.cerebro.total - r.cerebro.pendentes} <i>de ${r.cerebro.total}</i></b></div>
+      <div><span>Rodada</span><b class="peq">${m.rodada ? (m.rodada.estado === "fechada" ? "feita" : m.rodada.estado === "processando" ? "preparando" : `faltam ${m.rodada.faltam}`) : "—"}</b></div>
+    </div>
+    <div class="pasto-rolo"><div class="pasto-cena">${cenario(ag)}${ag.map((t, i) => figuraTime(t, m.proxima, i)).join("")}</div></div>
+    <div class="pasto-leg"><span><i class="lg-ok"></i>No pasto (ativa)</span><span><i class="lg-prox"></i>Próxima a entrar</span><span><i class="lg-fora"></i>Apagada</span><span class="dica">Clique em uma ovelha para abrir</span><span class="dica-toque">Arraste para ver o pasto inteiro · toque em uma ovelha para abrir</span></div>
+  </section>`;
+}
+
 export function pastoHtml(r, empresa) {
   const ag = r.agentes;
   const no = ag.filter((a) => estadoDe(a) === "no-pasto").length;

@@ -13,6 +13,11 @@ import {
   carregaTudo, CEREBRO_BLOCOS, CAMPOS, MINIMO, NAO_SEI, cerebroMd, pendentes, etapas, variavel, MATERIAIS, PACOTE, VERSAO,
 } from "./conteudo.js";
 import { iaLigada, responde, LIMITE_MES, MODELO } from "./ia.js";
+import {
+  asaasLigado, emailLigado, asaas, enviaEmail, emailDoCodigo, validadeDoPagamento, linksDoRebanho, RECEBIDO, ESTORNO, ESTORNO_DESFEITO,
+} from "./vendas.js";
+import { timingSafeEqual } from "node:crypto";
+import { rotasDoMotor, ovelhaAtiva, mandaLembretes } from "./motor.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PRODUCAO = process.env.NODE_ENV === "production";
@@ -67,6 +72,21 @@ app.use(assincrono(sessao));
 const cookieSessao = (res, token, maxAge) =>
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: PRODUCAO, maxAge, path: "/" });
 
+// Endereço do portal para os links dos e-mails.
+const portalDe = (req) => (process.env.PORTAL_URL || `${req.protocol}://${req.get("host")}`).trim().replace(/\/$/, "");
+
+// Manda o código por e-mail. Devolve o que aconteceu, sem derrubar quem chamou.
+async function mandaCodigo(l, codigo, portal, motivo) {
+  if (!emailLigado()) return "e-mail desligado";
+  try {
+    await enviaEmail(emailDoCodigo({ nome: l.nome, email: l.email, codigo, portal, motivo }));
+    return "e-mail enviado";
+  } catch (e) {
+    console.error("Resend:", e.message);
+    return "e-mail falhou: " + e.message;
+  }
+}
+
 // ---------- Entrar, ativar, sair ----------
 app.post("/api/entrar", assincrono(async (req, res) => {
   const email = normalizaEmail(req.body?.email);
@@ -102,6 +122,25 @@ app.post("/api/ativar", assincrono(async (req, res) => {
   const s = await criaSessao(l.id);
   cookieSessao(res, s.token, s.maxAge);
   res.json({ ok: true });
+}));
+
+// Esqueceu a senha: com o e-mail ligado, o código novo vai direto para o cliente.
+// A resposta é a mesma exista ou não a licença, para não revelar quem é cliente.
+app.post("/api/esqueci", assincrono(async (req, res) => {
+  if (!emailLigado()) return res.status(503).json({ erro: "Peça um código novo ao suporte, informando o e-mail da compra." });
+  const email = normalizaEmail(req.body?.email);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ erro: "Digite o e-mail da compra." });
+  if (limita(`esqueci:${req.ip}`, 5)) return res.status(429).json({ erro: "Muitos pedidos. Espere 15 minutos e tente de novo." });
+  const resposta = { ok: true, mensagem: "Se este e-mail tiver uma licença, o código chega em alguns minutos. Olhe também a caixa de spam." };
+  if (limita(`esqueci:${email}`, 3, 60 * 60e3)) return res.json(resposta);
+  const { rows } = await q(`SELECT id, email, nome, senha_hash IS NOT NULL AS ativada FROM licencas
+    WHERE email = $1 AND ativa AND (validade IS NULL OR validade >= current_date)`, [email]);
+  if (rows[0]) {
+    const codigo = novoCodigo();
+    await q("UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3", [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, rows[0].id]);
+    await mandaCodigo(rows[0], codigo, portalDe(req), rows[0].ativada ? "senha" : "compra");
+  }
+  res.json(resposta);
 }));
 
 app.post("/api/sair", assincrono(async (req, res) => {
@@ -158,7 +197,10 @@ function jornada(p, dados) {
   });
   return { empresa: { ok: empresaOk, minimo }, lib };
 }
+// Agora as ovelhas trabalham no portal: conversar com uma ovelha pede que ela esteja ativa no time.
+// Quem já tinha começado a instalar pela jornada antiga mantém o acesso.
 async function liberado(licenca, slug) {
+  if (await ovelhaAtiva(licenca.id, slug)) return true;
   const p = await progresso(licenca.id);
   const cer = await leCerebro(licenca);
   return jornada(p, cer.dados).lib[slug]?.liberado;
@@ -357,11 +399,14 @@ app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
 // ---------- Admin de licenças ----------
 const VALIDADE_CODIGO = "14 days";
 app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) => {
-  const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa, l.ativa, l.validade, l.criado_em, l.ultimo_acesso,
+  const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa, l.ativa, l.validade, l.criado_em, l.ultimo_acesso, (l.asaas_cliente IS NOT NULL) AS asaas,
       (l.senha_hash IS NOT NULL) AS ativada, (l.codigo_hash IS NOT NULL AND l.codigo_expira > now()) AS codigo_pendente,
       (SELECT count(*)::int FROM etapas e WHERE e.licenca_id = l.id) AS etapas
     FROM licencas l ORDER BY l.criado_em DESC`);
-  res.json({ licencas: rows, total_etapas: C.agentes.reduce((s, a) => s + etapas(a).length, 0) });
+  const { rows: eventos } = await q(`SELECT e.evento, e.resultado, e.criado_em, l.email FROM asaas_eventos e
+    LEFT JOIN licencas l ON l.id = e.licenca_id ORDER BY e.criado_em DESC LIMIT 15`);
+  res.json({ licencas: rows, total_etapas: C.agentes.reduce((s, a) => s + etapas(a).length, 0),
+    vendas: { asaas: asaasLigado(), email: emailLigado(), eventos } });
 }));
 
 export async function criaLicenca({ email, nome = "", empresa = "", validade = null }) {
@@ -378,16 +423,20 @@ export async function criaLicenca({ email, nome = "", empresa = "", validade = n
 }
 
 app.post("/api/admin/licencas", exige, exigeAdmin, assincrono(async (req, res) => {
-  try { res.json(await criaLicenca(req.body || {})); }
-  catch (e) { res.status(e.status || 500).json({ erro: e.message }); }
+  let l;
+  try { l = await criaLicenca(req.body || {}); }
+  catch (e) { return res.status(e.status || 500).json({ erro: e.message }); }
+  const envio = await mandaCodigo({ ...l, nome: req.body?.nome || "" }, l.codigo, portalDe(req), "compra");
+  res.json({ ...l, envio });
 }));
 
 app.post("/api/admin/licencas/:id/codigo", exige, exigeAdmin, assincrono(async (req, res) => {
   const codigo = novoCodigo();
-  const { rows } = await q("UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3 RETURNING email",
-    [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, Number(req.params.id) || 0]);
+  const { rows } = await q(`UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3
+    RETURNING email, nome, senha_hash IS NOT NULL AS ativada`, [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, Number(req.params.id) || 0]);
   if (!rows[0]) return res.status(404).json({ erro: "Licença não encontrada." });
-  res.json({ email: rows[0].email, codigo });
+  const envio = await mandaCodigo(rows[0], codigo, portalDe(req), rows[0].ativada ? "senha" : "compra");
+  res.json({ email: rows[0].email, codigo, envio });
 }));
 
 app.patch("/api/admin/licencas/:id", exige, exigeAdmin, assincrono(async (req, res) => {
@@ -401,6 +450,93 @@ app.patch("/api/admin/licencas/:id", exige, exigeAdmin, assincrono(async (req, r
   if ("validade" in (req.body || {})) await q("UPDATE licencas SET validade=$1 WHERE id=$2", [req.body.validade || null, id]);
   res.json({ ok: true });
 }));
+
+// ---------- Venda pelo Asaas ----------
+// O Asaas chama esta rota a cada evento de cobrança, com o token do webhook no
+// cabeçalho asaas-access-token. Pagamento confirmado: cria (ou renova) a
+// licença e manda o código por e-mail. Estorno ou contestação: suspende.
+const iguais = (a, b) => {
+  const x = Buffer.from(String(a || "")), y = Buffer.from(String(b || ""));
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+async function registraEvento(ev, resultado, licencaId = null) {
+  await q(`INSERT INTO asaas_eventos (id, evento, pagamento, licenca_id, resultado) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
+    [String(ev.id), String(ev.event), ev.payment?.id || null, licencaId, String(resultado).slice(0, 300)]);
+}
+
+// Cria a licença da venda ou renova a que já existe (mesmo e-mail).
+// Devolve o código quando o cliente ainda precisa ativar.
+export async function liberaPelaVenda({ email, nome = "", empresa = "", cliente, assinatura = null, validade = null }) {
+  nome = String(nome || "").slice(0, 120);
+  empresa = String(empresa || "").slice(0, 120);
+  const { rows: [antes] } = await q("SELECT id, validade::text AS validade, senha_hash IS NOT NULL AS ativada FROM licencas WHERE email = $1", [email]);
+  if (!antes) {
+    const l = await criaLicenca({ email, nome, empresa, validade });
+    await q("UPDATE licencas SET asaas_cliente=$1, asaas_assinatura=$2 WHERE id=$3", [cliente, assinatura, l.id]);
+    return { ...l, nome, nova: true };
+  }
+  // Sem validade é acesso para sempre: uma venda nunca encurta o prazo.
+  const nova = antes.validade === null || validade === null ? null : (validade > antes.validade ? validade : antes.validade);
+  const { rows: [l] } = await q(`UPDATE licencas SET ativa=TRUE, validade=$1, asaas_cliente=$2, asaas_assinatura=COALESCE($3, asaas_assinatura),
+      nome=COALESCE(NULLIF(nome,''), $4), empresa=COALESCE(NULLIF(empresa,''), $5) WHERE id=$6 RETURNING id, email, nome`,
+    [nova, cliente, assinatura, nome, empresa, antes.id]);
+  if (antes.ativada) return { ...l, nova: false };
+  const codigo = novoCodigo();
+  await q("UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3", [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, l.id]);
+  return { ...l, codigo, nova: false };
+}
+
+app.post("/api/asaas/webhook", assincrono(async (req, res) => {
+  if (!asaasLigado()) return res.status(404).json({ erro: "Rota não encontrada." });
+  if (!iguais(req.get("asaas-access-token"), process.env.ASAAS_WEBHOOK_TOKEN.trim())) return res.status(401).json({ erro: "Token inválido." });
+  const ev = req.body || {};
+  const p = ev.payment;
+  if (!ev.id || !ev.event) return res.status(400).json({ erro: "Evento inválido." });
+  if ((await q("SELECT 1 FROM asaas_eventos WHERE id = $1", [String(ev.id)])).rows[0]) return res.json({ ok: true, repetido: true });
+  if (!p?.id) { await registraEvento(ev, "ignorado"); return res.json({ ok: true }); }
+
+  if (RECEBIDO.includes(ev.event)) {
+    // No cartão chegam CONFIRMED e depois RECEIVED do mesmo pagamento: vale o primeiro.
+    if ((await q("SELECT 1 FROM asaas_eventos WHERE pagamento = $1 AND evento = ANY($2) AND licenca_id IS NOT NULL", [p.id, RECEBIDO])).rows[0]) {
+      await registraEvento(ev, "pagamento já tratado");
+      return res.json({ ok: true });
+    }
+    const links = linksDoRebanho();
+    const renovacao = p.subscription && (await q("SELECT 1 FROM licencas WHERE asaas_assinatura = $1", [p.subscription])).rows[0];
+    if (links.length && !links.includes(p.paymentLink) && !renovacao) {
+      await registraEvento(ev, "ignorado: venda de outro produto");
+      return res.json({ ok: true });
+    }
+    const cliente = await asaas(`/customers/${encodeURIComponent(p.customer)}`);
+    const email = normalizaEmail(cliente.email);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      await registraEvento(ev, "cliente sem e-mail no Asaas: crie a licença à mão");
+      return res.json({ ok: true });
+    }
+    const assinatura = p.subscription ? await asaas(`/subscriptions/${encodeURIComponent(p.subscription)}`) : null;
+    const v = validadeDoPagamento(p, assinatura);
+    const validade = v ? (await q("SELECT ($1::date + $2::interval + $3::interval)::date::text AS d", [v.base, v.mais, v.tolerancia])).rows[0].d : null;
+    const l = await liberaPelaVenda({ email, nome: cliente.name, empresa: cliente.company, cliente: p.customer, assinatura: p.subscription || null, validade });
+    const envio = l.codigo ? await mandaCodigo(l, l.codigo, portalDe(req), "compra") : "acesso renovado";
+    await registraEvento(ev, `${l.nova ? "licença criada" : "licença atualizada"}${validade ? " até " + validade.split("-").reverse().join("/") : ""}; ${envio}`, l.id);
+    return res.json({ ok: true });
+  }
+
+  if (ESTORNO.includes(ev.event) || ESTORNO_DESFEITO.includes(ev.event)) {
+    const ativa = ESTORNO_DESFEITO.includes(ev.event);
+    const { rows } = await q("UPDATE licencas SET ativa = $1 WHERE asaas_cliente = $2 RETURNING id", [ativa, p.customer]);
+    if (!ativa) for (const l of rows) await q("DELETE FROM sessoes WHERE licenca_id = $1", [l.id]);
+    await registraEvento(ev, rows[0] ? (ativa ? "licença reativada" : "licença suspensa") : "nenhuma licença deste cliente", rows[0]?.id);
+    return res.json({ ok: true });
+  }
+
+  await registraEvento(ev, "ignorado");
+  res.json({ ok: true });
+}));
+
+// ---------- O Motor no portal (Começar, o time, a rodada, as pesquisas) ----------
+rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, portalDe });
 
 // ---------- Páginas ----------
 app.use(express.static(join(AQUI, "public"), { index: false, maxAge: PRODUCAO ? "1h" : 0 }));
@@ -452,5 +588,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     console.log(`Rebanho do Shepherd em http://localhost:${porta} · IA ${iaLigada() ? "ligada (" + MODELO + ")" : "desligada"}`);
   });
+  // Os lembretes de segunda (e de quarta, se a rodada ainda estiver aberta). Confere a cada 15 minutos.
+  const portal = (process.env.PORTAL_URL || "").trim().replace(/\/$/, "");
+  if (portal) setInterval(() => mandaLembretes(portal).catch((e) => console.error("lembretes:", e.message)), 15 * 60e3).unref();
+  else console.warn("Sem PORTAL_URL nos Segredos: os lembretes da rodada por e-mail ficam desligados.");
   process.on("SIGTERM", () => pool.end().then(() => process.exit(0)));
 }
