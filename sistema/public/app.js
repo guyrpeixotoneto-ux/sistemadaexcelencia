@@ -1513,7 +1513,7 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
   const lado = `<div class="cartao en-sabe"><span class="kick">O que o Shepherd já sabe</span>
       <div class="en-prog"><i style="width:${Math.round((feitos / obrig.length) * 100)}%"></i></div>
       <p class="en-conta">${feitos} de ${obrig.length} assuntos</p>
-      <ul>${E.assuntos.map((a) => `<li class="${a.feito ? "ok" : ""}"><span class="en-ck">${a.feito ? I.check : ""}</span><div><b>${esc(a.titulo)}${a.opcional ? ' <i class="opc">opcional</i>' : ""}</b>${a.resumo ? `<small>${esc(a.resumo)}</small>` : ""}</div></li>`).join("")}</ul></div>
+      <ul>${E.assuntos.map((a) => `<li class="${a.feito ? "ok" : ""}"><span class="en-ck">${a.feito ? I.check : ""}</span><div><b>${esc(a.titulo)}</b>${a.resumo ? `<small>${esc(a.resumo)}</small>` : ""}</div></li>`).join("")}</ul></div>
     ${E.feito && !estado.cicloAnterior ? "" : `<div class="en-atalhos">
       ${E.feito ? "" : `<a class="en-atalho" href="/comecar?formulario" data-ir><span class="ic">${I.formulario}</span><span><b>Prefiro um formulário</b><small>As perguntas numa página só</small></span>${I.seta}</a>`}
       ${estado.cicloAnterior ? `<a class="en-atalho" href="/ciclos/${estado.cicloAnterior.id}" data-ir><span class="ic">${I.relogio}</span><span><b>O ciclo anterior</b><small>Guardado até ${dataLonga(estado.cicloAnterior.guardado_em)}</small></span>${I.seta}</a>` : ""}
