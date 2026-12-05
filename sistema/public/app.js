@@ -1177,7 +1177,7 @@ function rodadaAberta(R, focoIdx = null) {
     if (location.pathname !== "/rodada") return;
     // Se o dono está escrevendo, espera mais um pouco.
     const campo = $("#resp textarea, #resp input");
-    if ($("#resp[data-ajustando]") || (campo && campo.value.trim())) { rodadaAberta.t = setTimeout(confere, 4000); return; }
+    if (falando || $("#resp[data-ajustando]") || (campo && campo.value.trim())) { rodadaAberta.t = setTimeout(confere, 4000); return; }
     try { rodadaAberta(await api("/api/rodada"), focoIdx); } catch { rodadaAberta.t = setTimeout(confere, 8000); }
   };
   if (R.preparando.length) rodadaAberta.t = setTimeout(confere, 4000);
@@ -1401,4 +1401,72 @@ async function carregaPesquisa(tipo, el) {
     a.download = `qr-pesquisa-${tipo}.svg`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
+}
+
+// ---------- Falar em vez de escrever ----------
+// Todo campo de texto ganha um microfone: o navegador transcreve a fala em português
+// direto no campo, e o dono confere antes de enviar. Sem custo e sem mandar áudio ao servidor.
+// Onde o navegador não reconhece fala, o botão não aparece (o microfone do teclado do celular continua valendo).
+const Reconhece = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>';
+let falando = null; // { rec, campo, botao }
+
+function paraDeOuvir() {
+  if (!falando) return;
+  const f = falando; falando = null;
+  try { f.rec.stop(); } catch { /* já parou */ }
+  f.botao.classList.remove("on"); f.botao.title = "Falar em vez de escrever";
+}
+
+function ouve(campo, botao) {
+  if (falando?.campo === campo) return paraDeOuvir();
+  paraDeOuvir();
+  const rec = new Reconhece();
+  rec.lang = "pt-BR"; rec.continuous = true; rec.interimResults = true;
+  const base = campo.value.replace(/\s+$/, "");
+  const junta = (t) => (base ? base + " " : "") + t;
+  rec.onresult = (e) => {
+    let t = "";
+    for (const r of e.results) t += r[0].transcript;
+    t = t.trim();
+    if (t) t = t[0].toUpperCase() + t.slice(1);
+    campo.value = junta(t);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") aviso("Libere o microfone para este site nas permissões do navegador.");
+    else if (e.error === "no-speech") aviso("Não ouvi nada. Toque no microfone e fale de novo.");
+    else if (e.error !== "aborted") aviso("Não deu para ouvir agora. Tente de novo ou escreva.");
+  };
+  rec.onend = () => { if (falando?.rec === rec) paraDeOuvir(); };
+  falando = { rec, campo, botao };
+  botao.classList.add("on"); botao.title = "Parar de ouvir";
+  try { rec.start(); } catch { paraDeOuvir(); }
+}
+
+function ligaVoz(campo) {
+  if (campo.dataset.voz || campo.hidden || campo.readOnly || campo.type === "hidden") return;
+  campo.dataset.voz = "1";
+  const tinhaFoco = document.activeElement === campo;
+  const caixa = document.createElement("span");
+  caixa.className = "voz-caixa" + (campo.tagName === "INPUT" ? " linha" : "");
+  campo.before(caixa); caixa.append(campo);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "voz"; b.title = "Falar em vez de escrever"; b.setAttribute("aria-label", "Falar em vez de escrever");
+  b.innerHTML = MIC + '<span class="voz-onda"><i></i><i></i><i></i></span>';
+  b.onclick = () => { ouve(campo, b); if (falando) campo.focus({ preventScroll: true }); };
+  caixa.append(b);
+  if (tinhaFoco) campo.focus({ preventScroll: true });
+}
+
+if (Reconhece) {
+  const CAMPOS = "textarea:not([hidden]):not([data-voz]), .rd-det input:not([data-voz]), input.cx:not([data-voz])";
+  const varre = () => {
+    if (falando && !document.contains(falando.campo)) paraDeOuvir();
+    document.querySelectorAll(CAMPOS).forEach(ligaVoz);
+  };
+  new MutationObserver(varre).observe(document.body, { childList: true, subtree: true });
+  varre();
+  // Enviar o formulário para de ouvir.
+  document.addEventListener("submit", paraDeOuvir, true);
 }
