@@ -60,6 +60,19 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    sugestão (coluna `respostas.origem`). Ao fechar, cada ovelha faz a sua entrega (`entregaDaRodada` em
    `ia.js`) e o Shepherd resume a semana e sugere a coisa mais importante.
    Sem a chave da API, a rodada fecha guardando as respostas.
+
+   **A rodada parte do Plano da Excelência:** com a API ligada, a rodada só abre
+   com o plano aprovado; antes disso, `/rodada` orienta a montar e aprovar o
+   plano. Toda segunda, cada ação da semana que passou vira uma pergunta
+   ("Feito", "Em parte", "Não feito", com a prova), feita pela ovelha que a
+   acompanha (pelo Shepherd, se ela ainda não entrou no time). Ao lado, o que o
+   plano pede na semana que começa. As perguntas de toda semana ficam só com a
+   ovelha que está entrando; as outras acompanham pelas ações do plano. Ao
+   fechar, as ovelhas recebem as suas ações do plano, e o Shepherd devolve o
+   resumo em partes (coluna `rodadas.painel`): a manchete, até 3 decisões com
+   respostas de um toque (coluna `rodadas.decisoes`, rota
+   `POST /api/rodada/decisao`), os sinais Andou, Travou e Não pode falhar e a
+   próxima ovelha. As decisões vão para a próxima rodada.
 3. **Seu time** (`/time/<ovelha>`): ativa ou apagada, as entregas, as perguntas,
    o critério para liberar a próxima e o botão Ativar. As ovelhas entram uma de
    cada vez; ativar antes de a anterior pegar mostra o aviso do Shepherd e a

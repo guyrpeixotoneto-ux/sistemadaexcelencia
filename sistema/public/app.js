@@ -58,6 +58,9 @@ const I = {
   claude: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>',
   zap: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>',
   imprimir: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
+  subiu: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+  travou: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
+  alerta: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
   lixo: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
 };
 
@@ -975,6 +978,8 @@ function cartaoMotor(m) {
     return sec("Plano da Excelência · 90 dias", "O Shepherd está montando o seu plano.", "Cada ovelha está escrevendo a parte dela, e o Shepherd junta tudo em 13 semanas. Costuma levar uns dois minutos.", ["Pode fechar esta página"], "/plano", "Acompanhar");
   if (m.plano === "pronto")
     return sec("Plano da Excelência · 90 dias", "O seu plano está pronto.", "Os próximos 90 dias, semana a semana, com quem faz, até quando e como você sabe que foi feito. Leia, ajuste conversando com o Shepherd e aprove.", ["13 semanas", "2 a 3 ações por semana"], "/plano", "Ver o plano");
+  if (m.sem_plano || !r)
+    return sec("Plano da Excelência · 90 dias", "Primeiro, o seu plano de 90 dias.", "A rodada da semana confere o plano: toda segunda, cada ovelha pergunta pelas ações dela. O Shepherd pergunta a cada ovelha o que ela faria na sua empresa e junta tudo num caminho só, semana a semana.", ["Uns dois minutos", "Você aprova ou ajusta"], "/plano", m.plano === "aprovado" ? "Ver o plano" : "Montar o plano");
   if (!m.plano && m.ia && r.estado === "aberta" && r.faltam === r.total)
     return sec("Plano da Excelência · 90 dias", "Monte o seu plano de 90 dias.", "O Shepherd pergunta a cada ovelha o que ela faria na sua empresa e junta tudo num caminho só, semana a semana. Depois, toda segunda, a rodada confere o que foi feito.", ["Uns dois minutos", "Você aprova ou ajusta"], "/plano", "Montar o plano");
   if (r.estado === "processando")
@@ -1474,10 +1479,36 @@ async function telaRodada() {
   await carregaRebanho(true);
   if (!estado.motor.marco.feito) return ir("/comecar", true);
   const R = await api("/api/rodada");
+  if (R.sem_plano) return rodadaSemPlano(R);
   if (R.estado === "processando") return rodadaPreparando(R);
   if (R.estado === "fechada") return rodadaFechada(R);
   rodadaAberta(R);
 }
+
+// Sem o Plano da Excelência aprovado, a rodada orienta a fazer o plano primeiro.
+function rodadaSemPlano(R) {
+  const [titulo, texto, botao] = R.plano === "pronto"
+    ? ["Falta aprovar o seu plano.", "O Shepherd já montou o seu Plano da Excelência. Leia, ajuste o que precisar conversando com ele e aprove: a primeira rodada abre com as ações da semana.", "Ver e aprovar o plano"]
+    : R.plano === "preparando"
+      ? ["O seu plano está sendo montado.", "As ovelhas estão escrevendo as suas partes e o Shepherd junta tudo. Assim que você aprovar o plano, a rodada abre com as ações da semana.", "Acompanhar o plano"]
+      : ["Primeiro, o Plano da Excelência.", "A rodada da semana confere o plano: toda segunda, cada ovelha pergunta pelas ações dela da semana que passou, e você vê o que o plano pede na semana que começa. Sem plano, não há o que conferir.", "Montar o plano"];
+  casca(`<section class="heroi rd-heroi rd-semplano"><div class="kick">Rodada da semana</div>
+    <h1>${esc(titulo)}</h1><p>${esc(texto)}</p>
+    <ol class="rd-passos-plano"><li class="${R.plano ? "feito" : "agora"}"><b>1</b><span>O Shepherd monta o plano com as ovelhas</span></li>
+      <li class="${R.plano === "pronto" ? "agora" : ""}"><b>2</b><span>Você ajusta e aprova</span></li>
+      <li><b>3</b><span>Toda segunda, a rodada confere o plano da semana</span></li></ol>
+    <a class="btn" href="/plano" data-ir>${esc(botao)} ${I.seta}</a></section>`, "rodada");
+}
+
+// O plano desta semana, ao lado da rodada: as ações e a ovelha que acompanha cada uma.
+const cartaoPlanoDaSemana = (P) => {
+  const s = P?.agora;
+  if (!s) return "";
+  const antes = P.semana < 1;
+  return `<div class="cartao rd-plano"><div class="ov-plano-cab"><span class="kick">${antes ? "O plano começa" : `Plano · semana ${P.semana} de ${P.total}`}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
+    <h3>${antes ? `Semana 1 · ${s.inicio_br}` : "Esta semana"}${s.foco ? `: ${esc(s.foco)}` : ""}</h3>
+    <ul class="ov-plano-l">${s.acoes.map((a) => { const o = ovelha(a.ovelha); return `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${o ? `<span class="pl-ov" style="--c:${o.cor};--t:${o.tom}"><img src="/img/${o.imagem}" alt="">${esc(o.nome)}</span>` : ""}${a.quem ? `<span>${I.pessoa}${esc(a.quem)}</span>` : ""}${a.ate ? `<span>${I.relogio}${esc(a.ate)}</span>` : ""}</div></div></li>`; }).join("")}</ul></div>`;
+};
 
 const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
 // Numa decisão do dono (p.sugere), "Não sei" quer dizer: a ovelha sugere e eu confirmo.
@@ -1497,8 +1528,12 @@ function rodadaAberta(R, focoIdx = null) {
     return `<span class="rd-passo ${st}" style="--c:${t.cor}" title="${esc(t.nome)}"><img src="/img/${t.imagem}" alt=""></span>`;
   }).join('<span class="lin"></span>');
   const t0 = ovelha("shepherd");
+  const doPlano = ps.filter((p) => p.fase === "plano");
   const abertura = `<div class="rd-m" style="--c:${t0.cor};--t:${t0.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${
-    R.perguntas.some((p) => p.agente === "shepherd") ? "Bom dia! Primeiro, duas perguntas sobre a semana passada. Depois, cada ovelha do time faz as dela."
+    R.plano ? (doPlano.length
+      ? `Bom dia! Hoje a gente confere a semana ${doPlano[0].acao.semana} do Plano da Excelência: cada ovelha pergunta pelas ações dela. Ao lado, o que o plano pede nesta semana.`
+      : `Bom dia! ${R.plano.semana <= 1 ? "O plano começa agora: nesta primeira rodada, a Aurora monta com você as tarefas do dia a dia." : "Nesta semana não há ação do plano para conferir."} Ao lado, o que o plano pede ${R.plano.semana < 1 ? "na semana 1" : "nesta semana"}.`)
+    : R.perguntas.some((p) => p.agente === "shepherd") ? "Bom dia! Primeiro, duas perguntas sobre a semana passada. Depois, cada ovelha do time faz as dela."
       : "Bom dia! Esta é a sua primeira rodada. Nas primeiras semanas, só a Aurora pergunta: ela vai montar com você as tarefas do dia a dia. As outras ovelhas entram uma de cada vez."}</div></div>`;
   // Como numa conversa: só o que é novo entra com animação, e a próxima pergunta
   // chega depois de a ovelha "digitar" um instante.
@@ -1521,13 +1556,14 @@ function rodadaAberta(R, focoIdx = null) {
   const naoSei = ps.filter((p) => p.quem_sabe);
   const pendentes = ps.filter((p) => !p.resposta && p.sugestao).length;
   casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}${R.atrasada ? " · atrasada" : ""}</div>
-    <h1>Algumas perguntas<br><span>sobre a semana.</span></h1>
+    <h1>${doPlano.length ? `A semana ${doPlano[0].acao.semana} do plano:<br><span>o que foi feito?</span>` : "Algumas perguntas<br><span>sobre a semana.</span>"}</h1>
     <p>${R.ia ? "Onde dá, a ovelha já traz a resposta sugerida com o que sabe da empresa: é só confirmar, ajustar ou recusar. " : ""}No que só você sabe, responda do jeito que vier. Se não souber, toque em “Não sei”.</p>
     <div class="rd-passos">${passos}<span class="tempo">${ps.length - R.faltam} de ${ps.length} respondidas</span></div>
     ${pendentes > 1 ? `<div class="rd-todas"><button class="btn" id="todas">✓ Aceitar as ${pendentes} sugestões</button><span>Você pode mudar qualquer uma depois.</span></div>` : ""}</section>
     <div class="rd-grade">
       <div class="rd-chat"><div class="rd-msgs" id="msgs">${abertura}${bolhas}</div><div class="rd-resp" id="resp"></div></div>
       <div class="rd-lado">
+        ${cartaoPlanoDaSemana(R.plano)}
         <div class="cartao"><span class="kick">Perguntas para quem sabe</span>
           ${naoSei.length ? `<ul class="rd-res">${naoSei.map((p) => `<li><div class="txt">${esc(p.quem_sabe)}</div><div class="bt"><button class="btn sec peq" data-copia="${esc(p.quem_sabe)}">${I.copiar} Copiar</button><a class="btn sec peq" href="${zap(p.quem_sabe)}" target="_blank" rel="noopener">${I.zap} WhatsApp</a></div></li>`).join("")}</ul>`
             : `<p class="rd-vazio">Quando você tocar em “Não sei”, a pergunta aparece aqui pronta para mandar a quem sabe. Depois, é só voltar e responder.</p>`}</div>
@@ -1725,6 +1761,7 @@ const cartaoEntrega = (e, { comNome = true } = {}) => {
 };
 
 function rodadaFechada(R) {
+  if (R.painel) return rodadaResumo(R);
   const sh = R.entregas.find((e) => e.agente === "shepherd");
   const outras = R.entregas.filter((e) => e.agente !== "shepherd");
   const ops = (sh?.propostas || []).map((p) => p.titulo);
@@ -1745,6 +1782,93 @@ function rodadaFechada(R) {
   };
   $$("[data-prio]").forEach((b) => (b.onclick = () => salva(b.dataset.prio)));
   $("#prio").onsubmit = (e) => { e.preventDefault(); const v = e.target.p.value.trim(); if (v) salva(v); };
+  if ($("#refaz")) $("#refaz").onclick = async () => {
+    try { await api("/api/rodada/reabrir", { method: "POST", body: {} }); await api("/api/rodada/fechar", { method: "POST", body: {} }); telaRodada(); }
+    catch (e) { aviso(e.message); telaRodada(); }
+  };
+}
+
+// O resumo da semana em partes: a manchete, o que precisa do dono (decisões de um toque),
+// os sinais da semana, a próxima ovelha e, no rodapé, as entregas e o resumo completo.
+function rodadaResumo(R, aberto = {}) {
+  const P = R.painel, m = estado.motor, sh = ovelha("shepherd");
+  const dec = P.decisoes.map((d, i) => ({ ...d, i, r: R.decisoes?.[i]?.resposta || "" }));
+  const falta = dec.filter((d) => !d.r).length;
+  const cartaoDec = (d) => `<div class="cartao rs-dec ${d.r ? "feito" : ""}" data-dec="${d.i}">
+      <p class="rs-q">${esc(d.pergunta)}</p>${d.porque ? `<p class="rs-porque">${esc(d.porque)}</p>` : ""}
+      ${d.r ? `<div class="rs-resp">${I.check}<span>${esc(d.r)}</span><button class="rs-muda" data-muda="${d.i}">mudar</button></div>`
+        : `<div class="rs-bts">${d.opcoes.map((o, k) => `<button class="btn ${k ? "sec" : ""} peq" data-op="${k}">${esc(o.replace(/…$/, ""))}</button>`).join("")}<button class="btn fantasma peq" data-livre>Escrever ou falar</button></div>
+          <form class="rs-livre" hidden><textarea rows="2" maxlength="1000" placeholder="Escreva aqui, ou toque no microfone e fale"></textarea><button class="btn peq">Enviar ${I.enviar}</button></form>`}
+    </div>`;
+  const sinal = (chave, rotulo, icone, cor) => {
+    const x = P[chave];
+    if (!x) return "";
+    return `<div class="rs-sinal ${aberto[chave] ? "aberto" : ""}" style="--c:${cor}" data-sinal="${chave}"><div class="rs-l"><span class="rs-ic">${icone}</span><div><small>${rotulo}</small>${esc(x.curto)}</div>${x.detalhe ? `<button class="rs-ver">${aberto[chave] ? "fechar" : "ver"}</button>` : ""}</div>
+      ${x.detalhe ? `<div class="rs-det">${esc(x.detalhe)}</div>` : ""}</div>`;
+  };
+  const sinais = [sinal("andou", "Andou", I.subiu, "var(--verde)"), sinal("travou", "Travou", I.travou, "var(--vermelho)"), sinal("nao_pode_falhar", "Não pode falhar", I.alerta, "var(--ambar)")].join("");
+  // A próxima ovelha: a última que entrou, quanto das ações dela no plano já foi feito, e a fila.
+  const time = (m.time || []).filter((t) => t.slug !== "shepherd");
+  const daVez = [...time].reverse().find((t) => t.ativa);
+  const prox = m.proxima ? ovelha(m.proxima) : null;
+  const feitas = R.perguntas.filter((p) => p.fase === "plano" && p.acao?.ovelha === daVez?.slug);
+  const ok = feitas.filter((p) => /^Feito/.test(p.resposta?.texto || "")).length;
+  const pct = daVez?.pronta ? 100 : feitas.length ? Math.round((ok / feitas.length) * 100) : 0;
+  const proxima = daVez ? `<div class="cartao rs-prox"><div class="rs-prox-l"><img src="/img/${daVez.imagem}" alt=""><div><p><b>${esc(daVez.nome)}</b> ${prox ? `libera ${esc(oA(prox))}` : "é a última do time"}${daVez.libera ? ` com: ${esc(daVez.libera.charAt(0).toLowerCase() + daVez.libera.slice(1))}` : "."}</p>
+      <div class="rs-barra"><i style="width:${pct}%"></i></div><small>${daVez.pronta ? "Pegou: pode liberar a próxima." : feitas.length ? `${ok} de ${feitas.length} ações ${deX(daVez)} feitas na semana que passou` : "Ainda sem ação do plano conferida"}</small></div></div>
+      <div class="rs-fila">${time.map((t) => (t.ativa ? `<img src="/img/${t.imagem}" alt="" title="${esc(t.nome)}">` : t.slug === m.proxima ? `<img class="vem" src="/img/${t.imagem}" alt="" title="${esc(t.nome)}">` : `<span class="rs-cad" title="${esc(t.nome)}">${CAD}</span>`)).join('<span class="rs-seta"></span>')}</div></div>` : "";
+  const outras = R.entregas.filter((e) => e.agente !== "shepherd");
+  casca(`<div class="rs">
+    <div class="kick">Rodada de ${R.semana_br}${R.plano ? ` · plano, semana ${Math.max(1, R.plano.semana)} de ${R.plano.total}` : ""}</div>
+    <div class="rs-topo" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<h1>${esc(P.manchete)}</h1></div>
+    ${R.erro ? `<div class="alerta-rd"><div><b>Atenção</b><p>${esc(R.erro)}</p></div>${R.ia ? `<button class="btn peq" id="refaz">Tentar de novo</button>` : ""}</div>` : ""}
+    <div class="rs-grade">
+      <div class="rs-col">
+        ${dec.length ? `<h2>Precisa de você <span class="rs-n">${falta}</span></h2>${dec.map(cartaoDec).join("")}
+          ${!falta ? `<div class="cartao rs-pronto">${I.check}<div><b>Tudo decidido.</b><span>O Shepherd leva as suas respostas para as ovelhas na próxima rodada.</span></div></div>` : ""}`
+          : `<h2>Precisa de você <span class="rs-n">0</span></h2><div class="cartao rs-pronto">${I.check}<div><b>Nada para decidir esta semana.</b><span>As ovelhas seguem o plano.</span></div></div>`}
+        ${cartaoPlanoDaSemana(R.plano)}
+      </div>
+      <div class="rs-col">
+        ${sinais ? `<h2>A semana</h2><div class="cartao rs-sinais">${sinais}</div>` : ""}
+        ${proxima ? `<h2>Próxima ovelha</h2>${proxima}` : ""}
+        <div class="rs-links">
+          ${outras.length ? `<button class="cartao" id="rs-ent">O que cada ovelha preparou ${I.seta}</button>` : ""}
+          <button class="cartao" id="rs-tudo">Resumo completo do Shepherd ${I.seta}</button>
+        </div>
+        <div class="cartao rs-completo" id="rs-completo" ${aberto.completo ? "" : "hidden"}><div class="texto-md">${R.resumo_html}</div></div>
+      </div>
+    </div>
+    ${outras.length ? `<div class="titulo-sec" id="rs-entregas"><div><span class="kick">O que cada ovelha preparou</span><h2>As entregas da semana</h2></div></div><div class="ent-grade">${outras.map((e) => cartaoEntrega(e)).join("")}</div>` : ""}
+  </div>`, "rodada");
+  ligaEntregas();
+  const responde = async (i, resposta) => {
+    try {
+      const r = await api("/api/rodada/decisao", { method: "POST", body: { i, resposta } });
+      R.decisoes = r.decisoes;
+      if (resposta) aviso("Resposta guardada.");
+      rodadaResumo(R, aberto);
+    } catch (e) { aviso(e.message); }
+  };
+  $$("[data-dec]").forEach((c) => {
+    const d = dec[Number(c.dataset.dec)];
+    $$("[data-op]", c).forEach((b) => (b.onclick = () => {
+      const o = d.opcoes[Number(b.dataset.op)];
+      if (!o.endsWith("…")) return responde(d.i, o);
+      const f = $(".rs-livre", c); f.hidden = false; f.dataset.prefixo = o.replace(/…$/, ""); $("textarea", f).placeholder = `${o.replace(/…$/, "")}: conte em uma linha`; $("textarea", f).focus();
+    }));
+    if ($("[data-livre]", c)) $("[data-livre]", c).onclick = () => { const f = $(".rs-livre", c); f.hidden = false; delete f.dataset.prefixo; $("textarea", f).focus(); };
+    if ($(".rs-livre", c)) $(".rs-livre", c).onsubmit = (e) => {
+      e.preventDefault();
+      const v = $("textarea", e.target).value.trim();
+      if (!v) return aviso("Escreva ou fale a sua resposta.");
+      responde(d.i, e.target.dataset.prefixo ? `${e.target.dataset.prefixo}: ${v}` : v);
+    };
+    if ($("[data-muda]", c)) $("[data-muda]", c).onclick = () => responde(d.i, "");
+  });
+  $$("[data-sinal] .rs-ver").forEach((b) => (b.onclick = () => { const k = b.closest("[data-sinal]").dataset.sinal; aberto[k] = !aberto[k]; rodadaResumo(R, aberto); }));
+  $("#rs-tudo").onclick = () => { aberto.completo = !aberto.completo; $("#rs-completo").hidden = !aberto.completo; if (aberto.completo) $("#rs-completo").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+  if ($("#rs-ent")) $("#rs-ent").onclick = () => $("#rs-entregas").scrollIntoView({ behavior: "smooth", block: "start" });
   if ($("#refaz")) $("#refaz").onclick = async () => {
     try { await api("/api/rodada/reabrir", { method: "POST", body: {} }); await api("/api/rodada/fechar", { method: "POST", body: {} }); telaRodada(); }
     catch (e) { aviso(e.message); telaRodada(); }

@@ -118,7 +118,8 @@ export function rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd }) {
       }
     }));
     const sh = ag("shepherd");
-    const r = await planoDoShepherd({
+    // O Shepherd costura. Se a resposta vier sem plano (cortada ou fora do formato) ou der erro, tenta mais uma vez.
+    const costura = (vez = 1) => planoDoShepherd({
       agente: sh, empresa, contexto,
       mensagens: [{ role: "user", content: `Monte agora o plano de 90 dias, a partir do que o dono contou no Começar e das partes das ovelhas.
 
@@ -127,10 +128,16 @@ ${calendario(inicio, 1, SEMANAS)}
 
 ## As partes das ovelhas
 ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.ate ? `semana ${f.de}` : `semanas ${f.de} a ${f.ate}`}\n${json ? JSON.stringify(json) : "Não respondeu a tempo: monte esta parte você mesmo, pela skill dela."}`).join("\n\n")}` }],
+    }).then((r) => {
+      entrada += r.entrada; saida += r.saida;
+      if (!r.plano) throw new Error(r.cortado ? "resposta cortada" : "sem plano no json");
+      return { r, dados: normalizaPlano(r.plano, inicio) };
+    }).catch((err) => {
+      console.error(`plano: shepherd (tentativa ${vez})`, err?.status || "", err?.message);
+      if (vez >= 2) throw err;
+      return costura(vez + 1);
     });
-    entrada += r.entrada; saida += r.saida;
-    if (!r.plano) throw new Error(r.cortado ? "resposta cortada" : "sem plano no json");
-    const dados = normalizaPlano(r.plano, inicio);
+    const { r, dados } = await costura();
     const conversa = [{ papel: "shepherd", texto: r.texto || "Pronto: aqui está o seu plano. Leia com calma e me diga o que quer mudar.", em: new Date().toISOString() }];
     await q(`UPDATE planos SET estado = 'pronto', dados = $2, conversa = $3, partes = partes || '{"shepherd":{"estado":"pronta"}}'::jsonb, erro = NULL,
              tokens_entrada = tokens_entrada + $4, tokens_saida = tokens_saida + $5, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $6`,

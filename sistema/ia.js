@@ -243,7 +243,7 @@ Quando o dono só perguntar algo e o plano não mudar, use {"plano":null}. Quand
 
 export async function planoDoShepherd({ agente, empresa, contexto, mensagens }) {
   const stream = claude().messages.stream({
-    model: MODELO, max_tokens: 9000,
+    model: MODELO, max_tokens: 24000,
     system: [
       { type: "text", text: AMBIENTE_PLANO(agente, empresa) + "\n\n" + textoSkill(agente), cache_control: { type: "ephemeral" } },
       { type: "text", text: contexto },

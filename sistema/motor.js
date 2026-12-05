@@ -121,7 +121,24 @@ function montaTime(C, at, ult) {
 }
 
 // ---------- A rodada ----------
-const COLS = "id, licenca_id, semana::text AS semana, estado, prioridade, resumo, erro";
+const COLS = "id, licenca_id, semana::text AS semana, estado, prioridade, resumo, erro, painel, decisoes";
+
+// ---------- O Plano da Excelência na rodada ----------
+// Com a API ligada, a rodada parte do plano aprovado: toda segunda, cada ovelha confere as ações
+// dela da semana que passou, e a rodada mostra o que o plano pede nesta semana.
+export async function planoAprovado(licencaId) {
+  const { rows } = await q("SELECT inicio::text AS inicio, dados FROM planos WHERE licenca_id = $1 AND estado = 'aprovado' AND dados IS NOT NULL", [licencaId]);
+  return rows[0] || null;
+}
+async function estadoDoPlano(licencaId) {
+  const { rows } = await q("SELECT estado FROM planos WHERE licenca_id = $1", [licencaId]);
+  return rows[0]?.estado || null;
+}
+// A semana do plano em que cai a rodada (a semana 1 é a do início do plano).
+const semanaNoPlano = (inicio, semana) => Math.round((Date.parse(semana) - Date.parse(isoData(inicio))) / (7 * 864e5)) + 1;
+const semanaDoPlanoEm = (pl, n) => pl?.dados?.semanas?.find((s) => s.semana === n) || null;
+const donaDaAcao = (a, s) => a.ovelha || s.ovelha;
+export const FEITO = ["Feito", "Em parte…", "Não feito…"];
 async function rodadaAtual(licencaId) {
   const { rows: [ult] } = await q(`SELECT ${COLS} FROM rodadas WHERE licenca_id = $1 ORDER BY semana DESC LIMIT 1`, [licencaId]);
   const hoje = segundaDe();
@@ -137,7 +154,8 @@ const isoData = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : Strin
 
 // As perguntas desta rodada: a abertura do Shepherd (a partir da segunda rodada) e as de cada ovelha ativa,
 // na ordem do Motor. Na primeira rodada depois de ativada, a ovelha faz as perguntas de montagem.
-async function perguntasDe(licencaId, rodada, marco) {
+async function perguntasDe(licencaId, rodada, marco, pl = undefined) {
+  if (pl === undefined) pl = iaLigada() ? await planoAprovado(licencaId) : null;
   const at = await leAtivacoes(licencaId);
   const { rows: ant } = await q("SELECT prioridade FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' AND semana < $2 ORDER BY semana DESC LIMIT 1", [licencaId, rodada.semana]);
   const { rows: ent } = await q("SELECT DISTINCT agente FROM entregas WHERE licenca_id = $1 AND rodada_id <> $2", [licencaId, rodada.id]);
@@ -146,19 +164,39 @@ async function perguntasDe(licencaId, rodada, marco) {
   if (ant[0]) {
     const reuniao = [marco.reuniao_dia, marco.reuniao_hora].filter(Boolean).join(", ") || "a combinada";
     const troca = (s) => s?.replace("{prioridade}", ant[0].prioridade || "a combinada").replace("{reuniao}", reuniao);
-    for (const p of PERGUNTAS.shepherd.abre)
+    // Com o plano, a coisa mais importante da semana vem do plano: o Shepherd só confere a reunião.
+    for (const p of PERGUNTAS.shepherd.abre.filter((x) => !pl || x.id !== "prioridade"))
       lista.push({ ...p, agente: "shepherd", fase: "abre", texto: troca(p.texto), pergunte: troca(p.pergunte) });
   }
-  for (const slug of ORDEM.slice(1)) {
-    if (!at[slug]) continue;
+  // As ações do plano da semana que passou: cada uma perguntada pela ovelha que a acompanha
+  // (se ela ainda não entrou no time, o Shepherd pergunta por ela).
+  if (pl) {
+    const n = semanaNoPlano(pl.inicio, rodada.semana);
+    const s = semanaDoPlanoEm(pl, n - 1);
+    for (const a of s?.acoes || []) {
+      const dona = donaDaAcao(a, s);
+      lista.push({
+        id: a.id, agente: at[dona] ? dona : "shepherd", fase: "plano", tipo: "opcoes", opcoes: FEITO, prova: true,
+        texto: `Semana ${s.semana} do plano: “${a.texto}”${a.quem ? ` (${a.quem}${a.ate ? `, ${a.ate}` : ""})` : ""}. Foi feito?`,
+        acao: { ...a, ovelha: dona, semana: s.semana },
+      });
+    }
+  }
+  // As perguntas de cada ovelha: a montagem na primeira rodada dela. Com o plano, as de toda semana
+  // ficam só com a ovelha que está entrando agora (a última que entrou), que precisa delas para pegar;
+  // as outras acompanham pelas ações do plano.
+  const ativas = ORDEM.slice(1).filter((x) => at[x]);
+  for (const slug of ativas) {
     const fase = jaEntregou.has(slug) ? "semana" : "montagem";
+    if (pl && fase === "semana" && slug !== ativas.at(-1)) continue;
     for (const p of PERGUNTAS[slug][fase]) lista.push({ ...p, agente: slug, fase });
   }
   return lista;
 }
 
 async function leRodada(licencaId, rodada, marco, md) {
-  const perguntas = await perguntasDe(licencaId, rodada, marco);
+  const pl = iaLigada() ? await planoAprovado(licencaId) : null;
+  const perguntas = await perguntasDe(licencaId, rodada, marco, pl);
   const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei, origem FROM respostas WHERE rodada_id = $1", [rodada.id]);
   const { rows: ent } = await q("SELECT id, agente, texto, propostas, engate, aprovada_em FROM entregas WHERE rodada_id = $1", [rodada.id]);
   const { rows: sug } = await q("SELECT agente, estado, itens FROM sugestoes WHERE rodada_id = $1", [rodada.id]);
@@ -174,9 +212,20 @@ async function leRodada(licencaId, rodada, marco, md) {
     resumo_html: md(rodada.resumo || ""), erro: rodada.erro,
     perguntas: perguntas.map((p) => ({ ...p, resposta: respostas[chave(p)] || null, quem_sabe: respostas[chave(p)]?.nao_sei ? paraQuemSabe(p) : null, sugestao: sugestao(p) })),
     faltam, preparando,
+    plano: pl ? planoDaRodada(pl, semana) : null,
+    painel: rodada.painel || null,
+    decisoes: rodada.decisoes || [],
     entregas: ORDEM.map((s) => ent.find((e) => e.agente === s)).filter(Boolean).map((e) => ({ ...e, html: md(e.texto) })),
   };
 }
+
+// O que a rodada mostra do plano: a semana de agora (o que o plano pede) e a que passou.
+function planoDaRodada(pl, semana) {
+  const n = semanaNoPlano(pl.inicio, semana);
+  const ver = (s) => s && { semana: s.semana, inicio_br: dataBR(isoData(s.inicio)), foco: s.foco, ovelha: s.ovelha, acoes: s.acoes.map((a) => ({ ...a, ovelha: donaDaAcao(a, s) })) };
+  return { semana: n, total: pl.dados.semanas.length, manchete: pl.dados.manchete, agora: ver(semanaDoPlanoEm(pl, Math.max(1, n))), passou: ver(semanaDoPlanoEm(pl, n - 1)) };
+}
+const acaoMd = (a) => `- [${a.ovelha}] ${a.texto}${a.quem ? ` · quem: ${a.quem}` : ""}${a.ate ? ` · ${a.ate}` : ""}${a.prova ? ` · prova: ${a.prova}` : ""}`;
 
 const ORIGEM = { aceita: " [sugestão da ovelha, aceita pelo dono]", ajustada: " [sugestão da ovelha, ajustada pelo dono]", recusada: " [o dono recusou a sugestão da ovelha: não se aplica]" };
 const linhaResposta = (p, r) => `- ${p.texto}\n  → ${r ? (r.nao_sei ? (p.sugere ? "NÃO SEI: é uma decisão do dono, e ele quer que você sugira. Sugira, deixando claro que é sugestão para ele confirmar" : "NÃO SEI (o dono vai perguntar a quem sabe)") : r.texto || "(em branco)") + (r.prova ? ` [${PROVAS[r.prova] || r.prova}]` : "") + (ORIGEM[r.origem] || "") : "(sem resposta)"}`;
@@ -221,12 +270,44 @@ Escreva agora as sugestões. Pule só a pergunta em que você não teria nada co
   }
 }
 
+// O resumo da semana em partes, como o Shepherd mandou, cortado no tamanho da tela.
+const curto = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+export function normalizaPainel(p) {
+  if (!p || typeof p !== "object" || !curto(p.manchete, 200)) return null;
+  const sinal = (x) => (x && typeof x === "object" && curto(x.curto, 200) ? { curto: curto(x.curto, 200), detalhe: curto(x.detalhe, 1500) } : null);
+  return {
+    manchete: curto(p.manchete, 200),
+    decisoes: (Array.isArray(p.decisoes) ? p.decisoes : []).map((d) => ({
+      pergunta: curto(d?.pergunta, 300), porque: curto(d?.porque, 300),
+      opcoes: (Array.isArray(d?.opcoes) ? d.opcoes : []).map((o) => curto(o, 60)).filter(Boolean).slice(0, 3),
+    })).filter((d) => d.pergunta).slice(0, 3),
+    andou: sinal(p.andou), travou: sinal(p.travou), nao_pode_falhar: sinal(p.nao_pode_falhar),
+  };
+}
+
 // Fecha a rodada: cada ovelha ativa faz a sua entrega; o Shepherd junta e sugere a coisa mais importante da semana.
 export async function processaRodada({ C, licenca, rodadaId, cerebroMd }) {
   const { rows: [rodada] } = await q(`SELECT ${COLS} FROM rodadas WHERE id = $1`, [rodadaId]);
   const marco = await leMarco(licenca.id);
-  const perguntas = await perguntasDe(licenca.id, rodada, marco.dados);
+  const pl = await planoAprovado(licenca.id);
+  const perguntas = await perguntasDe(licenca.id, rodada, marco.dados, pl);
   const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei, origem FROM respostas WHERE rodada_id = $1", [rodadaId]);
+  const pr = pl ? planoDaRodada(pl, isoData(rodada.semana)) : null;
+  // As decisões que o dono tomou no resumo da rodada passada.
+  const { rows: [ant] } = await q("SELECT painel, decisoes FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' AND semana < $2 ORDER BY semana DESC LIMIT 1", [licenca.id, rodada.semana]);
+  const decididas = (ant?.painel?.decisoes || []).map((d, i) => `- ${d.pergunta}\n  → ${ant.decisoes?.[i]?.resposta || "(o dono ainda não respondeu)"}`).join("\n");
+  const nome = (slug) => C.agentes.find((a) => a.slug === slug)?.nome || slug;
+  const comNome = (a) => ({ ...a, ovelha: nome(a.ovelha) });
+  const planoMd = (slug = null) => {
+    if (!pr) return "";
+    const filtra = (s) => (s?.acoes || []).filter((a) => !slug || a.ovelha === slug).map(comNome);
+    const agora = filtra(pr.agora), passou = filtra(pr.passou);
+    return `\n## O Plano da Excelência (aprovado pelo dono): semana ${pr.semana} de ${pr.total}
+Manchete do plano: ${pr.manchete}
+${passou.length ? `${slug ? "As suas ações" : "As ações"} da semana ${pr.passou.semana} (a que passou; o dono respondeu se foram feitas, nas perguntas acima):\n${passou.map(acaoMd).join("\n")}` : "Nenhuma ação" + (slug ? " sua" : "") + " na semana que passou."}
+${agora.length ? `${slug ? "As suas ações" : "As ações"} desta semana (a ${pr.agora.semana}${pr.agora.foco ? `: ${pr.agora.foco}` : ""}):\n${agora.map(acaoMd).join("\n")}` : "Nenhuma ação" + (slug ? " sua" : "") + " nesta semana."}
+`;
+  };
   const r = (p) => resp.find((x) => x.agente === p.agente && x.pergunta === p.id);
   const empresa = licenca.cerebro?.empresa || licenca.empresa;
   const contexto = `<cerebro_da_empresa>\n${cerebroMd}\n\n${marcoMd(marco.dados)}\n</cerebro_da_empresa>`;
@@ -253,6 +334,7 @@ ${ps.map((p) => linhaResposta(p, r(p))).join("\n")}
 ## A rodada inteira (para você ver o que as outras ovelhas ouviram)
 ${todas}
 ${pesquisa ? `\n## As respostas do link de pesquisa (últimos 14 dias)\n${pesquisa.texto}\n` : ""}
+${planoMd(slug)}${pr ? "Na sua entrega, ajude o dono a fazer as suas ações desta semana do plano (o que mandar para a equipe, o modelo, a lista). Se uma ação da semana passada não foi feita, diga o que fazer com ela.\n" : ""}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
 ## As suas duas últimas entregas
 ${antes.length ? antes.map((e) => `--- ${dataBR(isoData(e.criado_em))}\n${e.texto.slice(0, 3000)}`).join("\n\n") : "Nenhuma: esta é a primeira."}
 
@@ -287,13 +369,17 @@ ${todas || "(só o Shepherd está ativo)"}
 ## As entregas das ovelhas nesta rodada
 ${feitas.map((f) => `### ${f.nome}\n${f.texto.slice(0, 2500)}\nPronta para liberar a próxima? ${f.engate ? (f.engate.pronto ? "sim" : "não") + " · " + (f.engate.motivo || "") : "não disse"}`).join("\n\n") || "Nenhuma."}
 
-Escreva o resumo da semana para o dono em no máximo 6 linhas: o que andou, o que travou e o que pede decisão dele. Se alguma ovelha está pronta para liberar a próxima, diga qual e por quê.
-No json, "propostas" são de 1 a 3 sugestões para a coisa mais importante desta semana (a prioridade número um), uma frase cada. Em "engate", use {"pronto": false, "motivo": ""}.`,
+${planoMd()}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
+Escreva o resumo da semana para o dono em no máximo 6 linhas: o que andou, o que travou e o que pede decisão dele. Se alguma ovelha está pronta para liberar a próxima, diga qual e por quê.${pr ? " Fale do plano: o que foi feito da semana que passou e o que o plano pede nesta semana." : ""}
+No json, "propostas" são de 1 a 3 sugestões para a coisa mais importante desta semana (a prioridade número um), uma frase cada. Em "engate", use {"pronto": false, "motivo": ""}.
+No mesmo json, inclua também "painel": o resumo em partes, para a tela do dono, sempre curto:
+"painel":{"manchete":"a semana numa frase, no máximo 15 palavras","decisoes":[{"pergunta":"o que só o dono decide, numa pergunta direta","porque":"por que importa, numa frase (ou vazio)","opcoes":["Combinado","Outra regra…"]}],"andou":{"curto":"uma linha","detalhe":"o detalhe, em poucas linhas"},"travou":{"curto":"...","detalhe":"..."},"nao_pode_falhar":{"curto":"...","detalhe":"..."}}
+"decisoes": de 0 a 3, só o que trava a semana sem o dono; cada uma com 1 a 3 opções de resposta de um toque (no máximo 4 palavras cada; a que termina em "…" pede um detalhe). "andou", "travou" e "nao_pode_falhar": use null quando não houver nada.`,
     });
     await q(`INSERT INTO entregas (rodada_id, licenca_id, agente, texto, propostas, tokens_entrada, tokens_saida) VALUES ($1,$2,'shepherd',$3,$4,$5,$6)
              ON CONFLICT (rodada_id, agente) DO UPDATE SET texto = $3, propostas = $4, tokens_entrada = $5, tokens_saida = $6, criado_em = now()`,
       [rodadaId, licenca.id, e.texto, JSON.stringify(e.json?.propostas || []), e.entrada, e.saida]);
-    await q("UPDATE rodadas SET resumo = $2 WHERE id = $1", [rodadaId, e.texto]);
+    await q("UPDATE rodadas SET resumo = $2, painel = $3, decisoes = '[]'::jsonb WHERE id = $1", [rodadaId, e.texto, JSON.stringify(normalizaPainel(e.json?.painel))]);
   } catch (err) {
     console.error("rodada: shepherd", err?.status || "", err?.message);
     erros.push("Shepherd");
@@ -375,7 +461,8 @@ export async function mandaLembretes(portal, agora = new Date()) {
   const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa FROM licencas l JOIN marco_zero m ON m.licenca_id = l.id
     WHERE l.ativa AND l.senha_hash IS NOT NULL AND m.feito_em IS NOT NULL AND (l.validade IS NULL OR l.validade >= current_date)
       AND NOT EXISTS (SELECT 1 FROM lembretes x WHERE x.licenca_id = l.id AND x.tipo = $1 AND x.semana = $2)
-      AND ($1 = 'rodada' OR NOT EXISTS (SELECT 1 FROM rodadas r WHERE r.licenca_id = l.id AND r.semana = $2 AND r.estado <> 'aberta'))`, [tipo, semana]);
+      AND ($1 = 'rodada' OR NOT EXISTS (SELECT 1 FROM rodadas r WHERE r.licenca_id = l.id AND r.semana = $2 AND r.estado <> 'aberta'))
+      AND (NOT $3 OR EXISTS (SELECT 1 FROM planos p WHERE p.licenca_id = l.id AND p.estado = 'aprovado'))`, [tipo, semana, iaLigada()]);
   let n = 0;
   for (const l of rows) {
     const { rows: ok } = await q("INSERT INTO lembretes (licenca_id, tipo, semana) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING 1", [l.id, tipo, semana]);
@@ -408,14 +495,15 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     const marco = await leMarco(req.licenca.id);
     const at = await leAtivacoes(req.licenca.id);
     const t = montaTime(C, at, await ultimasEntregas(req.licenca.id));
-    let rodada = null;
-    if (marco.feito) {
+    let rodada = null, sem_plano = false;
+    if (marco.feito && iaLigada() && !(await planoAprovado(req.licenca.id))) sem_plano = true;
+    else if (marco.feito) {
       const r = await rodadaAtual(req.licenca.id);
       const l = await leRodada(req.licenca.id, r, marco.dados, md);
       rodada = { id: l.id, semana_br: l.semana_br, atrasada: l.atrasada, estado: l.estado, faltam: l.faltam, total: l.perguntas.length };
     }
     const { rows: [pl] } = await q("SELECT estado FROM planos WHERE licenca_id = $1", [req.licenca.id]);
-    res.json({ marco: { ...marco, campos: MARCO, engrenagens: ENGRENAGENS, completo: marcoCompleto(marco.dados) }, ...t, rodada, plano: pl?.estado || null, ia: iaLigada() });
+    res.json({ marco: { ...marco, campos: MARCO, engrenagens: ENGRENAGENS, completo: marcoCompleto(marco.dados) }, ...t, rodada, sem_plano, plano: pl?.estado || null, ia: iaLigada() });
   }));
 
   app.put("/api/marco-zero", exige, assincrono(async (req, res) => {
@@ -494,9 +582,14 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     });
   }));
 
+  // Com a API ligada, a rodada parte do Plano da Excelência: sem plano aprovado, ela não abre.
+  const semPlano = async (licencaId) => iaLigada() && !(await planoAprovado(licencaId));
+  const ERRO_PLANO = { erro: "Primeiro monte e aprove o Plano da Excelência: a rodada confere o plano da semana.", plano: true };
+
   app.get("/api/rodada", exige, assincrono(async (req, res) => {
     const marco = await leMarco(req.licenca.id);
     if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar.", comecar: true });
+    if (await semPlano(req.licenca.id)) return res.json({ sem_plano: true, plano: await estadoDoPlano(req.licenca.id), ia: true });
     const r = await rodadaAtual(req.licenca.id);
     // Rodada aberta, com a API ligada: as ovelhas preparam as sugestões (em segundo plano).
     if (r.estado === "aberta" && iaLigada()) {
@@ -509,6 +602,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
   app.post("/api/rodada/resposta", exige, assincrono(async (req, res) => {
     const marco = await leMarco(req.licenca.id);
     if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar." });
+    if (await semPlano(req.licenca.id)) return res.status(409).json(ERRO_PLANO);
     const r = await rodadaAtual(req.licenca.id);
     if (r.estado !== "aberta") return res.status(409).json({ erro: "Esta rodada já foi fechada." });
     const { agente, pergunta } = req.body || {};
@@ -530,6 +624,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
   app.post("/api/rodada/aceitar-sugestoes", exige, assincrono(async (req, res) => {
     const marco = await leMarco(req.licenca.id);
     if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar." });
+    if (await semPlano(req.licenca.id)) return res.status(409).json(ERRO_PLANO);
     const r = await rodadaAtual(req.licenca.id);
     if (r.estado !== "aberta") return res.status(409).json({ erro: "Esta rodada já foi fechada." });
     const l = await leRodada(req.licenca.id, r, marco.dados, md);
@@ -546,6 +641,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
   app.post("/api/rodada/fechar", exige, assincrono(async (req, res) => {
     const marco = await leMarco(req.licenca.id);
     if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar." });
+    if (await semPlano(req.licenca.id)) return res.status(409).json(ERRO_PLANO);
     const atual = await rodadaAtual(req.licenca.id);
     const l = await leRodada(req.licenca.id, atual, marco.dados, md);
     if (l.estado !== "aberta") return res.status(409).json({ erro: "Esta rodada já está sendo fechada." });
@@ -572,6 +668,20 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
       WHERE id = (SELECT id FROM rodadas WHERE licenca_id = $1 ORDER BY semana DESC LIMIT 1) AND estado = 'fechada' AND erro IS NOT NULL RETURNING id`, [req.licenca.id]);
     if (!rows[0]) return res.status(409).json({ erro: "Não há rodada para refazer." });
     res.json({ ok: true });
+  }));
+
+  // As decisões do resumo da semana: o dono responde com um toque, escrevendo ou falando.
+  // resposta vazia desfaz ("mudar").
+  app.post("/api/rodada/decisao", exige, assincrono(async (req, res) => {
+    const i = Number(req.body?.i);
+    const resposta = String(req.body?.resposta ?? "").trim().slice(0, 1000);
+    const { rows: [r] } = await q("SELECT id, painel, decisoes FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1", [req.licenca.id]);
+    if (!r?.painel?.decisoes?.length) return res.status(409).json({ erro: "Não há decisão para responder." });
+    if (!Number.isInteger(i) || i < 0 || i >= r.painel.decisoes.length) return res.status(404).json({ erro: "Decisão não encontrada." });
+    const d = Array.from({ length: r.painel.decisoes.length }, (_, k) => r.decisoes?.[k] || null);
+    d[i] = resposta ? { resposta, em: new Date().toISOString() } : null;
+    await q("UPDATE rodadas SET decisoes = $2 WHERE id = $1", [r.id, JSON.stringify(d)]);
+    res.json({ ok: true, decisoes: d });
   }));
 
   app.post("/api/rodada/prioridade", exige, assincrono(async (req, res) => {
