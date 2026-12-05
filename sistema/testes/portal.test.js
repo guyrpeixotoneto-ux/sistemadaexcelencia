@@ -507,6 +507,19 @@ comBanco("API", () => {
     assert.deepEqual(A.planosDosLinks(), {});
   });
 
+  test("minha assinatura: o cliente vê o plano e o uso, sem o custo da IA", async () => {
+    assert.equal((await chama("anon", "GET", "/api/conta")).status, 401);
+    const dono = (await chama("d", "GET", "/api/admin/licencas")).corpo.licencas.find((x) => x.email === "dono@teste.com");
+    assert.equal((await chama("d", "PATCH", `/api/admin/licencas/${dono.id}`, { plano: "rede" })).status, 200);
+    const c = (await chama("d", "GET", "/api/conta")).corpo;
+    assert.equal(c.plano.nome, "Rede");
+    assert.equal(c.plano.preco, 497);
+    assert.equal(c.franquia.limite, null); // o admin não tem limite
+    assert.deepEqual(Object.keys(c.planos), ["essencial", "crescimento", "rede"]);
+    assert.ok(!("custo_mes" in c) && !JSON.stringify(c).includes("custo"));
+    await chama("d", "PATCH", `/api/admin/licencas/${dono.id}`, { plano: null });
+  });
+
   test("o Motor no portal: Começar, o time, a rodada e o fechamento sem IA", async () => {
     const { codigo } = await criaLicenca({ email: "motor@teste.com", nome: "Rita Alves", empresa: "Padaria Trigo" });
     assert.equal((await chama("m", "POST", "/api/ativar", { email: "motor@teste.com", codigo, senha: "senha-da-rita-1" })).status, 200);
