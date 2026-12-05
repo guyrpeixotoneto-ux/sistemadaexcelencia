@@ -290,9 +290,10 @@ footer a{color:var(--suave);text-decoration:none;margin-left:22px}
   .plano.destaque{transform:none}
   .autor-caixa{padding:32px 24px;gap:30px}
   .autor h2{font-size:30px}
-  .final-caixa{padding:48px 26px 250px;border-radius:30px}
-  .final-caixa h2{font-size:36px}
-  .final-caixa img{width:160px;right:50%;transform:translateX(50%)}
+  .final-caixa{padding:44px 24px 196px;border-radius:30px}
+  .final-caixa h2{font-size:34px}
+  .final-caixa p{font-size:16.5px;margin:14px 0 24px}
+  .final-caixa img{width:118px;right:22px;transform:none}
   footer a{margin:0 16px 0 0}
 }
 
@@ -445,6 +446,7 @@ footer a{color:var(--suave);text-decoration:none;margin-left:22px}
 .calc-t h3{font-size:26px;margin:8px 0 22px}
 .calc label{display:block;font-size:14.5px;font-weight:600;color:var(--texto);margin-bottom:18px}
 .calc label span{float:right;color:var(--indigo)}
+.calc label em{display:block;margin-top:4px;font-style:normal;font-weight:400;font-size:13px;line-height:1.45;color:var(--apagado)}
 .calc input{display:block;width:100%;margin-top:10px;accent-color:var(--indigo)}
 .calc-r{background:linear-gradient(150deg,#211c63,#3b1fd9);color:#fff;padding:34px 36px;display:flex;flex-direction:column;justify-content:center}
 .calc-r>small{color:#c9c2ff;font-size:14px}
@@ -866,9 +868,9 @@ footer a{color:var(--suave);text-decoration:none;margin-left:22px}
     <p>Mexa nos números com a realidade da sua operação e compare com a mensalidade.</p></div>
   <div class="calc">
     <div class="calc-t">
-      <label>Quanto vale uma hora sua<span><b id="v-hora">R$ 60</b></span><input type="range" id="c-hora" min="20" max="300" step="10" value="60"></label>
+      <label>Quanto vale uma hora sua<span><b id="v-hora">R$ 60</b></span><input type="range" id="c-hora" min="20" max="800" step="10" value="60"></label>
       <label>Horas por dia apagando incêndio<span><b id="v-horas">2 h</b></span><input type="range" id="c-horas" min="0" max="6" step="0.5" value="2"></label>
-      <label>Perda por dia (sobra, erro, retrabalho)<span><b id="v-perda">R$ 80</b></span><input type="range" id="c-perda" min="0" max="1000" step="10" value="80"></label>
+      <label>Dinheiro que se perde por dia<span><b id="v-perda">R$ 80</b></span><em>Mercadoria que estraga ou sobra, pedido errado, serviço refeito, desconto dado sem precisar.</em><input type="range" id="c-perda" min="0" max="1000" step="10" value="80"></label>
     </div>
     <div class="calc-r"><small>A sua empresa perde, por mês</small><b id="c-total">R$ 4.720</b>
       <div class="calc-vs"><span>O Rebanho, plano Essencial</span><strong>R$ 97 por mês</strong></div>
