@@ -164,14 +164,16 @@ const corVars = (a) => `--cor:${a.cor};--tom:${a.tom}`;
 function casca(html, ativo = "") {
   const r = estado.rebanho;
   const eu = estado.eu;
-  const nav = (href, ico, txt, chave) => `<a href="${href}" data-ir class="${ativo === chave ? "ativo" : ""}"><span class="ico">${ico}</span><span>${txt}</span></a>`;
+  const nav = (href, ico, txt, chave, selo = "") => `<a href="${href}" data-ir class="${ativo === chave ? "ativo" : ""}"><span class="ico">${ico}</span><span>${txt}</span>${selo}</a>`;
+  // O selo de Minha empresa mostra quanto do cérebro já foi respondido (OK quando completo).
+  const seloEmpresa = r ? (r.cerebro.pendentes ? `<span class="st-emp" title="${r.cerebro.pendentes} campos pendentes">${r.cerebro.total - r.cerebro.pendentes}/${r.cerebro.total}</span>` : `<span class="st-emp ok-emp">OK</span>`) : "";
   app.innerHTML = `<div class="casca ${estado.recolhida ? "recolhida" : ""}">
     <aside class="lateral">
       <a class="marca" href="/" data-ir><img src="/img/cloone-indigo.svg" alt=""><span><b>Rebanho</b><small>Método da Excelência · ${esc(eu.versao)}</small></span></a>
       <nav class="nav">
         ${nav("/", I.painel, "Painel", "painel")}
         ${nav("/rebanho", I.rebanho, "O rebanho", "rebanho")}
-        ${nav("/cerebro", I.cerebro, "Cérebro da empresa", "cerebro")}
+        ${nav("/cerebro", I.cerebro, "Minha empresa", "cerebro", seloEmpresa)}
         ${nav("/materiais", I.livro, "Materiais e modelos", "materiais")}
         ${eu.admin ? nav("/admin", I.chave, "Licenças", "admin") : ""}
       </nav>
@@ -213,7 +215,7 @@ function indiceBusca() {
   if (!r) return [];
   const itens = [
     { tipo: "Página", titulo: "Painel", href: "/" },
-    { tipo: "Página", titulo: "Cérebro da empresa (Inicialização)", href: "/cerebro" },
+    { tipo: "Página", titulo: "Minha empresa (o cérebro dos agentes)", href: "/cerebro" },
     { tipo: "Página", titulo: "Materiais e modelos", href: "/materiais" },
   ];
   for (const a of r.agentes) {
@@ -268,9 +270,9 @@ async function telaPainel() {
     <section class="heroi com-ovelha">
       <div class="kick">Painel · ${esc(eu.empresa || "sua empresa")}</div>
       <h1>${saud}${primeiro ? ", " + esc(primeiro) : ""}.<br><span>O rebanho está pronto.</span></h1>
-      <p>Comece pelo cérebro da empresa: ele personaliza os oito agentes. Depois, instale um de cada vez, na ordem do Motor. Você não trabalha no circuito. Você aprova.</p>
+      <p>Comece cadastrando a sua empresa: as respostas viram o cérebro que personaliza os oito agentes. Depois, instale um de cada vez, na ordem do Motor. Você não trabalha no circuito. Você aprova.</p>
       <div class="acoes">
-        <a class="btn" href="/cerebro" data-ir>${r.cerebro.pendentes ? "Preencher o cérebro" : "Rever o cérebro"} ${I.seta}</a>
+        <a class="btn" href="/cerebro" data-ir>${r.cerebro.pendentes === r.cerebro.total ? "Cadastrar minha empresa" : r.cerebro.pendentes ? "Completar minha empresa" : "Rever minha empresa"} ${I.seta}</a>
         <a class="btn sec" href="/baixar/pacote">${I.baixar} Baixar o pacote completo</a>
       </div>
       <img class="ovelha" src="/img/shepherd.webp" alt="">
@@ -378,8 +380,14 @@ async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
       const ficar = e.submitter?.dataset.ficar;
       try {
         const r = await api("/api/cerebro", { method: "PUT", body: { dados } });
-        aviso(r.pendentes.length ? `Cérebro salvo · ${r.pendentes.length} campos pendentes.` : "Cérebro completo e salvo.");
-        estado.rebanho = null;
+        aviso(r.pendentes.length ? `Salvo · faltam ${r.pendentes.length} campos.` : "Minha empresa completa e salva.");
+        // Atualiza o selo de Minha empresa no menu sem redesenhar a tela.
+        carregaRebanho(true).then((rb) => {
+          const selo = $('.nav a[href="/cerebro"] .st-emp');
+          if (!selo) return;
+          selo.className = "st-emp" + (rb.cerebro.pendentes ? "" : " ok-emp");
+          selo.textContent = rb.cerebro.pendentes ? `${rb.cerebro.total - rb.cerebro.pendentes}/${rb.cerebro.total}` : "OK";
+        }).catch(() => { estado.rebanho = null; });
         if (!ficar && bloco < c.blocos.length - 1) { bloco++; desenha(); window.scrollTo({ top: destino.offsetTop - 140, behavior: "smooth" }); }
         else if (!ficar) aoSalvar?.(r); else desenha();
       } catch (err) { aviso(err.message); }

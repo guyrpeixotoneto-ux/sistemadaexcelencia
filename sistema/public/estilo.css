@@ -92,6 +92,9 @@ h1,h2,h3,h4{color:var(--marinho);letter-spacing:-.02em;line-height:1.15;margin:0
 .nav-ag .st{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;padding:2px 6px;border-radius:6px;background:#f0eff6;color:var(--apagado)}
 .nav-ag .st.instalado{background:var(--verde-bg);color:var(--verde)}
 .nav-ag .st.andamento{background:var(--ambar-bg);color:var(--ambar)}
+.nav .st-emp{margin-left:auto;font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;padding:2px 6px;border-radius:6px;background:var(--ambar-bg);color:var(--ambar)}
+.nav .st-emp.ok-emp{background:var(--verde-bg);color:var(--verde)}
+.recolhida .nav .st-emp{display:none}
 .cartao-op{margin-top:12px;border-radius:16px;background:var(--marinho);color:#fff;padding:14px 16px}
 .cartao-op .kick{color:#b9b2f2}
 .cartao-op b{display:block;font-size:14px;margin:4px 0 10px}

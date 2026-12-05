@@ -125,7 +125,7 @@ export function pastoHtml(r, empresa) {
       <div><span>Chegando</span><b>${vem}</b></div>
       <div><span>Fora do pasto</span><b>${ag.length - no - vem}</b></div>
       <div><span>Progresso geral</span><b>${pct}%</b></div>
-      <div><span>Cérebro</span><b>${r.cerebro.total - r.cerebro.pendentes} <i>de ${r.cerebro.total}</i></b></div>
+      <div><span>Minha empresa</span><b>${r.cerebro.total - r.cerebro.pendentes} <i>de ${r.cerebro.total}</i></b></div>
       <div><span>Última atividade</span><b class="peq">${quando(r.ultima)}</b></div>
     </div>
     <div class="pasto-rolo"><div class="pasto-cena">${cenario(ag)}${ag.map((a, i) => figura(a, r.proximo, i)).join("")}</div></div>
