@@ -120,7 +120,9 @@ describe("conteúdo", () => {
     // As duas da semana 1 ficaram para trás (o "domingo" é o da semana do plano, não o gravado); a da 2 foi feita.
     assert.deepEqual(S.atrasadas.map((a) => [a.id, a.semana, a.ovelha]), [["s1a1", 1, "aurora-rotina"], ["s1a2", 1, "aurora-rotina"]]);
     assert.equal(semanaDoDono(pl, "2026-12-10").acoes[0].atrasada, true); // passou o prazo desta semana
-    assert.equal(semanaDoDono(pl, "2026-11-20").semana, 0); // o plano ainda não começou
+    // O plano ainda não começou (aprovado no sábado, começa na segunda): mostra a semana 1.
+    const antes = semanaDoDono(pl, "2026-11-20");
+    assert.deepEqual([antes.semana, antes.antes, antes.foco, antes.acoes.length, antes.atrasadas.length], [0, true, "Tirar da memória", 2, 0]);
     assert.equal(semanaDoDono(pl, "2026-12-14").semana, 4); // passou da última semana: nenhuma ação, as atrasadas continuam
     assert.deepEqual(semanaDoDono(pl, "2026-12-14").acoes, []);
     assert.equal(semanaDoDono(pl, "2026-12-14").atrasadas.length, 3);

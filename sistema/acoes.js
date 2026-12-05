@@ -50,9 +50,10 @@ export function semanaDoDono(pl, hoje = hojeSP()) {
   if (!semanas.length) return null;
   const n = Math.floor((Date.parse(hoje) - Date.parse(isoDe(pl.inicio))) / (7 * 864e5)) + 1;
   const com = (s) => s.acoes.map((a) => ({ ...comEstado(a, s, pl.marcas || {}, hoje), ovelha: a.ovelha || s.ovelha, semana: s.semana }));
-  const agora = semanas.find((s) => s.semana === n);
+  // Antes de o plano começar (aprovado no meio da semana, começa na segunda), mostra a semana 1.
+  const agora = semanas.find((s) => s.semana === (n < 1 ? 1 : n));
   return {
-    semana: n, total: semanas.length, inicio: isoDe(pl.inicio), foco: agora?.foco || null,
+    semana: n, total: semanas.length, inicio: isoDe(pl.inicio), antes: n < 1, foco: agora?.foco || null,
     acoes: agora ? com(agora) : [],
     atrasadas: semanas.filter((s) => s.semana < n).flatMap(com).filter((a) => a.atrasada),
   };

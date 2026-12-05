@@ -833,7 +833,9 @@ async function abaConversar(a, el, conversaId = null) {
   } else vazio();
   const rascunho = sessionStorage.getItem("rascunho:" + a.slug);
   if (rascunho) { txt.value = rascunho; sessionStorage.removeItem("rascunho:" + a.slug); ajusta(); }
-  window.scrollTo({ top: $("#abas").offsetTop - 70 });
+  // A conversa fica logo abaixo das abas (na página antiga do agente, #abas; na página da ovelha, #ov-abas).
+  const abas = $("#abas") || $("#ov-abas");
+  if (abas) window.scrollTo({ top: abas.getBoundingClientRect().top + window.scrollY - 70 });
   txt.focus({ preventScroll: true });
 
   $("#nova").onclick = () => abaConversar(a, el, null);
@@ -1000,12 +1002,13 @@ function cartaoSemana(m) {
   const S = m.semana_plano;
   if (!S || !m.marco.feito || m.plano !== "aprovado") return "";
   const fim = S.semana > S.total;
-  if (S.semana < 1 || (fim && !S.atrasadas.length)) return "";
+  if (fim && !S.atrasadas.length) return "";
+  const comeca = S.inicio.split("-").reverse().slice(0, 2).join("/");
   const prio = m.rodada?.estado === "fechada" && m.rodada.prioridade;
   const n = S.atrasadas.length;
   const lista = (xs) => `<ul class="sd-lista">${xs.map((a) => itemAcao(a, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul>`;
   return `<section class="cartao sem-dono" id="sem-dono">
-    <header><div><span class="kick">A sua semana · ${fim ? "o plano de 90 dias terminou" : `semana ${S.semana} de ${S.total}`}</span>
+    <header><div><span class="kick">${S.antes ? `O plano começa segunda, ${comeca} · semana 1 de ${S.total}` : `A sua semana · ${fim ? "o plano de 90 dias terminou" : `semana ${S.semana} de ${S.total}`}`}</span>
       <h3>${esc(fim ? "O que ainda falta do plano" : S.foco || "O que o plano pede nesta semana")}</h3></div>
       <a class="btn fantasma peq" href="/plano" data-ir>Ver o plano ${I.seta}</a></header>
     ${prio ? `<div class="sd-prio"><span class="kick">A coisa mais importante da semana</span><p>${esc(prio)}</p></div>` : ""}
@@ -1885,7 +1888,7 @@ function rodadaResumo(R, aberto = {}) {
       <div class="rs-fila">${time.map((t) => (t.ativa ? `<img src="/img/${t.imagem}" alt="" title="${esc(t.nome)}">` : t.slug === m.proxima ? `<img class="vem" src="/img/${t.imagem}" alt="" title="${esc(t.nome)}">` : `<span class="rs-cad" title="${esc(t.nome)}">${CAD}</span>`)).join('<span class="rs-seta"></span>')}</div></div>` : "";
   const outras = R.entregas.filter((e) => e.agente !== "shepherd");
   casca(`<div class="rs">
-    <div class="kick">Rodada de ${R.semana_br}${R.plano ? ` · plano, semana ${Math.max(1, R.plano.semana)} de ${R.plano.total}` : ""}</div>
+    <div class="kick">Rodada de ${R.semana_br}${R.plano ? (R.plano.semana < 1 ? ` · o plano começa em ${R.plano.agora?.inicio_br || "seguida"}` : ` · plano, semana ${R.plano.semana} de ${R.plano.total}`) : ""}</div>
     <div class="rs-topo" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<h1>${esc(P.manchete)}</h1></div>
     ${R.erro ? `<div class="alerta-rd"><div><b>Atenção</b><p>${esc(R.erro)}</p></div>${R.ia ? `<button class="btn peq" id="refaz">Tentar de novo</button>` : ""}</div>` : ""}
     <div class="rs-grade">
