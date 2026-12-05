@@ -370,7 +370,7 @@ async function telaMateriais() {
     <div class="titulo-sec" id="modelos"><div><span class="kick">${r.modelos.length} arquivos</span><h2>Modelos em branco</h2></div></div>
     <div class="arq-grade">${r.modelos.map(cartaoModelo).join("")}</div>
     <div class="titulo-sec"><div><span class="kick">Para instalar</span><h2>As skills</h2></div></div>
-    <div class="arq-grade">${r.agentes.map((a) => cartaoArquivo({ tipo: "zip", titulo: `${a.nome} · ${a.engrenagem}`, nome: `${a.numero}-${a.slug}.zip`, texto: "Envie no Claude em Personalizar › Skills. Não descompacte.", href: `/baixar/skill/${a.slug}` })).join("")}</div>`, "materiais");
+    <div class="arq-grade">${r.agentes.map((a) => cartaoArquivo({ tipo: "zip", titulo: `${a.nome} · ${a.engrenagem}`, nome: `${a.numero}-${a.slug}.zip`, texto: "Envie no Claude em Plugins › Adicionar. Não descompacte.", href: `/baixar/skill/${a.slug}` })).join("")}</div>`, "materiais");
   ligaMateriais();
   if (location.hash) $(location.hash)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -682,7 +682,7 @@ function abaInstalar(a, el, revendo = false) {
   const linkSup = sup.includes("@") && !/^https?:/.test(sup) ? "mailto:" + sup : sup;
   const acao = (e) => ({
     abrir: `<div class="acao"><span class="ic">↗</span><div><b>Abrir as configurações do Claude</b><small>claude.ai · abre em outra aba</small></div><a class="btn" href="https://claude.ai/settings/capabilities" target="_blank" rel="noopener">Abrir ↗</a></div>`,
-    enviar: `<div class="acao"><span class="ic">↗</span><div><b>Abrir as Skills do Claude</b><small>Personalizar › Skills · abre em outra aba</small></div><a class="btn" href="https://claude.ai/customize/skills" target="_blank" rel="noopener">Abrir ↗</a></div>`,
+    enviar: `<div class="acao"><span class="ic">↗</span><div><b>Abrir as Skills do Claude</b><small>Plugins › Skills · abre em outra aba</small></div><a class="btn" href="https://claude.ai/customize/skills" target="_blank" rel="noopener">Abrir ↗</a></div>`,
     baixar: `<div class="acao"><span class="ic">ZIP</span><div><b>Skill ${esc(deX(a))}</b><small>${esc(a.zip)}</small></div><a class="btn" href="/baixar/skill/${a.slug}">${I.baixar} Baixar</a></div>`,
     cerebro: `<div class="acao"><span class="ic">MD</span><div><b>CEREBRO.md${estado.eu.empresa ? " · " + esc(estado.eu.empresa) : ""}</b><small>feito a partir de Minha empresa</small></div><a class="btn" href="/baixar/cerebro">${I.baixar} Baixar</a></div>`,
     testar: teste ? `<div class="acao acao-col"><b>Cole no chat do projeto:</b><pre class="acao-prompt">${esc(teste)}</pre><button class="btn sec peq" id="copiar-teste">${I.copiar} Copiar</button></div>` : "",
@@ -772,7 +772,7 @@ function abaExemplos(a, el) {
 
 function abaTemplates(a, el) {
   const cartoes = [
-    cartaoArquivo({ tipo: "zip", titulo: `Skill ${a.slug === "shepherd" ? "do Shepherd" : "da " + a.nome}`, nome: a.zip, texto: "Para enviar no Claude em Personalizar › Skills. Não descompacte.", href: `/baixar/skill/${a.slug}` }),
+    cartaoArquivo({ tipo: "zip", titulo: `Skill ${a.slug === "shepherd" ? "do Shepherd" : "da " + a.nome}`, nome: a.zip, texto: "Para enviar no Claude em Plugins › Adicionar. Não descompacte.", href: `/baixar/skill/${a.slug}` }),
     cartaoArquivo({ tipo: "md", titulo: "Cérebro da empresa", nome: "CEREBRO.md", texto: "O que você preencheu em Minha empresa, no formato que os agentes leem.", href: "/baixar/cerebro" }),
     ...a.modelos.map(cartaoModelo),
   ];
