@@ -1138,3 +1138,22 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .sd-atr span{color:var(--suave);font-size:13.5px}
 .sd-atr b.sd-ok{color:var(--verde)}
 @media (max-width:700px){.sem-dono>header{flex-direction:column;gap:6px}.sem-dono>header .btn{padding-left:0;padding-right:0}}
+
+/* O "Montar de novo do zero" longe do Enviar, numa linha só dele */
+.pl-refaz-linha{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--linha);font-size:13px;color:var(--apagado)}
+/* O aviso no celular: em cima, para não cobrir os botões de baixo (Enviar, Fechar) */
+@media (max-width:700px){#aviso{bottom:auto;top:calc(env(safe-area-inset-top) + 72px);transform:translateX(-50%) translateY(-140px);max-width:calc(100vw - 32px);text-align:center}#aviso.on{transform:translateX(-50%)}}
+/* No celular, o Painel fica no que importa: a biblioteca vira um link (os cartões ficam na página dela) */
+.pn-bib-sub{display:none;margin:4px 0 0;color:var(--suave);font-size:14px}
+@media (max-width:700px){.pn-bib .mat-grade{display:none}.pn-bib-sub{display:block}.pn-bib .titulo-sec{flex-direction:column;align-items:flex-start;gap:8px}.pn-bib .titulo-sec .btn{padding-left:0}}
+/* Admin: o caminho dos clientes */
+.adm-funil{margin-bottom:18px}
+.adm-funil-cab{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.adm-funil-barras{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:14px}
+.adm-funil-barras>div{display:flex;flex-direction:column;gap:2px}
+.adm-funil-barras b{font:700 26px var(--serifa);color:var(--marinho)}
+.adm-funil-barras small{color:var(--suave);font-size:12.5px;min-height:2.4em}
+.adm-funil-barras i{display:block;height:8px;border-radius:99px;background:linear-gradient(90deg,var(--indigo) var(--p),var(--lavanda) var(--p));margin-top:6px}
+.adm-onde{min-width:190px}.adm-onde span:first-child{display:block}.adm-onde .selo{margin-top:6px}.adm-onde small{display:block;color:var(--apagado);margin-top:4px}
+.selo.vermelho{background:#fdeaec;color:var(--vermelho)}
+@media (max-width:700px){.adm-funil-barras{grid-template-columns:repeat(2,1fr)}}

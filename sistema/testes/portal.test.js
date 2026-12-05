@@ -175,6 +175,28 @@ describe("conteúdo", () => {
     assert.ok(dependenciasDe("firmina-acoes", "desempenho").length >= 4);
   });
 
+  test("o caminho dos clientes no admin: a etapa de cada um, quem parou e o funil", async () => {
+    const { jornadaDe, funil, PARADO_DIAS } = await import("../jornada.js");
+    const hoje = new Date("2026-12-20T12:00:00Z"), ha = (d) => new Date(hoje - d * 864e5).toISOString();
+    const base = { ativa: true, ativada: true, ultimo_acesso: ha(1), comecar_em: ha(5), entrevista_msgs: 12, plano: "aprovado", rodadas: 0, ultima_rodada: null };
+    assert.deepEqual(jornadaDe({ ...base, ativada: false }, hoje), { etapa: null, texto: "Ainda não ativou a licença", parado: null });
+    assert.equal(jornadaDe({ ...base, comecar_em: null, entrevista_msgs: 0 }, hoje).texto, "Ativou, mas não começou o Começar");
+    assert.equal(jornadaDe({ ...base, comecar_em: null, entrevista_msgs: 6 }, hoje).texto, "No meio do Começar (a conversa com o Shepherd)");
+    assert.equal(jornadaDe({ ...base, plano: "pronto" }, hoje).texto, "Plano pronto, esperando a aprovação");
+    assert.equal(jornadaDe({ ...base, plano: null }, hoje).etapa, "comecar");
+    assert.equal(jornadaDe(base, hoje).etapa, "plano");
+    assert.deepEqual(jornadaDe({ ...base, rodadas: 1, ultima_rodada: ha(2) }, hoje), { etapa: "rodada", texto: "1 rodada fechada", parado: null });
+    assert.equal(jornadaDe({ ...base, rodadas: 3, ultima_rodada: ha(2) }, hoje).etapa, "habito");
+    // Quem parou: sem fechar rodada (já nas rodadas) ou sem entrar, há PARADO_DIAS dias ou mais. Suspensa não conta.
+    assert.equal(jornadaDe({ ...base, rodadas: 2, ultima_rodada: ha(PARADO_DIAS) }, hoje).parado, `Sem fechar rodada há ${PARADO_DIAS} dias`);
+    assert.equal(jornadaDe({ ...base, ultimo_acesso: ha(15) }, hoje).parado, "Sem entrar há 15 dias");
+    assert.equal(jornadaDe({ ...base, ultimo_acesso: ha(PARADO_DIAS - 1) }, hoje).parado, null);
+    assert.equal(jornadaDe({ ...base, ativa: false, ultimo_acesso: ha(30) }, hoje).parado, null);
+    // O funil: quem está numa etapa passou por todas as anteriores.
+    const js = [{ etapa: null }, { etapa: "ativou" }, { etapa: "comecar" }, { etapa: "plano" }, { etapa: "rodada" }, { etapa: "habito" }, { etapa: "habito" }];
+    assert.deepEqual(funil(js).map((e) => e.contas), [6, 5, 4, 3, 2]);
+  });
+
   test("seis etapas de instalação por agente", () => {
     for (const a of C.agentes) assert.equal(etapas(a).length, 6);
   });
@@ -310,6 +332,10 @@ comBanco("API", () => {
     const l = await chama("d", "GET", "/api/admin/licencas");
     assert.equal(l.status, 200);
     const cli = l.corpo.licencas.find((x) => x.email === "cliente@teste.com");
+    // Onde cada cliente está: o cliente já fez o Começar (num teste anterior) e ainda não tem plano.
+    assert.equal(cli.jornada.etapa, "comecar");
+    assert.equal(l.corpo.funil[0].etapa, "ativou");
+    assert.ok(l.corpo.funil[0].contas >= 1);
     await chama("d", "PATCH", `/api/admin/licencas/${cli.id}`, { nome: " Ana Souza ", empresa: "Padaria Y" });
     const l2 = await chama("d", "GET", "/api/admin/licencas");
     assert.equal(l2.corpo.licencas.find((x) => x.id === cli.id).nome, "Ana Souza");

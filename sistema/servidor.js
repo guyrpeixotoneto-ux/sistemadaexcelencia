@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { q, criaSchema, pool } from "./db.js";
 import {
   COOKIE, hashSenha, confereSenha, sha, normalizaEmail, normalizaCodigo, novoCodigo, senhaFraca,
-  criaSessao, lerCookie, sessao, exige, exigeAdmin, limita, zeraLimite,
+  criaSessao, lerCookie, sessao, exige, exigeAdmin, limita, zeraLimite, ehAdmin,
 } from "./auth.js";
 import {
   carregaTudo, CEREBRO_BLOCOS, CAMPOS, MINIMO, NAO_SEI, cerebroMd, pendentes, etapas, variavel, MATERIAIS, PACOTE, VERSAO,
@@ -22,6 +22,7 @@ import { rotasDoMotor, ovelhaAtiva, mandaLembretes, marcoMd } from "./motor.js";
 import { rotasDaEntrevista } from "./entrevista.js";
 import { rotasDoPlano } from "./plano.js";
 import { rotasDosCiclos } from "./ciclos.js";
+import { jornadaDe, funil } from "./jornada.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PRODUCAO = process.env.NODE_ENV === "production";
@@ -406,11 +407,17 @@ const VALIDADE_CODIGO = "14 days";
 app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) => {
   const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa, l.ativa, l.validade, l.criado_em, l.ultimo_acesso, (l.asaas_cliente IS NOT NULL) AS asaas,
       (l.senha_hash IS NOT NULL) AS ativada, (l.codigo_hash IS NOT NULL AND l.codigo_expira > now()) AS codigo_pendente,
-      (SELECT count(*)::int FROM etapas e WHERE e.licenca_id = l.id) AS etapas
+      (SELECT count(*)::int FROM etapas e WHERE e.licenca_id = l.id) AS etapas,
+      (SELECT feito_em FROM marco_zero m WHERE m.licenca_id = l.id) AS comecar_em,
+      (SELECT jsonb_array_length(mensagens) FROM entrevistas x WHERE x.licenca_id = l.id) AS entrevista_msgs,
+      (SELECT estado FROM planos p WHERE p.licenca_id = l.id) AS plano,
+      (SELECT count(*)::int FROM rodadas r WHERE r.licenca_id = l.id AND r.estado = 'fechada') AS rodadas,
+      (SELECT max(fechada_em) FROM rodadas r WHERE r.licenca_id = l.id AND r.estado = 'fechada') AS ultima_rodada
     FROM licencas l ORDER BY l.criado_em DESC`);
+  for (const l of rows) l.jornada = jornadaDe(l);
   const { rows: eventos } = await q(`SELECT e.evento, e.resultado, e.criado_em, l.email FROM asaas_eventos e
     LEFT JOIN licencas l ON l.id = e.licenca_id ORDER BY e.criado_em DESC LIMIT 15`);
-  res.json({ licencas: rows, total_etapas: C.agentes.reduce((s, a) => s + etapas(a).length, 0),
+  res.json({ licencas: rows, funil: funil(rows.filter((l) => l.ativa && !ehAdmin(l.email)).map((l) => l.jornada)), total_etapas: C.agentes.reduce((s, a) => s + etapas(a).length, 0),
     vendas: { asaas: asaasLigado(), email: emailLigado(), eventos } });
 }));
 

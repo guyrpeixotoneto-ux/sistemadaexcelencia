@@ -19,6 +19,18 @@ async function api(url, opcoes = {}) {
   if (!r.ok) throw new Error(dados.erro || "Algo deu errado. Tente de novo.");
   return dados;
 }
+// Deixa a conversa (Começar, rodada) inteira na tela, logo abaixo da barra do topo, sem cortar o que vem
+// acima pela metade. Se ela não cabe, mostra o fim (onde se responde).
+function encaixaChat(suave = false) {
+  const c = $(".rd-chat");
+  if (!c) return;
+  const barra = ($(".topo")?.offsetHeight || 64) + 10;
+  const r = c.getBoundingClientRect();
+  if (r.top >= barra && r.bottom <= innerHeight) return;
+  const topo = r.height + barra <= innerHeight ? r.top - barra : r.bottom - innerHeight + 8;
+  window.scrollTo({ top: window.scrollY + topo, behavior: suave ? "smooth" : "auto" });
+}
+
 function aviso(txt) {
   const a = $("#aviso");
   a.textContent = txt; a.classList.add("on");
@@ -315,8 +327,8 @@ async function telaPainel() {
     ${cartaoDiagnostico(m)}
     ${pastoTimeHtml(m, r, eu.empresa)}
     ${cartaoCloone(m)}
-    <div class="titulo-sec"><div><span class="kick">Biblioteca</span><h2>Materiais do Método</h2></div><a class="btn fantasma" href="/materiais" data-ir>Ver a biblioteca ${I.seta}</a></div>
-    <div class="mat-grade">${r.materiais.slice(0, 6).map(cartaoMaterial).join("")}</div>
+    <div class="pn-bib"><div class="titulo-sec"><div><span class="kick">Biblioteca</span><h2>Materiais do Método</h2><p class="pn-bib-sub">${r.materiais.length} materiais e ${r.modelos.length} modelos para ler, baixar e usar com a equipe.</p></div><a class="btn fantasma" href="/materiais" data-ir>Ver a biblioteca ${I.seta}</a></div>
+    <div class="mat-grade">${r.materiais.slice(0, 6).map(cartaoMaterial).join("")}</div></div>
   `, "painel");
   const rolo = $(".pasto-rolo");
   if (rolo) rolo.scrollLeft = (rolo.scrollWidth - rolo.clientWidth) / 2;
@@ -891,6 +903,15 @@ async function abaConversar(a, el, conversaId = null) {
 }
 
 // ---------- Admin ----------
+// O caminho dos clientes: quantos chegaram a cada etapa, e quantos pararam (para ligar).
+function funilHtml(d) {
+  const f = d.funil || [], topo = f[0]?.contas || 0;
+  if (!topo) return "";
+  const parados = d.licencas.filter((l) => l.jornada.parado).length;
+  return `<section class="cartao adm-funil"><div class="adm-funil-cab"><span class="kick">O caminho dos clientes</span>${parados ? `<span class="selo vermelho">${parados} parado${parados > 1 ? "s" : ""}: veja na tabela</span>` : ""}</div>
+    <div class="adm-funil-barras">${f.map((e) => `<div><b>${e.contas}</b><small>${esc(e.nome)}</small><i style="--p:${Math.round((e.contas / topo) * 100)}%"></i></div>`).join("")}</div></section>`;
+}
+
 async function telaAdmin() {
   await carregaRebanho();
   const d = await api("/api/admin/licencas");
@@ -907,10 +928,11 @@ async function telaAdmin() {
         <label class="campo"><span>Válida até</span><input name="validade" type="date"></label>
         <button class="btn" type="submit">Criar</button>
       </div><div id="codigo-novo"></div></form>
-    <div class="cartao" style="overflow-x:auto"><table class="tabela"><thead><tr><th>Cliente</th><th>Empresa</th><th>Situação</th><th>Instalação</th><th>Validade</th><th>Último acesso</th><th></th></tr></thead><tbody>
+    ${funilHtml(d)}
+    <div class="cartao" style="overflow-x:auto"><table class="tabela"><thead><tr><th>Cliente</th><th>Empresa</th><th>Situação</th><th>Onde está</th><th>Validade</th><th>Último acesso</th><th></th></tr></thead><tbody>
     ${d.licencas.map((l) => `<tr><td><b>${esc(l.nome || "—")}</b><br><small>${esc(l.email)}</small></td><td>${esc(l.empresa || "—")}</td>
       <td>${l.asaas ? '<small>Asaas</small><br>' : ""}${!l.ativa ? '<span class="selo cinza">Suspensa</span>' : l.ativada ? '<span class="selo verde">Ativa</span>' : '<span class="selo ambar">Aguardando ativação</span>'}${l.codigo_pendente ? '<br><small>código pendente</small>' : ""}</td>
-      <td>${l.etapas}/${d.total_etapas}</td><td>${data(l.validade)}</td><td>${data(l.ultimo_acesso)}</td>
+      <td class="adm-onde"><span>${esc(l.jornada.texto)}</span>${l.jornada.parado ? `<span class="selo vermelho">${esc(l.jornada.parado)}</span>` : ""}${l.etapas ? `<small>Claude: ${l.etapas}/${d.total_etapas} etapas</small>` : ""}</td><td>${data(l.validade)}</td><td>${data(l.ultimo_acesso)}</td>
       <td style="white-space:nowrap"><button class="btn fantasma peq" data-editar="${l.id}" data-nome="${esc(l.nome)}" data-empresa="${esc(l.empresa)}">Editar</button> <button class="btn sec peq" data-cod="${l.id}">Novo código</button> <button class="btn fantasma peq" data-ativa="${l.id}" data-v="${l.ativa ? "0" : "1"}">${l.ativa ? "Suspender" : "Reativar"}</button> <button class="btn fantasma peq" data-recomeca="${l.id}" data-email="${esc(l.email)}">Recomeçar</button></td></tr>`).join("")}
     </tbody></table></div>
     ${d.vendas.asaas || d.vendas.eventos.length ? `<div class="cartao" style="margin-top:18px;overflow-x:auto"><span class="kick">Últimos avisos do Asaas</span>
@@ -1281,7 +1303,8 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
           <p class="pl-dica">Peça do seu jeito: "a Marina entra de férias em janeiro", "quero começar pela equipe", "por que isso vem antes?".</p>
           <div class="rd-msgs pl-msgs" id="pl-msgs">${P.conversa.map(bolha).join("")}${digitando}</div>
           <form class="rd-texto" id="pl-form"><textarea rows="2" maxlength="4000" placeholder="${window.SpeechRecognition || window.webkitSpeechRecognition ? "Escreva aqui, ou toque no microfone e fale" : "Escreva aqui"}" ${esperando ? "disabled" : ""}></textarea>
-            <div class="rd-linha"><button type="button" class="pl-refaz" id="pl-refaz">Montar de novo do zero</button><button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>
+            <div class="rd-linha"><span></span><button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>
+          <p class="pl-refaz-linha">Prefere outro caminho? <button type="button" class="pl-refaz" id="pl-refaz">Montar o plano de novo do zero</button></p>
         </div>
       </aside>
     </div>`, "plano");
@@ -1361,8 +1384,7 @@ function entrevista(E, { esperando = false } = {}) {
   const fim = () => {
     if (y != null) {
       window.scrollTo(0, y);
-      const r = $(".rd-chat").getBoundingClientRect();
-      if (r.bottom > innerHeight || r.top < 0) $(".rd-chat").scrollIntoView({ block: innerHeight > r.height + 40 ? "end" : "start" });
+      encaixaChat();
     }
     msgs.scrollTop = msgs.scrollHeight;
   };
@@ -1663,8 +1685,7 @@ function rodadaAberta(R, focoIdx = null) {
   // Depois de cada resposta, a tela continua na conversa (sem voltar para o topo).
   if (!primeira) {
     window.scrollTo(0, y);
-    const r = $(".rd-chat").getBoundingClientRect();
-    if (r.bottom > innerHeight || r.top < 0) $(".rd-chat").scrollIntoView({ behavior: "smooth", block: innerHeight > r.height + 40 ? "end" : "start" });
+    encaixaChat(true);
   }
   fim();
   if (digita) {
