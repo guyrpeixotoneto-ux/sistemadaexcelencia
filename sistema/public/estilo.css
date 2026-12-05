@@ -1121,3 +1121,39 @@ button.pl-bola:hover svg{color:var(--lilas)}
 @media (max-width:700px){.ov-abas3{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding:2px 16px 8px 2px}.ov-abas3 button{white-space:nowrap;flex:none}#ov-subs .subabas{flex-wrap:nowrap;overflow-x:auto}#ov-subs .subabas button{white-space:nowrap;flex:none}}
 .pl-fase summary .pl-atr{color:var(--vermelho)!important;font-weight:700;display:inline;font-size:inherit;margin:0}
 .ov-abas3{scroll-margin-top:90px}
+
+/* A sua semana, no Painel */
+.sem-dono{margin-bottom:22px;border-left:4px solid var(--indigo)}
+.sem-dono>header{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.sem-dono>header h3{margin:4px 0 0}
+.sem-dono>header .btn{flex:none}
+.sd-prio{background:var(--lavanda);border-radius:14px;padding:12px 16px;margin-bottom:14px}
+.sd-prio p{margin:4px 0 0;font-family:var(--serifa);font-size:18px;color:var(--marinho)}
+.sd-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.sd-lista li{display:flex;gap:10px}
+.sd-lista li p{margin:0;font-size:15px;color:var(--texto)}
+.sd-vazia{margin:0;color:var(--suave);font-size:14.5px}
+.sd-atr{margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--linha,#ecebf5);display:flex;flex-direction:column;gap:2px}
+.sd-atr b{color:var(--vermelho);font-size:15px}
+.sd-atr span{color:var(--suave);font-size:13.5px}
+.sd-atr b.sd-ok{color:var(--verde)}
+@media (max-width:700px){.sem-dono>header{flex-direction:column;gap:6px}.sem-dono>header .btn{padding-left:0;padding-right:0}}
+
+/* O "Montar de novo do zero" longe do Enviar, numa linha só dele */
+.pl-refaz-linha{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--linha);font-size:13px;color:var(--apagado)}
+/* O aviso no celular: em cima, para não cobrir os botões de baixo (Enviar, Fechar) */
+@media (max-width:700px){#aviso{bottom:auto;top:calc(env(safe-area-inset-top) + 72px);transform:translateX(-50%) translateY(-140px);max-width:calc(100vw - 32px);text-align:center}#aviso.on{transform:translateX(-50%)}}
+/* No celular, o Painel fica no que importa: a biblioteca vira um link (os cartões ficam na página dela) */
+.pn-bib-sub{display:none;margin:4px 0 0;color:var(--suave);font-size:14px}
+@media (max-width:700px){.pn-bib .mat-grade{display:none}.pn-bib-sub{display:block}.pn-bib .titulo-sec{flex-direction:column;align-items:flex-start;gap:8px}.pn-bib .titulo-sec .btn{padding-left:0}}
+/* Admin: o caminho dos clientes */
+.adm-funil{margin-bottom:18px}
+.adm-funil-cab{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.adm-funil-barras{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:14px}
+.adm-funil-barras>div{display:flex;flex-direction:column;gap:2px}
+.adm-funil-barras b{font:700 26px var(--serifa);color:var(--marinho)}
+.adm-funil-barras small{color:var(--suave);font-size:12.5px;min-height:2.4em}
+.adm-funil-barras i{display:block;height:8px;border-radius:99px;background:linear-gradient(90deg,var(--indigo) var(--p),var(--lavanda) var(--p));margin-top:6px}
+.adm-onde{min-width:190px}.adm-onde span:first-child{display:block}.adm-onde .selo{margin-top:6px}.adm-onde small{display:block;color:var(--apagado);margin-top:4px}
+.selo.vermelho{background:#fdeaec;color:var(--vermelho)}
+@media (max-width:700px){.adm-funil-barras{grid-template-columns:repeat(2,1fr)}}

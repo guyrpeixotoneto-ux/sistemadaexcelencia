@@ -25,6 +25,7 @@ Você recebeu este e-mail porque solicitou o resultado do Diagnóstico da Excel�
 // O relatório completo do Diagnóstico salvo em PDF (feito com o mesmo texto da página do Cloone).
 const pdfDoRelatorio = () => import("node:fs/promises").then((fs) => fs.readFile(new URL("./relatorio-diagnostico.pdf", import.meta.url)));
 
+process.env.IA_ESPERA_MS = "5"; // as novas tentativas da IA, sem esperar
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
 describe("conteúdo", () => {
@@ -98,6 +99,102 @@ describe("conteúdo", () => {
     assert.equal(comEstado(a, s, { s1a1: { estado: "feito", texto: "x" } }, "2026-12-09").atrasada, false);
     assert.equal(comEstado(a, s, { s1a1: { estado: "feito", texto: "outra" } }, "2026-12-09").estado, null); // a ação mudou
     assert.deepEqual(["Feito", "Em parte: metade", "Não feito: faltou", "Sim"].map(estadoDaResposta), ["feito", "em_parte", "nao", null]);
+  });
+
+  test("a semana do dono: as ações desta semana e as que ficaram para trás", async () => {
+    const { semanaDoDono } = await import("../acoes.js");
+    const ac = (id, texto, ate) => ({ id, texto, ate, quem: "Paulo" });
+    const pl = {
+      inicio: "2026-11-23", marcas: { s2a1: { estado: "feito", texto: "Pendurar o quadro" } },
+      dados: { semanas: [
+        { semana: 1, inicio: "2026-01-01", foco: "Tirar da memória", ovelha: "aurora-rotina", acoes: [ac("s1a1", "Listar as tarefas", "até 25/11"), ac("s1a2", "Escolher o horário", "até domingo")] },
+        { semana: 2, foco: "Rotina na parede", ovelha: "aurora-rotina", acoes: [ac("s2a1", "Pendurar o quadro", "até 01/12")] },
+        { semana: 3, foco: "Conferir pela prova", ovelha: "aurora-rotina", acoes: [{ ...ac("s3a1", "Conferir todo dia", "até 09/12"), ovelha: "firmina-acoes" }] },
+      ] },
+    };
+    const S = semanaDoDono(pl, "2026-12-07"); // segunda da semana 3
+    assert.equal(S.semana, 3);
+    assert.equal(S.total, 3);
+    assert.equal(S.foco, "Conferir pela prova");
+    assert.deepEqual(S.acoes.map((a) => [a.id, a.ovelha, a.atrasada]), [["s3a1", "firmina-acoes", false]]);
+    // As duas da semana 1 ficaram para trás (o "domingo" é o da semana do plano, não o gravado); a da 2 foi feita.
+    assert.deepEqual(S.atrasadas.map((a) => [a.id, a.semana, a.ovelha]), [["s1a1", 1, "aurora-rotina"], ["s1a2", 1, "aurora-rotina"]]);
+    assert.equal(semanaDoDono(pl, "2026-12-10").acoes[0].atrasada, true); // passou o prazo desta semana
+    // O plano ainda não começou (aprovado no sábado, começa na segunda): mostra a semana 1.
+    const antes = semanaDoDono(pl, "2026-11-20");
+    assert.deepEqual([antes.semana, antes.antes, antes.foco, antes.acoes.length, antes.atrasadas.length], [0, true, "Tirar da memória", 2, 0]);
+    assert.equal(semanaDoDono(pl, "2026-12-14").semana, 4); // passou da última semana: nenhuma ação, as atrasadas continuam
+    assert.deepEqual(semanaDoDono(pl, "2026-12-14").acoes, []);
+    assert.equal(semanaDoDono(pl, "2026-12-14").atrasadas.length, 3);
+    assert.equal(semanaDoDono({ inicio: "2026-11-23", dados: null }), null);
+  });
+
+  test("os critérios de engate são os do livro, literais, com as partes e a fonte", async () => {
+    const { ENGRENAGENS, ENGRENAGEM, DEPENDENCIAS, TIPOS, dependenciasDe, faltaPara, criterioMd } = await import("../dependencias.js");
+    const { ORDEM, LIBERA } = await import("../perguntas.js");
+    assert.deepEqual(ENGRENAGENS.map((e) => e.slug), ORDEM);
+    const fs = await import("node:fs/promises");
+    const livro = await fs.readFile(new URL("../../livro/texto.md", import.meta.url), "utf8").catch(() => null);
+    const linhas = livro?.split("\n");
+    const sem = (t) => t.replace(/\*/g, "");
+    for (const e of ENGRENAGENS) {
+      assert.ok(TIPOS[e.tipo], `${e.slug}: tipo`);
+      assert.ok(e.partes.length >= 2 && e.partes.every((p) => p.id && p.texto && ["dado", "ia"].includes(p.confere)), `${e.slug}: partes`);
+      const l = Number(e.fonte.match(/^livro l\.(\d+)/)[1]);
+      if (linhas) assert.equal(sem(linhas[l - 1]), `Critério de Engate — só avance quando: ${e.criterio}`, `${e.slug}: o texto do livro na linha ${l}`);
+      if (e.slug !== "shepherd") assert.equal(LIBERA[e.slug], e.simples);
+      assert.match(criterioMd(e.slug), /literal: "Só avance quando: /);
+    }
+    // As partes que a versão simples tinha perdido estão de volta.
+    assert.match(LIBERA["mimosa-equipe"], /alerta, ele já virou ação com responsável e prazo/);
+    assert.match(LIBERA["lupita-auditoria"], /prioridade/);
+    assert.match(LIBERA["lupita-auditoria"], /com quem confere já definido/);
+    assert.match(LIBERA["estrela-meta"], /comparando com o esperado para o período/);
+    assert.match(LIBERA["clara-cliente"], /deixou contato/);
+    // Dependências: toda linha tem fonte, aponta para engrenagens que existem e usa uma classe conhecida.
+    for (const d of DEPENDENCIAS) {
+      assert.ok(["comecar", "criterio", "desempenho"].includes(d.classe));
+      assert.ok(d.fonte, "fonte");
+      assert.ok(d.para === "*" || ENGRENAGEM[d.para], d.para);
+      if (d.classe === "desempenho") assert.ok(ENGRENAGEM[d.de] && d.o_que);
+      else assert.ok(/^(cerebro|marco_zero|mapa_de_cargos|padrao_aprovado|auditor_definido|criterio:[a-z-]+)$/.test(d.precisa), d.precisa);
+      if (d.precisa?.startsWith("criterio:")) assert.ok(ENGRENAGEM[d.precisa.slice(9)]);
+    }
+    // Para começar: todas pedem cérebro e Marco Zero; a Aurora, o mapa de cargos; a Lupita, um padrão aprovado.
+    assert.deepEqual(dependenciasDe("aurora-rotina", "comecar").map((d) => d.precisa), ["cerebro", "marco_zero", "mapa_de_cargos"]);
+    assert.deepEqual(dependenciasDe("lupita-auditoria", "comecar").map((d) => d.precisa), ["cerebro", "marco_zero", "padrao_aprovado"]);
+    assert.deepEqual(dependenciasDe("clara-cliente", "comecar").map((d) => d.precisa), ["cerebro", "marco_zero"]);
+    assert.equal(dependenciasDe("shepherd", "comecar").length, 0);
+    // Para o critério: a Estrela, as seis anteriores (o Teste da Ordem); a Lupita, quem audita definido.
+    assert.equal(dependenciasDe("estrela-meta", "criterio").length, 6);
+    assert.deepEqual(faltaPara("estrela-meta", "criterio", ["criterio:aurora-rotina", "criterio:mimosa-equipe"]).map((d) => d.precisa),
+      ["criterio:clara-cliente", "criterio:firmina-acoes", "criterio:dolly-padrao", "criterio:lupita-auditoria"]);
+    assert.deepEqual(faltaPara("lupita-auditoria", "criterio", ["auditor_definido"]), []);
+    // As de desempenho nunca bloqueiam: não aparecem em "comecar" nem em "criterio".
+    assert.ok(dependenciasDe("firmina-acoes", "comecar").every((d) => d.classe === "comecar"));
+    assert.ok(dependenciasDe("firmina-acoes", "desempenho").length >= 4);
+  });
+
+  test("o caminho dos clientes no admin: a etapa de cada um, quem parou e o funil", async () => {
+    const { jornadaDe, funil, PARADO_DIAS } = await import("../jornada.js");
+    const hoje = new Date("2026-12-20T12:00:00Z"), ha = (d) => new Date(hoje - d * 864e5).toISOString();
+    const base = { ativa: true, ativada: true, ultimo_acesso: ha(1), comecar_em: ha(5), entrevista_msgs: 12, plano: "aprovado", rodadas: 0, ultima_rodada: null };
+    assert.deepEqual(jornadaDe({ ...base, ativada: false }, hoje), { etapa: null, texto: "Ainda não ativou a licença", parado: null });
+    assert.equal(jornadaDe({ ...base, comecar_em: null, entrevista_msgs: 0 }, hoje).texto, "Ativou, mas não começou o Começar");
+    assert.equal(jornadaDe({ ...base, comecar_em: null, entrevista_msgs: 6 }, hoje).texto, "No meio do Começar (a conversa com o Shepherd)");
+    assert.equal(jornadaDe({ ...base, plano: "pronto" }, hoje).texto, "Plano pronto, esperando a aprovação");
+    assert.equal(jornadaDe({ ...base, plano: null }, hoje).etapa, "comecar");
+    assert.equal(jornadaDe(base, hoje).etapa, "plano");
+    assert.deepEqual(jornadaDe({ ...base, rodadas: 1, ultima_rodada: ha(2) }, hoje), { etapa: "rodada", texto: "1 rodada fechada", parado: null });
+    assert.equal(jornadaDe({ ...base, rodadas: 3, ultima_rodada: ha(2) }, hoje).etapa, "habito");
+    // Quem parou: sem fechar rodada (já nas rodadas) ou sem entrar, há PARADO_DIAS dias ou mais. Suspensa não conta.
+    assert.equal(jornadaDe({ ...base, rodadas: 2, ultima_rodada: ha(PARADO_DIAS) }, hoje).parado, `Sem fechar rodada há ${PARADO_DIAS} dias`);
+    assert.equal(jornadaDe({ ...base, ultimo_acesso: ha(15) }, hoje).parado, "Sem entrar há 15 dias");
+    assert.equal(jornadaDe({ ...base, ultimo_acesso: ha(PARADO_DIAS - 1) }, hoje).parado, null);
+    assert.equal(jornadaDe({ ...base, ativa: false, ultimo_acesso: ha(30) }, hoje).parado, null);
+    // O funil: quem está numa etapa passou por todas as anteriores.
+    const js = [{ etapa: null }, { etapa: "ativou" }, { etapa: "comecar" }, { etapa: "plano" }, { etapa: "rodada" }, { etapa: "habito" }, { etapa: "habito" }];
+    assert.deepEqual(funil(js).map((e) => e.contas), [6, 5, 4, 3, 2]);
   });
 
   test("seis etapas de instalação por agente", () => {
@@ -235,6 +332,10 @@ comBanco("API", () => {
     const l = await chama("d", "GET", "/api/admin/licencas");
     assert.equal(l.status, 200);
     const cli = l.corpo.licencas.find((x) => x.email === "cliente@teste.com");
+    // Onde cada cliente está: o cliente já fez o Começar (num teste anterior) e ainda não tem plano.
+    assert.equal(cli.jornada.etapa, "comecar");
+    assert.equal(l.corpo.funil[0].etapa, "ativou");
+    assert.ok(l.corpo.funil[0].contas >= 1);
     await chama("d", "PATCH", `/api/admin/licencas/${cli.id}`, { nome: " Ana Souza ", empresa: "Padaria Y" });
     const l2 = await chama("d", "GET", "/api/admin/licencas");
     assert.equal(l2.corpo.licencas.find((x) => x.id === cli.id).nome, "Ana Souza");
@@ -460,6 +561,7 @@ comBanco("API", () => {
     const http = await import("node:http");
     const pedidos = [];
     const sugeridos = [];
+    const falhas = {}; // quantas vezes a entrega de cada ovelha ainda vai falhar
     const fake = http.createServer((req, res) => {
       let corpo = "";
       req.on("data", (c) => (corpo += c));
@@ -468,6 +570,7 @@ comBanco("API", () => {
         const quem = b.system[0].text.match(/Você é (?:o|a) (\w+)/)[1];
         // As sugestões da rodada: sugere a resposta de cada pergunta listada na mensagem.
         const ids = /SUA SUGESTÃO/.test(b.system[0].text) ? [...b.messages[0].content.matchAll(/- id "([^"]+)"/g)].map((m) => m[1]) : null;
+        if (!ids && falhas[quem] > 0) { falhas[quem]--; res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
         if (ids) sugeridos.push({ quem, ids }); else pedidos.push(b);
         const texto = ids ? "```json\n" + JSON.stringify({ sugestoes: [...ids.map((id) => ({ pergunta: id, texto: "Sugestão " + id, porque: "porque Padrão está em 22%" })), { pergunta: "inventada", texto: "x" }] }) + "\n```" : `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
         res.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -502,7 +605,9 @@ comBanco("API", () => {
       const semanas = Array.from({ length: 13 }, (_, k) => ({ semana: k + 1, inicio: segundaDe(), foco: "", ovelha: "aurora-rotina", acoes: [] }));
       await pool.query(`INSERT INTO planos (licenca_id, estado, inicio, dados, aprovado_em) SELECT id, 'aprovado', $1, $2, now() FROM licencas WHERE email = 'motor@teste.com'`,
         [segundaDe(), JSON.stringify({ manchete: "Plano da Rita", meta: "", semanas })]);
-      assert.equal((await chama("m", "GET", "/api/motor")).corpo.sem_plano, false);
+      const mot = (await chama("m", "GET", "/api/motor")).corpo;
+      assert.equal(mot.sem_plano, false);
+      assert.deepEqual([mot.semana_plano.semana, mot.semana_plano.total, mot.semana_plano.atrasadas], [1, 13, []]); // o Painel mostra a semana
       // Ao abrir a rodada, as ovelhas preparam as sugestões das perguntas de rascunho.
       rod = (await chama("m", "GET", "/api/rodada")).corpo;
       assert.equal(rod.plano.semana, 1);
@@ -534,20 +639,37 @@ comBanco("API", () => {
       assert.equal(rod.perguntas.find((p) => p.id === comSug[1].id && p.agente === comSug[1].agente).resposta.texto, "Sugestão " + comSug[1].id);
       for (const p of rod.perguntas.filter((x) => !x.resposta))
         await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta " + p.id });
+      falhas.Aurora = 1; // falha uma vez: a nova tentativa resolve
+      falhas.Mimosa = 2; // falha as duas: a rodada fecha avisando, e o dono refaz só a dela
+      assert.equal((await chama("m", "POST", "/api/rodada/refazer", {})).status, 409); // ainda não há o que refazer
       const f = await chama("m", "POST", "/api/rodada/fechar", {});
       assert.equal(f.status, 202);
       let r;
-      for (let i = 0; i < 50; i++) {
-        r = (await chama("m", "GET", "/api/rodada")).corpo;
-        if (r.estado === "fechada") break;
-        await new Promise((ok) => setTimeout(ok, 50));
-      }
+      const esperaFechar = async () => {
+        for (let i = 0; i < 50; i++) {
+          r = (await chama("m", "GET", "/api/rodada")).corpo;
+          if (r.estado === "fechada") break;
+          await new Promise((ok) => setTimeout(ok, 50));
+        }
+      };
+      await esperaFechar();
+      assert.equal(r.estado, "fechada");
+      assert.match(r.erro, /^Não consegui a entrega de: Mimosa, mesmo tentando de novo/);
+      assert.deepEqual(r.entregas.map((e) => e.agente), ["shepherd", "aurora-rotina"]);
+      // Tentar de novo: refaz só a Mimosa (e o resumo do Shepherd); a Aurora não é chamada outra vez.
+      assert.equal((await chama("m", "POST", "/api/rodada/refazer", {})).status, 202);
+      await esperaFechar();
       assert.equal(r.estado, "fechada");
       assert.equal(r.erro, null);
+      assert.equal(pedidos.filter((b) => /Você é a Aurora/.test(b.system[0].text)).length, 1);
+      assert.equal(pedidos.filter((b) => /Você é a Mimosa/.test(b.system[0].text)).length, 1);
       assert.deepEqual(r.entregas.map((e) => e.agente), ["shepherd", "aurora-rotina", "mimosa-equipe"]);
       assert.match(r.resumo_html, /Entrega da Shepherd/);
       assert.equal(r.entregas[1].propostas[0].titulo, "Ação de Aurora");
-      assert.equal(pedidos.length, 3);
+      // Aurora e Mimosa uma vez cada; o Shepherd duas vezes em cada fechamento (esta IA simulada não manda
+      // o resumo em partes: ele tenta mais uma vez e, na segunda, fica o resumo em texto).
+      assert.equal(pedidos.length, 6);
+      assert.equal(r.painel, null);
       // O cérebro e o Marco Zero vão no contexto; as respostas vão na mensagem.
       assert.match(pedidos[0].system[1].text, /A fornada da tarde/);
       // O Diagnóstico vai para as ovelhas: as porcentagens em ordem e o relatório inteiro.
@@ -697,6 +819,7 @@ comBanco("API", () => {
     const http = await import("node:http");
     const pedidos = [];
     const acao = (t, quem = "Paulo") => ({ texto: t, quem, ate: "até quarta", prova: "foto no grupo" });
+    let dollyFalhou = 1; // a montagem desta conta que já aconteceu não conta: zera antes de pedir o plano
     const fake = http.createServer((req, res) => {
       let corpo = "";
       req.on("data", (c) => (corpo += c));
@@ -711,7 +834,7 @@ comBanco("API", () => {
           const painel = { manchete: "A rotina andou; falta o cliente", decisoes: [{ pergunta: "A Clara pode entrar já?", porque: "As ações dela estão no plano", opcoes: ["Sim", "Ainda não", "Outra data…", "sobra"] }, { pergunta: "" }], andou: { curto: "Notas no dia", detalhe: "3 de 3" }, travou: null, nao_pode_falhar: { curto: "" } };
           texto = `Entrega.\n\n\`\`\`json\n${JSON.stringify({ propostas: [], engate: { pronto: false, motivo: "" }, ...(shep ? { painel } : {}) })}\n\`\`\``;
         } else if (/Cada uma monta a sua parte nas suas semanas/.test(sys)) {
-          if (/Você é a Mimosa/.test(sys)) { res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
+          if (/Você é a Mimosa/.test(sys) || (/Você é a Dolly/.test(sys) && !dollyFalhou++)) { res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
           const [, de, ate = de] = msg.match(/as? semanas? (\d+)(?: a (\d+))?/);
           const semanas = [];
           for (let n = +de; n <= +ate; n++) semanas.push({ semana: n, foco: `foco ${n}`, acoes: [acao(`parte da semana ${n}`)] });
@@ -754,14 +877,19 @@ comBanco("API", () => {
     try {
       await espera("e"); // a montagem que a entrevista disparou (sem esta IA simulada) já terminou
       pedidos.length = 0;
+      dollyFalhou = 0;
       let P = (await chama("e", "POST", "/api/plano")).corpo;
       assert.equal(P.estado, "preparando");
       assert.equal((await chama("e", "POST", "/api/plano")).status, 409); // já está montando
       P = await espera("e");
       assert.equal(P.estado, "pronto", P.erro);
-      // As sete ovelhas foram consultadas ao mesmo tempo, cada uma com as suas semanas (a da Mimosa faltou).
+      // As sete ovelhas foram consultadas ao mesmo tempo, cada uma com as suas semanas. Quem falha tenta de novo:
+      // a Dolly falhou uma vez e a segunda deu certo; a da Mimosa falhou as duas e o Shepherd cobre a parte dela.
       const partes = pedidos.filter((b) => /Cada uma monta a sua parte nas suas semanas/.test(b.system[0].text));
-      assert.equal(partes.length, 7);
+      assert.equal(partes.length, 9);
+      assert.equal(partes.filter((b) => /Você é a Dolly/.test(b.system[0].text)).length, 2);
+      assert.equal(P.partes["dolly-padrao"].estado, "pronta");
+      assert.equal(P.partes["mimosa-equipe"].estado, "erro");
       assert.ok(partes.some((b) => /Você é a Estrela/.test(b.system[0].text) && /a semana 13 dos 90 dias/.test(b.messages[0].content)));
       assert.ok(partes.some((b) => /Você é a Dolly/.test(b.system[0].text) && /as semanas 9 a 10[\s\S]*Antes de você entram Aurora, Mimosa, Clara, Firmina/.test(b.messages[0].content)));
       assert.match(partes[0].system[0].text, /<skill nome="/);
@@ -950,15 +1078,26 @@ comBanco("API", () => {
     Object.assign(process.env, { RESEND_API_KEY: "re_teste", RESEND_API_URL: `http://localhost:${fake.address().port}`, EMAIL_DE: "Rebanho <r@exemplo.com>" });
     try {
       const { mandaLembretes } = await import("../motor.js");
+      // O plano da Rita começou em 23/11: na segunda 07/12 (semana 3), uma ação da semana 1 ficou para trás.
+      await pool.query(`INSERT INTO planos (licenca_id, estado, inicio, dados, aprovado_em, marcas) SELECT id, 'aprovado', '2026-11-23', $1, now(), $2 FROM licencas WHERE email = 'motor@teste.com'
+        ON CONFLICT (licenca_id) DO UPDATE SET estado = 'aprovado', inicio = '2026-11-23', dados = $1, marcas = $2`, [JSON.stringify({ manchete: "", semanas: [
+        { semana: 1, foco: "", ovelha: "aurora-rotina", acoes: [{ id: "s1a1", texto: "Listar as tarefas do turno", quem: "Paulo", ate: "até 25/11" }, { id: "s1a2", texto: "Escolher o horário", ate: "até 26/11" }] },
+        { semana: 3, foco: "", ovelha: "aurora-rotina", acoes: [{ id: "s3a1", texto: "Conferir todo dia", ate: "até 11/12" }] },
+      ] }), JSON.stringify({ s1a2: { estado: "feito", texto: "Escolher o horário" } })]);
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-08T12:00:00Z")), 0); // terça: nada
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T10:00:00Z")), 0); // segunda, 7h em Brasília: cedo
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T12:00:00Z")), 1); // segunda, 9h: só quem fez o Começar (a Eduarda recomeçou)
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T13:00:00Z")), 0);
       assert.deepEqual(emails[0].to, ["motor@teste.com"]);
       assert.match(emails[0].text, /Bom dia, Rita![\s\S]*https:\/\/p\.exemplo\.com\/rodada/);
+      // Na segunda, o que ficou para trás no plano: só a que não foi marcada e venceu (a desta semana ainda não).
+      assert.match(emails[0].text, /Uma ação do plano ficou para trás:\n- Listar as tarefas do turno \(Paulo\)\nNa rodada/);
+      assert.doesNotMatch(emails[0].text, /Escolher o horário|Conferir todo dia/);
+      assert.match(emails[0].html, /<li>Listar as tarefas do turno \(Paulo\)<\/li>/);
       // Quarta: a rodada daquela semana ainda não foi fechada, então vai o lembrete.
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-09T13:00:00Z")), 1);
       assert.match(emails[1].subject, /ainda está aberta/);
+      assert.doesNotMatch(emails[1].text, /ficou para trás/); // na quarta, só o lembrete curto
     } finally {
       for (const k of ["RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE"]) delete process.env[k];
       fake.close();

@@ -54,6 +54,24 @@ export async function enviaEmail({ para, assunto, texto, html }) {
   return r.json();
 }
 
+// Um aviso curto ao dono (o plano ficou pronto, a rodada não fechou...). Sem e-mail ligado, não faz nada;
+// se o envio falhar, só registra: o aviso nunca atrapalha o que já foi feito.
+export async function avisaDono(licenca, { assunto, frase, botao, link }) {
+  if (!emailLigado() || !licenca?.email) return false;
+  const nome = (licenca.nome || "").split(" ")[0];
+  try {
+    await enviaEmail({
+      para: licenca.email, assunto,
+      texto: `${nome ? `Olá, ${nome}!` : "Olá!"}\n\n${frase}${link ? `\n\n${botao}: ${link}` : ""}\n\nRebanho do Shepherd`,
+      html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#211c63;max-width:520px"><p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5b4bdb;font-weight:700">Rebanho do Shepherd</p><p><b>${nome ? `Olá, ${esc(nome)}!` : "Olá!"}</b></p><p>${esc(frase)}</p>${link ? `<p><a href="${esc(link)}" style="display:inline-block;background:#3b12de;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">${esc(botao)}</a></p>` : ""}</div>`,
+    });
+    return true;
+  } catch (e) {
+    console.error("aviso por e-mail:", licenca.id, e?.message);
+    return false;
+  }
+}
+
 // O e-mail com o código. "motivo": compra (primeiro acesso) ou senha (esqueceu).
 export function emailDoCodigo({ nome, email, codigo, portal, motivo = "compra" }) {
   const ola = nome ? `Olá, ${nome.split(" ")[0]}!` : "Olá!";

@@ -43,6 +43,22 @@ export function comEstado(a, s, marcas = {}, hoje = hojeSP()) {
   return { ...a, prazo, estado, marcada_em: estado ? m.em : null, atrasada: estado !== "feito" && prazo < hoje };
 }
 
+// A semana do dono, para o Painel e o e-mail de segunda: o foco e as ações desta semana do plano,
+// e as que ficaram para trás (de semanas anteriores, sem a marca de feito e com o prazo vencido).
+export function semanaDoDono(pl, hoje = hojeSP()) {
+  const semanas = (pl?.dados?.semanas || []).map((s) => naData(s, pl.inicio));
+  if (!semanas.length) return null;
+  const n = Math.floor((Date.parse(hoje) - Date.parse(isoDe(pl.inicio))) / (7 * 864e5)) + 1;
+  const com = (s) => s.acoes.map((a) => ({ ...comEstado(a, s, pl.marcas || {}, hoje), ovelha: a.ovelha || s.ovelha, semana: s.semana }));
+  // Antes de o plano começar (aprovado no meio da semana, começa na segunda), mostra a semana 1.
+  const agora = semanas.find((s) => s.semana === (n < 1 ? 1 : n));
+  return {
+    semana: n, total: semanas.length, inicio: isoDe(pl.inicio), antes: n < 1, foco: agora?.foco || null,
+    acoes: agora ? com(agora) : [],
+    atrasadas: semanas.filter((s) => s.semana < n).flatMap(com).filter((a) => a.atrasada),
+  };
+}
+
 // Marca (ou desmarca, com estado null) uma ação do plano. Usada pelo plano e pela rodada.
 export async function marcaAcao(licencaId, a, estado) {
   if (estado) await q("UPDATE planos SET marcas = marcas || $2::jsonb WHERE licenca_id = $1", [licencaId, JSON.stringify({ [a.id]: { estado, em: new Date().toISOString(), texto: a.texto } })]);

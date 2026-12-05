@@ -105,7 +105,10 @@ aprovadas e o critério de cada ovelha em palavras simples) e no fim de
   código de ativação (ele cria a senha). **Esqueceu a senha:** pede um código
   novo em `/esqueci` (chega por e-mail, com o Resend ligado) ou ao suporte, e usa
   o mesmo caminho do primeiro acesso.
-- **Painel:** a saudação, o Motor da semana (a rodada ou o Começar), a próxima
+- **Painel:** a saudação, o Motor da semana (a rodada ou o Começar), **A sua
+  semana** (com o plano aprovado: a coisa mais importante escolhida na rodada, as
+  ações desta semana e as que ficaram para trás, com a bolinha para marcar como
+  feito; `semanaDoDono` em `acoes.js`, no `/api/motor` como `semana_plano`), a próxima
   ovelha a entrar, o pasto do time, o convite para o Cloone e a biblioteca.
 - **Começar, Rodada da semana e Seu time:** ver a seção acima.
 - **Minha empresa:** o cérebro dos agentes. O básico vem do Começar; os blocos
@@ -171,7 +174,7 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `DIAS_TOLERANCIA` | assinatura: dias além do ciclo antes de travar quem atrasou (padrão 7) |
 | `RESEND_API_KEY` | liga o e-mail pelo Resend |
 | `EMAIL_DE` | remetente, num domínio verificado no Resend. Ex.: `Rebanho do Shepherd <rebanho@cloone.app>` |
-| `PORTAL_URL` | endereço do portal nos links do e-mail (padrão: o endereço que recebeu o pedido). Também liga os lembretes da rodada |
+| `PORTAL_URL` | endereço do portal nos links do e-mail (padrão: o endereço que recebeu o pedido). Também liga os lembretes da rodada (o de segunda lista as ações do plano que ficaram para trás) |
 
 ## A conversa com os agentes (aba Conversar)
 
@@ -229,6 +232,9 @@ repositório (`materiais/` e `arquivos/`), então o servidor não precisa de Pyt
 | `db.js` | Postgres e o schema |
 | `ia.js` | a conversa e as entregas da rodada pela API do Claude |
 | `acoes.js` | as ações do plano no dia a dia: o prazo, a marca de feito e o atraso |
+| `scripts/auditoria-ia.mjs` | a auditoria com a IA de verdade: uma empresa fictícia (pequena, média ou grande) passa por todas as etapas, com um dono simulado, num schema separado do banco que é apagado no fim, sem e-mail. Grava o relatório em `auditoria-ia/` |
+| `jornada.js` | o caminho dos clientes no admin: a etapa de cada conta (ativou, Começar, plano aprovado, rodadas), quem parou (10 dias sem entrar ou sem fechar rodada) e o funil |
+| `dependencias.js` | o que o método diz de cada engrenagem, com a fonte (livro e skills): o Critério de Engate literal, as partes, o tipo de regra, o sinal de manutenção e as dependências em três classes (para começar, para o critério, de desempenho). A `LIBERA` e os prompts saem daqui |
 | `plano.js` | o Plano da Excelência: as partes das ovelhas, o plano de 13 semanas, o ajuste e a aprovação |
 | `ciclos.js` | recomeçar do zero, guardando o ciclo anterior |
 | `entrevista.js` | o Começar em conversa: a entrevista do Shepherd, que preenche o cérebro e o Marco Zero |
