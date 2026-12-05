@@ -344,7 +344,9 @@ export function etapas(a) {
     { id: "projeto", titulo: ovelha ? "Abra o projeto do Motor" : "Crie o projeto do Motor", texto: ovelha
       ? "Abra o projeto “Motor da Excelência” que você criou ao instalar o Shepherd. Todas as ovelhas trabalham no mesmo projeto."
       : "Crie um Projeto chamado “Motor da Excelência · nome da empresa”. É onde moram o cérebro e as entregas." },
-    { id: "cerebro", titulo: "Suba o cérebro", texto: "Baixe o CEREBRO.md da aba Core (ele sai da sua Inicialização) e suba nos arquivos do projeto. Quando o cérebro mudar, troque o arquivo.", cerebro: true },
-    { id: "testar", titulo: "Faça o primeiro teste", texto: `Num chat novo do projeto, cole o primeiro prompt da aba Primeiro Teste. ${ovelha ? `A ${a.nome} se apresenta em uma linha e pergunta o que você quer.` : "O Shepherd lê o cérebro e diz em que ponto o Motor está."}` },
+    { id: "cerebro", titulo: "Suba o cérebro", texto: ovelha
+      ? "Baixe o CEREBRO.md abaixo (ele sai do que você preencheu em Minha empresa) e troque o arquivo antigo nos arquivos do projeto. Assim todo agente lê a versão mais nova."
+      : "Baixe o CEREBRO.md abaixo (ele sai do que você preencheu em Minha empresa) e suba nos arquivos do projeto. Quando Minha empresa mudar, troque o arquivo.", cerebro: true },
+    { id: "testar", titulo: "Faça o primeiro teste", texto: `Num chat novo do projeto, cole o prompt abaixo. ${ovelha ? `A ${a.nome} se apresenta em uma linha e pergunta o que você quer.` : "O Shepherd lê o cérebro e diz em que ponto o Motor está."}` },
   ];
 }

@@ -477,3 +477,163 @@ h1,h2,h3,h4{color:var(--marinho);letter-spacing:-.02em;line-height:1.15;margin:0
 @media (max-width:1180px){.pasto-num{grid-template-columns:repeat(3,1fr);row-gap:16px}}
 @media (max-width:560px){.pasto{padding:20px 14px 16px}.pasto-num{grid-template-columns:repeat(2,1fr)}.pasto-leg .dica{display:none}.pasto-leg .dica-toque{display:inline}}
 @media (prefers-reduced-motion:reduce){.pasto *{animation-play-state:paused!important}.pc-ov.prox .pc-sombra::after{animation:none;opacity:.6}}
+
+/* ---------- A jornada: lateral ---------- */
+.jor{overflow-y:auto;flex:1;margin:0 -4px;padding:0 4px}
+.jor a{gap:10px;padding:7px 10px}
+.jor .jn{font-family:var(--mono);font-size:10.5px;color:var(--apagado);width:14px;flex:none}
+.jor .ji{width:28px;height:28px;border-radius:9px;background:var(--tom,var(--lavanda));display:grid;place-items:center;overflow:hidden;flex:none}
+.jor .ji img{height:32px;margin-top:8px}
+.jor .ji-emp{background:var(--lavanda);color:var(--indigo)}
+.jor .ji-emp svg{width:16px;height:16px}
+.jor .jt{flex:1;min-width:0;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
+.jor .jt small{display:block;font-size:11px;color:var(--apagado);font-weight:400}
+.jor a.s-trava .jt,.jor a.s-trava .ji{opacity:.45}
+.jor a.s-agora:not(.ativo){background:#f6f4ff}
+.jst{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;padding:2px 6px;border-radius:6px;flex:none}
+.jst-ok{background:var(--verde-bg);color:var(--verde)}
+.jst-agora{background:var(--indigo);color:#fff}
+.jst-vem{background:var(--ambar-bg);color:var(--ambar)}
+.jst-trava{color:var(--apagado);padding:0 4px;display:grid}
+.recolhida .jor a .ji,.recolhida .nav a .ico{display:grid}
+.recolhida .jor a{justify-content:center;padding:6px}
+
+/* ---------- Painel: o próximo passo e a trilha ---------- */
+.saudacao{margin:0 0 12px;font-size:15px;color:var(--suave);font-weight:500}
+.saudacao span{color:var(--apagado);font-weight:400}
+.saudacao span::before{content:"· "}
+.passo{display:flex;align-items:center;gap:28px;background:var(--marinho);color:#fff;border-radius:28px;padding:34px 40px;position:relative;overflow:hidden;margin-bottom:22px}
+.passo .kick{color:#b9b2f2}
+.passo h1{color:#fff;font-size:40px;margin:8px 0 10px}
+.passo p{color:#d3cef7;margin:0 0 18px;max-width:580px;font-size:16px;line-height:1.55}
+.passo .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.passo .chip{background:rgba(255,255,255,.1);border-radius:999px;padding:5px 12px;font-size:13px;color:#e6e2ff}
+.passo .btn{background:#fff;color:var(--marinho);font-size:16px;padding:14px 24px}
+.passo .btn:hover{background:var(--lavanda)}
+.passo img{height:240px;margin:-10px 10px -60px auto;flex:none}
+.trilha-cartao{margin-bottom:22px}
+.trilha-cartao>.kick{margin-bottom:16px}
+.trilha{display:grid;grid-template-columns:repeat(9,minmax(74px,1fr));overflow-x:auto;padding-bottom:4px}
+.trilha .tr{display:flex;flex-direction:column;align-items:center;text-align:center;position:relative;font-size:12.5px;color:var(--suave);text-decoration:none}
+.trilha .tr::before{content:"";position:absolute;top:22px;left:-50%;width:100%;height:3px;background:#dcd8ef;z-index:0}
+.trilha .tr:first-child::before{display:none}
+.trilha .tr.s-ok::before,.trilha .tr.s-agora::before{background:var(--indigo)}
+.trilha .bola{width:46px;height:46px;border-radius:50%;background:#fff;border:2px solid #dcd8ef;display:grid;place-items:center;position:relative;z-index:1;color:var(--indigo)}
+.trilha .bola img{height:52px;margin-top:12px;clip-path:circle(22px at 50% 34%)}
+.trilha .tr.s-ok .bola{border-color:var(--verde)}
+.trilha .tr.s-agora .bola{border:3px solid var(--indigo);box-shadow:0 0 0 6px rgba(59,31,217,.14)}
+.trilha .tr.s-trava .bola img,.trilha .tr.s-trava .bola svg{filter:grayscale(1);opacity:.45}
+.trilha .tr b{display:block;margin-top:8px;color:var(--marinho);font-size:13px}
+.trilha .tr.s-trava b{color:var(--apagado);font-weight:500}
+.trilha .tr small{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;margin-top:2px}
+.trilha .tr.s-ok small{color:var(--verde)}
+.trilha .tr.s-agora small{color:var(--indigo);font-weight:700}
+.trilha .tr.s-livre small{color:var(--ambar)}
+.trilha .tr.s-trava small{color:var(--apagado)}
+.selo-ok{position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:50%;background:var(--verde);color:#fff;font-size:11px;display:grid;place-items:center;z-index:2;border:2px solid #fff}
+
+/* ---------- Minha empresa: o mínimo para liberar o Shepherd ---------- */
+.minimo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;align-items:center;background:#fff;border:2px solid var(--lavanda-2);border-radius:22px;padding:24px 28px;margin-bottom:18px}
+.minimo h3{font-size:21px;margin:6px 0 6px}
+.minimo p{margin:0;color:var(--suave);font-size:14.5px}
+.minimo ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.minimo li button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:var(--fundo);border-radius:12px;padding:9px 12px;font:500 14px Inter,sans-serif;color:var(--marinho);cursor:pointer}
+.minimo li button:hover{background:var(--lavanda)}
+.minimo .mk{width:20px;height:20px;border-radius:50%;border:2px solid #cfc9f2;display:grid;place-items:center;font-size:11px;flex:none}
+.minimo li.m-ok button{color:var(--apagado)}
+.minimo li.m-ok .mk{background:var(--verde);border-color:var(--verde);color:#fff}
+.minimo-ok{display:flex;align-items:center;gap:18px;background:var(--marinho);color:#fff;border-radius:22px;padding:18px 24px;margin-bottom:18px;text-decoration:none}
+.minimo-ok img{height:86px;margin:-14px 0 -22px}
+.minimo-ok .kick{color:#b9b2f2}
+.minimo-ok h3{color:#fff;margin:2px 0}
+.minimo-ok p{margin:0;color:#cfcaf5;font-size:14px}
+.minimo-ok .btn{margin-left:auto;background:#fff;color:var(--marinho)}
+
+/* ---------- Página do agente ---------- */
+.ag-cab{display:flex;align-items:center;gap:26px;background:linear-gradient(150deg,var(--tom),#fff);border-radius:28px;padding:30px 36px;margin-bottom:18px;position:relative;overflow:hidden;box-shadow:var(--sombra)}
+.ag-cab h1{font-size:44px;margin:6px 0 6px}
+.ag-cab h1 span{color:var(--cor)}
+.ag-cab p{margin:0 0 14px;color:var(--suave);font-size:16px;max-width:640px}
+.ag-cab .chips{display:flex;gap:8px;flex-wrap:wrap}
+.ag-cab .chip{display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;color:var(--marinho);box-shadow:0 1px 2px rgba(33,28,99,.06)}
+.ag-cab .chip.verde{color:var(--verde)}
+.ag-cab .chip.trava{color:var(--apagado)}
+.ag-cab img{height:190px;margin:-20px 0 -40px auto;flex:none}
+.ag-cab.ag-trava img{filter:grayscale(.9);opacity:.6}
+.trava-card{display:flex;gap:20px;align-items:center;background:#fff;border:2px dashed #d6d1ef;border-radius:22px;padding:24px 28px;margin-bottom:18px}
+.trava-card .cad{width:56px;height:56px;border-radius:16px;background:var(--lavanda);color:var(--indigo);display:grid;place-items:center;flex:none}
+.trava-card .cad svg{width:26px;height:26px}
+.trava-card h3{font-size:20px;margin:0 0 4px}
+.trava-card p{margin:0;color:var(--suave)}
+.trava-card .btn{margin-left:auto}
+.abas3{display:flex;gap:8px;margin-bottom:14px;position:sticky;top:72px;z-index:5;flex-wrap:wrap}
+.abas3 button{display:flex;align-items:center;gap:9px;border:0;background:#fff;border-radius:14px;padding:12px 18px;font:600 15px Inter,sans-serif;color:var(--suave);box-shadow:var(--sombra);cursor:pointer}
+.abas3 button:hover{color:var(--marinho)}
+.abas3 button.on{background:var(--marinho);color:#fff}
+.abas3 button .c{font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:6px;background:var(--lavanda);color:var(--indigo)}
+.abas3 button.on .c{background:rgba(255,255,255,.15);color:#fff}
+.abas3 button.travada{color:var(--apagado);cursor:not-allowed}
+.subabas{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}
+.subabas button{border:1px solid var(--linha);background:#fff;border-radius:999px;padding:7px 14px;font:500 13.5px Inter,sans-serif;color:var(--suave);cursor:pointer}
+.subabas button.on{background:var(--lavanda);border-color:var(--lavanda-2);color:var(--indigo);font-weight:600}
+
+/* ---------- Assistente de instalação ---------- */
+.assist{display:grid;grid-template-columns:260px minmax(0,1fr);gap:18px;align-items:start}
+.etapas-lista{background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);padding:12px;display:grid;gap:2px}
+.et{display:flex;gap:12px;align-items:center;padding:10px;border-radius:12px;font:500 14px Inter,sans-serif;color:var(--suave);border:0;background:none;text-align:left;cursor:pointer}
+.et:hover{background:var(--fundo)}
+.et .en{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:600 12px var(--mono);background:#f0eff6;color:var(--apagado);flex:none}
+.et.s-ok{color:var(--apagado)}
+.et.s-ok .en{background:var(--verde-bg);color:var(--verde)}
+.et.s-agora{background:var(--lavanda);color:var(--marinho);font-weight:600}
+.et.s-agora .en{background:var(--indigo);color:#fff}
+.et-prog{margin:8px 10px 4px;font-family:var(--mono);font-size:11px;color:var(--apagado);letter-spacing:.04em}
+.passo-card{background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);padding:32px 36px}
+.passo-card .barra-et{display:flex;gap:6px;margin:8px 0 22px}
+.passo-card .barra-et i{flex:1;height:6px;border-radius:9px;background:#eceaf6}
+.passo-card .barra-et i.f{background:var(--verde)}
+.passo-card .barra-et i.a{background:var(--indigo)}
+.passo-card h2{font-size:30px;margin:0 0 12px}
+.passo-card p.t{font-size:17px;line-height:1.6;color:var(--texto);max-width:640px;margin:0 0 22px}
+.acao{display:flex;align-items:center;gap:16px;background:var(--lavanda);border-radius:16px;padding:16px 18px;margin-bottom:24px;max-width:640px}
+.acao .ic{width:46px;height:46px;border-radius:12px;background:#fff;display:grid;place-items:center;font:700 11px var(--mono);color:var(--indigo);flex:none}
+.acao b{display:block;color:var(--marinho)}
+.acao small{color:var(--apagado);font-family:var(--mono);font-size:12px}
+.acao .btn{margin-left:auto}
+.acao-col{display:block}
+.acao-prompt{white-space:pre-wrap;background:#fff;border-radius:10px;padding:12px 14px;font:14px/1.5 var(--mono);color:var(--marinho);margin:8px 0 10px}
+.rodape{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--linha);padding-top:20px}
+.rodape .btn.grande{font-size:16px;padding:14px 22px}
+.rodape .dica{color:var(--apagado);font-size:13px;margin-left:auto}
+.rodape #desfaz{margin-left:auto}
+.passo-card .ajuda{margin-top:16px;color:var(--apagado);font-size:13.5px}
+.passo-card .ajuda a{font-weight:600}
+details.caixa-cc summary{cursor:pointer;font-weight:600;color:var(--marinho);font-size:14px}
+details.caixa-cc p{margin:10px 0 0}
+
+/* ---------- Pronto ---------- */
+.pronto{background:#fff;border-radius:28px;box-shadow:var(--sombra);padding:44px 36px;text-align:center}
+.pronto .grande-ok{width:84px;height:84px;border-radius:50%;background:var(--verde-bg);color:var(--verde);display:grid;place-items:center;margin:0 auto 18px;font-size:40px}
+.pronto h1{font-size:38px;margin:0 0 8px}
+.pronto>p{color:var(--suave);font-size:17px;margin:0 auto 26px;max-width:580px}
+.prox-mini{display:flex;align-items:center;gap:18px;text-align:left;max-width:640px;margin:0 auto 18px;background:var(--marinho);color:#fff;border-radius:20px;padding:18px 22px;text-decoration:none}
+.prox-mini img{height:84px;margin:-14px 0 -20px}
+.prox-mini .kick{color:#b9b2f2}
+.prox-mini h3{color:#fff;margin:2px 0}
+.prox-mini p{margin:0;color:#cfcaf5;font-size:14px}
+.prox-mini .btn{margin-left:auto;background:#fff;color:var(--marinho)}
+.pronto-fim{max-width:640px;margin:0 auto 18px;text-align:left}
+.pronto-acoes{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+
+@media (max-width:900px){
+  .passo{padding:26px 24px}.passo h1{font-size:30px}.passo img{display:none}
+  .ag-cab{padding:24px}.ag-cab h1{font-size:32px}.ag-cab img{height:120px;margin:-10px -10px -30px auto}
+  .assist{grid-template-columns:1fr}
+  .etapas-lista{display:flex;overflow-x:auto;gap:4px}.etapas-lista .et{flex:none;font-size:0;gap:0;padding:6px}.et-prog{display:none}
+  .passo-card{padding:24px 20px}.passo-card h2{font-size:24px}
+  .acao{flex-wrap:wrap}.acao .btn{margin-left:0}
+  .trava-card,.minimo-ok{flex-wrap:wrap}.trava-card .btn,.minimo-ok .btn{margin-left:0}
+  .minimo{grid-template-columns:1fr}
+  .prox-mini{flex-wrap:wrap}.prox-mini .btn{margin-left:0}
+  .abas3{top:64px}.abas3 button{padding:10px 14px;font-size:14px}
+}
