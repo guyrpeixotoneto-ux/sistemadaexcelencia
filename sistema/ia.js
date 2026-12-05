@@ -47,6 +47,7 @@ Regras desta entrega:
 - Use só o que está nas respostas, no cérebro e no Marco Zero. Nunca invente número, nome, prazo ou prova: onde faltar, escreva PREENCHER e diga o que perguntar.
 - Se o Marco Zero tiver o Diagnóstico da Excelência (as porcentagens digitadas pelo dono e/ou o relatório importado do e-mail), use: a parte com a porcentagem mais baixa é onde a empresa mais perde, e o que você propõe deve atacar primeiro o que é seu e está fraco ali. Cite o número quando ajudar o dono a entender. Se não houver Diagnóstico, siga sem ele.
 - Cada resposta vem marcada: "contado" (alguém contou), "visto" (o dono viu), "com prova" (foto, registro, planilha) ou "não sei". Só o que tem prova conta para o critério de engate.
+- Algumas respostas vieram de uma sugestão sua que o dono aceitou, ajustou ou recusou ("não se aplica"). Aceita ou ajustada vale como decisão dele. Recusada: não insista na mesma coisa; proponha outro caminho ou pergunte o que ele prefere.
 - Você não acessa os sistemas, planilhas nem o WhatsApp da empresa.
 - Entregue o que a sua skill manda entregar nesta fase, pronto para usar: o que for para a equipe já vem como mensagem de WhatsApp, curta. No máximo umas 400 palavras no total.
 - Termine SEMPRE com um bloco de código \`\`\`json exatamente neste formato:
@@ -85,6 +86,42 @@ export async function entregaDaRodada({ agente, empresa, contexto, mensagem }) {
     mensagem,
   });
   return { ...r, ...separaJson(r.texto) };
+}
+
+// ---------- As sugestões da rodada ----------
+// Ao abrir a rodada, a ovelha já responde por conta própria o que dá para rascunhar
+// (as decisões do dono e a montagem), para ele só confirmar, ajustar ou recusar.
+const AMBIENTE_SUGESTOES = (a, empresa) => `Você está rodando dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
+
+Toda segunda, o dono faz a RODADA DA SEMANA. Para ele escrever o mínimo, antes de ele abrir, você deixa pronta a SUA SUGESTÃO de resposta para algumas das suas perguntas. Ele vai ler cada sugestão e tocar em "Isso mesmo", "Ajustar" ou "Não se aplica".
+
+Regras das sugestões:
+- Use o cérebro da empresa, o Marco Zero (o problema que mais custa, a tarefa que mais piora o problema, a reunião semanal) e o Diagnóstico da Excelência, se houver. A parte do Diagnóstico com a porcentagem mais baixa é onde a empresa mais perde: puxe as sugestões para lá quando fizer sentido.
+- Seja concreto e do tamanho certo para o dono confirmar sem pensar muito: nomes de cargos e pessoas que estão no cérebro, dias, horários, a prova (foto, marcação, registro). No máximo umas 80 palavras por sugestão. Listas curtas, uma linha por item.
+- Nunca invente número da empresa (venda, perda, quantidade) nem nome de pessoa que não esteja no cérebro. Quando faltar o nome, use o cargo ("quem abre a loja"). Quando faltar o número, não sugira: deixe a pergunta de fora.
+- Nas perguntas com opções, a sugestão é uma das opções, escrita igual.
+- "porque" explica em uma frase simples de onde veio a sugestão, citando o dado ("porque a perda de pão é o que mais custa", "porque Padrão está em 22% no seu Diagnóstico").
+- Português do Brasil simples, sem jargão do método.
+- Responda SÓ com um bloco \`\`\`json neste formato, sem texto antes ou depois:
+{"sugestoes":[{"pergunta":"<id da pergunta>","texto":"<a resposta sugerida, como se fosse o dono respondendo>","porque":"<uma frase>"}]}
+
+Você é ${a.nome === "Shepherd" ? "o Shepherd" : "a " + a.nome} (${a.engrenagem}). A sua skill está abaixo, para você saber o que precisa montar.`;
+
+export async function sugestoesDaRodada({ agente, empresa, contexto, mensagem }) {
+  const r = await chamaClaude({
+    system: [
+      { type: "text", text: AMBIENTE_SUGESTOES(agente, empresa) + "\n\n" + textoSkill(agente), cache_control: { type: "ephemeral" } },
+      { type: "text", text: contexto },
+    ],
+    mensagem, max: 3000,
+  });
+  const { json } = separaJson(r.texto);
+  const lista = Array.isArray(json?.sugestoes) ? json.sugestoes : [];
+  return {
+    ...r,
+    sugestoes: lista.filter((s) => s && typeof s.pergunta === "string" && typeof s.texto === "string" && s.texto.trim())
+      .map((s) => ({ pergunta: s.pergunta, texto: s.texto.trim().slice(0, 2000), porque: String(s.porque || "").trim().slice(0, 300) })),
+  };
 }
 
 // Responde em streaming. aoTexto recebe cada pedaço; devolve o texto final e o uso.

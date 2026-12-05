@@ -1,6 +1,5 @@
 // Portal do Rebanho do Shepherd · app do navegador (JS puro, sem build).
 import { pastoTimeHtml } from "./pasto.js";
-import { leDiagnostico } from "./diagnostico.js";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
@@ -973,7 +972,7 @@ function cartaoDiagnostico(m) {
   const digitou = Object.keys(d.diagnostico || {}).length > 0;
   return `<a class="cartao diag-conv" href="/comecar#diagnostico" data-ir><span class="diag-ico">%</span>
     <div><span class="kick">Deixe as ovelhas mais inteligentes</span><h3>${digitou ? "Importe o relatório completo do Diagnóstico" : "Importe o resultado do Diagnóstico da Excelência"}</h3>
-    <p>${digitou ? "Você digitou as porcentagens. Com o relatório do e-mail, as ovelhas veem também a nota geral e o estágio da empresa." : "Ele mostra onde a empresa está mais fraca. Com o resultado, as ovelhas sabem por onde começar. É só colar o e-mail que você recebeu."}</p></div>
+    <p>${digitou ? "Você digitou as porcentagens. Com o relatório completo, as ovelhas veem também a nota geral e o estágio da empresa." : "Ele mostra onde a empresa está mais fraca. Com o resultado, as ovelhas sabem por onde começar. É só enviar o PDF do relatório."}</p></div>
     <span class="btn peq">Importar ${I.seta}</span></a>`;
 }
 
@@ -1026,11 +1025,13 @@ async function telaComecar(abrir = null) {
         <div class="com-importa ${d.diagnostico_relatorio ? "feito" : ""}">
           ${d.diagnostico_relatorio
             ? `<div><b>✓ Relatório importado${d.diagnostico_total != null ? ` · nota ${d.diagnostico_total}/100` : ""}${d.diagnostico_estagio ? ` · ${esc(d.diagnostico_estagio)}` : ""}</b>
-              <p>As ovelhas leem o relatório inteiro e as porcentagens abaixo. Fez o Diagnóstico de novo? Cole o e-mail novo aqui.</p></div>`
-            : `<div><b>Importe o resultado e deixe as ovelhas mais inteligentes.</b>
-              <p>Com o relatório, elas sabem onde a empresa está mais fraca e por onde começar. Abra o e-mail “Seu resultado no Diagnóstico da Excelência”, copie o texto todo e cole aqui.</p></div>`}
-          <textarea id="diag-cola" name="diagnostico_relatorio" rows="${d.diagnostico_relatorio ? 2 : 4}" maxlength="20000" placeholder="Cole aqui o texto do e-mail do resultado">${esc(d.diagnostico_relatorio || "")}</textarea>
-          <div class="com-importa-acoes"><button type="button" class="btn peq" id="diag-le">Importar o resultado</button>
+              <p>As ovelhas leem o relatório inteiro e as porcentagens abaixo. Fez o Diagnóstico de novo? Envie o arquivo novo.</p></div>`
+            : `<div><b>Importe o relatório e deixe as ovelhas mais inteligentes.</b>
+              <p>Com ele, elas sabem onde a empresa está mais fraca e por onde começar. Envie o PDF do relatório (no fim do Diagnóstico, “Imprimir ou salvar em PDF”) ou o e-mail do resultado salvo em PDF.</p></div>`}
+          <input type="hidden" name="diagnostico_relatorio" value="${esc(d.diagnostico_relatorio || "")}">
+          <input type="file" id="diag-arq" accept=".pdf,.eml,.html,.htm,.txt,application/pdf,message/rfc822,text/html,text/plain" hidden>
+          <div class="com-importa-acoes"><label for="diag-arq" class="btn peq" id="diag-le" tabindex="0" role="button">${I.baixar} ${d.diagnostico_relatorio ? "Enviar o arquivo novo" : "Escolher o arquivo"}</label>
+            <span class="com-importa-dica">ou arraste o arquivo para cá</span>
             <a class="btn fantasma peq" href="https://cloone.app/diagnostico-da-excelencia/pesquisa" target="_blank" rel="noopener">${d.diagnostico_relatorio ? "Fazer de novo" : "Ainda não fiz: fazer o Diagnóstico"} ${I.seta}</a></div>
           <p class="com-importa-st" id="diag-st" role="status"></p>
         </div>
@@ -1050,14 +1051,23 @@ async function telaComecar(abrir = null) {
   $$("#fe .campo-lista").forEach(ligaLista);
   if (abrir === "#diagnostico") { alterna($("#fm"), true); setTimeout(() => $("#diagnostico").scrollIntoView({ behavior: "smooth", block: "start" }), 50); }
   else if (abrir) { alterna($(abrir), true); $(abrir).scrollIntoView({ behavior: "smooth", block: "start" }); }
-  // Importar o Diagnóstico: lê as porcentagens do e-mail colado e preenche os campos.
-  const importa = () => {
-    const lido = leDiagnostico($("#diag-cola").value), achou = lido.engrenagens, st = $("#diag-st"), n = Object.keys(achou).length;
-    if (!n) {
-      st.className = "com-importa-st erro";
-      st.textContent = "Não achei as porcentagens nesse texto. Confira se colou o e-mail do resultado, com a tabela das engrenagens. Se preferir, digite os números abaixo.";
-      return;
-    }
+  // Importar o Diagnóstico: o servidor lê o arquivo (PDF, e-mail salvo ou página) e devolve
+  // o texto e as porcentagens; aqui preenche os campos e guarda o texto para salvar.
+  const importa = async (arq) => {
+    const st = $("#diag-st"), bt = $("#diag-le");
+    if (!arq) return;
+    if (arq.size > 8 * 1024 * 1024) { st.className = "com-importa-st erro"; st.textContent = "Esse arquivo é grande demais (até 8 MB)."; return; }
+    st.className = "com-importa-st"; st.textContent = `Lendo ${arq.name}…`; bt.classList.add("ocupado");
+    let lido;
+    try {
+      const r = await fetch("/api/diagnostico/ler", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: arq });
+      lido = await r.json();
+      if (!r.ok) throw new Error(lido.erro || "Não deu para ler o arquivo.");
+    } catch (err) {
+      st.className = "com-importa-st erro"; st.textContent = err.message; return;
+    } finally { bt.classList.remove("ocupado"); $("#diag-arq").value = ""; }
+    const achou = lido.engrenagens, n = Object.keys(achou).length;
+    $('#fm [name="diagnostico_relatorio"]').value = lido.texto;
     for (const [k, v] of Object.entries(achou)) { const i = $(`#fm [name="diag_${k}"]`); if (i) { i.value = v; i.closest("label").classList.add("lido"); } }
     const total = m.marco.engrenagens.length, nota = lido.total != null ? ` Nota geral: ${lido.total}/100.` : "";
     st.className = "com-importa-st ok";
@@ -1066,10 +1076,13 @@ async function telaComecar(abrir = null) {
     // Com o ponto de partida já feito, importar já salva: as ovelhas passam a usar na hora.
     if (m.marco.feito) $("#fm").requestSubmit();
   };
-  $("#diag-le").onclick = importa;
-  // Já tem um relatório: ao tocar na caixa, o texto fica selecionado e o e-mail novo substitui o antigo.
-  $("#diag-cola").addEventListener("focus", (e) => { if (d.diagnostico_relatorio) e.target.select(); });
-  $("#diag-cola").addEventListener("paste", () => setTimeout(importa, 0));
+  $("#diag-arq").onchange = (e) => importa(e.target.files[0]);
+  $("#diag-le").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#diag-arq").click(); } };
+  // No computador, dá para arrastar o arquivo para a caixa.
+  const caixa = $(".com-importa");
+  caixa.addEventListener("dragover", (e) => { e.preventDefault(); caixa.classList.add("solta"); });
+  caixa.addEventListener("dragleave", () => caixa.classList.remove("solta"));
+  caixa.addEventListener("drop", (e) => { e.preventDefault(); caixa.classList.remove("solta"); importa(e.dataTransfer.files[0]); });
   $("#fe").onsubmit = async (e) => {
     e.preventDefault();
     const b = $("#fe button[type=submit]"); b.disabled = true;
@@ -1110,6 +1123,10 @@ async function telaRodada() {
 const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
 // Numa decisão do dono (p.sugere), "Não sei" quer dizer: a ovelha sugere e eu confirmo.
 const respostaTxt = (r, p) => (!r.nao_sei ? r.texto : p.sugere ? `Não sei: ${ovelha(p.agente).nome}, sugira você` : "Não sei");
+const ORIGEM = { aceita: "sugestão aceita", ajustada: "sugestão ajustada", recusada: "sugestão recusada" };
+// A sugestão da ovelha, logo abaixo da pergunta.
+const bolhaSugestao = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)} · minha sugestão</small><div class="sug-txt">${esc(p.sugestao.texto)}</div>${p.sugestao.porque ? `<p class="sug-porque">Por quê: ${esc(p.sugestao.porque)}</p>` : ""}</div></div>`; };
+const bolhaPreparando = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>Estou preparando uma sugestão com o que já sei da empresa <span class="rd-dig"><i></i><i></i><i></i></span></div></div>`; };
 
 function rodadaAberta(R, focoIdx = null) {
   const ps = R.perguntas;
@@ -1128,14 +1145,16 @@ function rodadaAberta(R, focoIdx = null) {
     if (k > atual && !p.resposta) return "";
     const t = ovelha(p.agente);
     const q = `<div class="rd-m" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>${esc(p.texto)}</div></div>`;
-    if (!p.resposta || k === atual) return q;
-    return q + `<div class="rd-m eu"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
+    if (!p.resposta || k === atual) return q + (k === atual ? (p.sugestao ? bolhaSugestao(p) : p.rascunho && R.preparando.includes(p.agente) ? bolhaPreparando(p) : "") : "");
+    return q + `<div class="rd-m eu"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}${ORIGEM[p.resposta.origem] ? `<span class="tg">${ORIGEM[p.resposta.origem]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
   }).join("");
   const naoSei = ps.filter((p) => p.quem_sabe);
+  const pendentes = ps.filter((p) => !p.resposta && p.sugestao).length;
   casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}${R.atrasada ? " · atrasada" : ""}</div>
     <h1>Algumas perguntas<br><span>sobre a semana.</span></h1>
-    <p>Responda do jeito que vier. Se não souber, toque em “Não sei”: a ovelha deixa a pergunta pronta para você mandar a quem sabe ou, quando a decisão é sua, sugere e você confirma.</p>
-    <div class="rd-passos">${passos}<span class="tempo">${ps.length - R.faltam} de ${ps.length} respondidas</span></div></section>
+    <p>${R.ia ? "Onde dá, a ovelha já traz a resposta sugerida com o que sabe da empresa: é só confirmar, ajustar ou recusar. " : ""}No que só você sabe, responda do jeito que vier. Se não souber, toque em “Não sei”.</p>
+    <div class="rd-passos">${passos}<span class="tempo">${ps.length - R.faltam} de ${ps.length} respondidas</span></div>
+    ${pendentes > 1 ? `<div class="rd-todas"><button class="btn" id="todas">✓ Aceitar as ${pendentes} sugestões</button><span>Você pode mudar qualquer uma depois.</span></div>` : ""}</section>
     <div class="rd-grade">
       <div class="rd-chat"><div class="rd-msgs" id="msgs">${abertura}${bolhas}</div><div class="rd-resp" id="resp"></div></div>
       <div class="rd-lado">
@@ -1146,6 +1165,22 @@ function rodadaAberta(R, focoIdx = null) {
       </div>
     </div>`, "rodada");
   $$("[data-muda]").forEach((b) => (b.onclick = () => rodadaAberta(R, Number(b.dataset.muda))));
+  if ($("#todas")) $("#todas").onclick = async () => {
+    $("#todas").disabled = true;
+    try { const r = await api("/api/rodada/aceitar-sugestoes", { method: "POST", body: {} }); aviso(`${r.aceitas} sugestões aceitas.`); rodadaAberta(await api("/api/rodada")); }
+    catch (e) { aviso(e.message); $("#todas").disabled = false; }
+  };
+  // Enquanto alguma ovelha prepara as sugestões, a tela confere de novo a cada 4 segundos,
+  // sem apagar o que o dono está escrevendo.
+  clearTimeout(rodadaAberta.t);
+  const confere = async () => {
+    if (location.pathname !== "/rodada") return;
+    // Se o dono está escrevendo, espera mais um pouco.
+    const campo = $("#resp textarea, #resp input");
+    if (falando || $("#resp[data-ajustando]") || (campo && campo.value.trim())) { rodadaAberta.t = setTimeout(confere, 4000); return; }
+    try { rodadaAberta(await api("/api/rodada"), focoIdx); } catch { rodadaAberta.t = setTimeout(confere, 8000); }
+  };
+  if (R.preparando.length) rodadaAberta.t = setTimeout(confere, 4000);
   $$("[data-copia]").forEach((b) => (b.onclick = () => copiar(b.dataset.copia, "Pergunta copiada.")));
   const msgs = $("#msgs");
   msgs.scrollTop = msgs.scrollHeight;
@@ -1163,11 +1198,13 @@ function rodadaAberta(R, focoIdx = null) {
   respostaDe(R, ps[atual], resp);
 }
 
-function respostaDe(R, p, el) {
+function respostaDe(R, p, el, ajustando = false) {
+  const origem = ajustando ? { origem: "ajustada" } : {};
+  if (ajustando) el.dataset.ajustando = "1"; else delete el.dataset.ajustando;
   const envia = async (corpo) => {
     $$("button", el).forEach((b) => (b.disabled = true));
     try {
-      const r = await api("/api/rodada/resposta", { method: "POST", body: { agente: p.agente, pergunta: p.id, ...corpo } });
+      const r = await api("/api/rodada/resposta", { method: "POST", body: { agente: p.agente, pergunta: p.id, ...origem, ...corpo } });
       if (r.quem_sabe) aviso("Deixei a pergunta pronta ao lado, para mandar a quem sabe.");
       if (r.sugere) aviso(`Combinado: ${maiuscula(oA(ovelha(p.agente)))} sugere na entrega, e você confirma.`);
       rodadaAberta(await api("/api/rodada"));
@@ -1179,9 +1216,17 @@ function respostaDe(R, p, el) {
     el.innerHTML = `<p class="rd-q">Como você sabe?</p><div class="rd-ops">${Object.entries(PROVA).map(([k, n]) => `<button class="rd-op" data-p="${k}">${n}</button>`).join("")}</div>`;
     $$("[data-p]", el).forEach((b) => (b.onclick = () => envia({ texto, prova: b.dataset.p })));
   };
-  const valor = p.resposta && !p.resposta.nao_sei ? p.resposta.texto : "";
-  const ajuda = p.ajuda ? `<small class="rd-ajuda">${esc(p.ajuda)}</small>` : "";
-  const nsei = `<button class="rd-op nsei" id="nsei">${p.sugere ? `Não sei: ${esc(ovelha(p.agente).nome)}, sugira você` : "Não sei"}</button>`;
+  // A ovelha já sugeriu: o dono confirma, ajusta ou recusa, sem escrever.
+  if (p.sugestao && !p.resposta && !ajustando) {
+    el.innerHTML = `<div class="rd-ops sug-ops"><button class="rd-op sim" id="sug-sim">✓ Isso mesmo</button><button class="rd-op" id="sug-aj">Ajustar</button><button class="rd-op nsei" id="sug-nao">Não se aplica</button></div>`;
+    $("#sug-sim", el).onclick = () => envia({ texto: p.sugestao.texto, origem: "aceita" });
+    $("#sug-nao", el).onclick = () => envia({ origem: "recusada" });
+    $("#sug-aj", el).onclick = () => respostaDe(R, p, el, true);
+    return;
+  }
+  const valor = p.resposta && !p.resposta.nao_sei ? p.resposta.texto : ajustando && p.tipo !== "opcoes" ? p.sugestao.texto : "";
+  const ajuda = p.ajuda && !ajustando ? `<small class="rd-ajuda">${esc(p.ajuda)}</small>` : "";
+  const nsei = ajustando ? "" : `<button class="rd-op nsei" id="nsei">${p.sugere ? `Não sei: ${esc(ovelha(p.agente).nome)}, sugira você` : "Não sei"}</button>`;
   if (p.tipo === "opcoes") {
     el.innerHTML = `<div class="rd-ops">${p.opcoes.map((o, k) => `<button class="rd-op" data-o="${k}">${esc(o)}</button>`).join("")}${nsei}</div>${ajuda}<div id="det"></div>`;
     $$("[data-o]", el).forEach((b) => (b.onclick = () => {
@@ -1199,7 +1244,7 @@ function respostaDe(R, p, el) {
     ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) f.requestSubmit(); };
     f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (v) pedeProva(v); else aviso("Escreva a resposta, ou toque em “Não sei”."); };
   }
-  $("#nsei", el).onclick = () => envia({ nao_sei: true });
+  if ($("#nsei", el)) $("#nsei", el).onclick = () => envia({ nao_sei: true });
 }
 
 function rodadaPreparando(R) {
@@ -1356,4 +1401,72 @@ async function carregaPesquisa(tipo, el) {
     a.download = `qr-pesquisa-${tipo}.svg`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
+}
+
+// ---------- Falar em vez de escrever ----------
+// Todo campo de texto ganha um microfone: o navegador transcreve a fala em português
+// direto no campo, e o dono confere antes de enviar. Sem custo e sem mandar áudio ao servidor.
+// Onde o navegador não reconhece fala, o botão não aparece (o microfone do teclado do celular continua valendo).
+const Reconhece = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>';
+let falando = null; // { rec, campo, botao }
+
+function paraDeOuvir() {
+  if (!falando) return;
+  const f = falando; falando = null;
+  try { f.rec.stop(); } catch { /* já parou */ }
+  f.botao.classList.remove("on"); f.botao.title = "Falar em vez de escrever";
+}
+
+function ouve(campo, botao) {
+  if (falando?.campo === campo) return paraDeOuvir();
+  paraDeOuvir();
+  const rec = new Reconhece();
+  rec.lang = "pt-BR"; rec.continuous = true; rec.interimResults = true;
+  const base = campo.value.replace(/\s+$/, "");
+  const junta = (t) => (base ? base + " " : "") + t;
+  rec.onresult = (e) => {
+    let t = "";
+    for (const r of e.results) t += r[0].transcript;
+    t = t.trim();
+    if (t) t = t[0].toUpperCase() + t.slice(1);
+    campo.value = junta(t);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") aviso("Libere o microfone para este site nas permissões do navegador.");
+    else if (e.error === "no-speech") aviso("Não ouvi nada. Toque no microfone e fale de novo.");
+    else if (e.error !== "aborted") aviso("Não deu para ouvir agora. Tente de novo ou escreva.");
+  };
+  rec.onend = () => { if (falando?.rec === rec) paraDeOuvir(); };
+  falando = { rec, campo, botao };
+  botao.classList.add("on"); botao.title = "Parar de ouvir";
+  try { rec.start(); } catch { paraDeOuvir(); }
+}
+
+function ligaVoz(campo) {
+  if (campo.dataset.voz || campo.hidden || campo.readOnly || campo.type === "hidden") return;
+  campo.dataset.voz = "1";
+  const tinhaFoco = document.activeElement === campo;
+  const caixa = document.createElement("span");
+  caixa.className = "voz-caixa" + (campo.tagName === "INPUT" ? " linha" : "");
+  campo.before(caixa); caixa.append(campo);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "voz"; b.title = "Falar em vez de escrever"; b.setAttribute("aria-label", "Falar em vez de escrever");
+  b.innerHTML = MIC + '<span class="voz-onda"><i></i><i></i><i></i></span>';
+  b.onclick = () => { ouve(campo, b); if (falando) campo.focus({ preventScroll: true }); };
+  caixa.append(b);
+  if (tinhaFoco) campo.focus({ preventScroll: true });
+}
+
+if (Reconhece) {
+  const CAMPOS = "textarea:not([hidden]):not([data-voz]), .rd-det input:not([data-voz]), input.cx:not([data-voz])";
+  const varre = () => {
+    if (falando && !document.contains(falando.campo)) paraDeOuvir();
+    document.querySelectorAll(CAMPOS).forEach(ligaVoz);
+  };
+  new MutationObserver(varre).observe(document.body, { childList: true, subtree: true });
+  varre();
+  // Enviar o formulário para de ouvir.
+  document.addEventListener("submit", paraDeOuvir, true);
 }

@@ -10,7 +10,7 @@ Resultado da avaliação — Padaria Trigo
 Olá, Rita! Aqui está o resultado da sua avaliação.
 62/100
 Diagnóstico da Excelência
-Estágio: Em construção
+Estágio: Sincronização
 Engrenagem\tMaturidade
 Rotina\t30%
 Equipe\t55%
@@ -21,6 +21,9 @@ Auditoria\t35%
 Meta\t60%
 Conhecer o livro No Ritmo da Excelência
 Você recebeu este e-mail porque solicitou o resultado do Diagnóstico da Excelência.`;
+
+// O relatório completo do Diagnóstico salvo em PDF (feito com o mesmo texto da página do Cloone).
+const pdfDoRelatorio = () => import("node:fs/promises").then((fs) => fs.readFile(new URL("./relatorio-diagnostico.pdf", import.meta.url)));
 
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
@@ -64,9 +67,19 @@ describe("conteúdo", () => {
     assert.deepEqual(MINIMO, ["empresa", "o_que_fazemos", "quem_servimos", "promessa", "cadeiras"]);
   });
   test("o e-mail do Diagnóstico colado vira as porcentagens, a nota e o estágio", async () => {
-    const { leDiagnostico } = await import("../public/diagnostico.js");
+    const { leDiagnostico } = await import("../diagnostico.js");
     assert.deepEqual(leDiagnostico(EMAIL_DIAGNOSTICO), {
-      engrenagens: { rotina: 30, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 }, total: 62, estagio: "Em construção" });
+      engrenagens: { rotina: 30, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 }, total: 62, estagio: "Sincronização" });
+    // O relatório completo em PDF: nome, a frase da engrenagem e só depois a porcentagem.
+    const { textoDoArquivo, textoDoEmail } = await import("../arquivoDiagnostico.js");
+    const rel = leDiagnostico(await textoDoArquivo(await pdfDoRelatorio()));
+    assert.deepEqual(rel.engrenagens, { rotina: 30, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 });
+    assert.equal(rel.total, 62);
+    assert.equal(rel.estagio, "Sincronização");
+    // O e-mail salvo como .eml (HTML em quoted-printable), como o Gmail baixa.
+    const eml = `From: Cloone <oi@cloone.app>\r\nSubject: Seu resultado\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary="b1"\r\n\r\n--b1\r\nContent-Type: text/html; charset="UTF-8"\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<table><tr><td>Padr=C3=A3o</td><td style=3D"x">22%</td></tr><tr><td>A=\r\n=C3=A7=C3=B5es</td><td>48%</td></tr></table><p><strong>Est=C3=A1gio:</strong> Sincroniza=C3=A7=C3=A3o</p>\r\n--b1--\r\n`;
+    assert.deepEqual(leDiagnostico(await textoDoArquivo(Buffer.from(eml))), { engrenagens: { acoes: 48, padrao: 22 }, total: null, estagio: "Sincronização" });
+    assert.match(textoDoEmail(eml), /Padrão\s+22%/);
     // Os nomes do portal também valem, com número logo abaixo do nome.
     assert.deepEqual(leDiagnostico("Tarefas do dia a dia\n40 %\nConferência: 12,5%").engrenagens, { rotina: 40, auditoria: 12 });
     assert.deepEqual(leDiagnostico("oi, tudo bem?"), { engrenagens: {}, total: null, estagio: null });
@@ -109,7 +122,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -431,14 +444,17 @@ comBanco("API", () => {
   test("o fechamento com IA: cada ovelha entrega e o Shepherd sugere a prioridade", async () => {
     const http = await import("node:http");
     const pedidos = [];
+    const sugeridos = [];
     const fake = http.createServer((req, res) => {
       let corpo = "";
       req.on("data", (c) => (corpo += c));
       req.on("end", () => {
         const b = JSON.parse(corpo);
-        pedidos.push(b);
         const quem = b.system[0].text.match(/Você é (?:o|a) (\w+)/)[1];
-        const texto = `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
+        // As sugestões da rodada: sugere a resposta de cada pergunta listada na mensagem.
+        const ids = /SUA SUGESTÃO/.test(b.system[0].text) ? [...b.messages[0].content.matchAll(/- id "([^"]+)"/g)].map((m) => m[1]) : null;
+        if (ids) sugeridos.push({ quem, ids }); else pedidos.push(b);
+        const texto = ids ? "```json\n" + JSON.stringify({ sugestoes: [...ids.map((id) => ({ pergunta: id, texto: "Sugestão " + id, porque: "porque Padrão está em 22%" })), { pergunta: "inventada", texto: "x" }] }) + "\n```" : `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         const ev = (tipo, d) => res.write(`event: ${tipo}\ndata: ${JSON.stringify({ type: tipo, ...d })}\n\n`);
         ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: b.model, content: [], stop_reason: null, usage: { input_tokens: 100, output_tokens: 0 } } });
@@ -461,8 +477,35 @@ comBanco("API", () => {
       const mz = (await chama("m", "GET", "/api/motor")).corpo.marco.dados;
       assert.deepEqual(mz.diagnostico, { rotina: 42, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 });
       assert.equal(mz.diagnostico_total, 62);
-      assert.equal(mz.diagnostico_estagio, "Em construção");
-      const rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(mz.diagnostico_estagio, "Sincronização");
+      // Ao abrir a rodada, as ovelhas preparam as sugestões das perguntas de rascunho.
+      let rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.ok(rod.preparando.length > 0);
+      for (let i = 0; i < 50 && rod.preparando.length; i++) {
+        await new Promise((ok) => setTimeout(ok, 50));
+        rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      }
+      assert.deepEqual(rod.preparando, []);
+      assert.ok(sugeridos.length > 0);
+      // A Aurora já foi respondida num teste anterior: só a Mimosa sugere, e só as perguntas de rascunho.
+      assert.deepEqual(sugeridos.map((x) => x.quem), ["Mimosa"]);
+      assert.deepEqual(sugeridos[0].ids, ["donos", "proxima"]);
+      const comSug = rod.perguntas.filter((p) => p.sugestao);
+      assert.ok(comSug.length >= 2);
+      assert.ok(comSug.every((p) => p.rascunho && p.sugestao.texto === "Sugestão " + p.id && /22%/.test(p.sugestao.porque)));
+      assert.ok(!rod.perguntas.some((p) => p.sugestao && p.id === "inventada"));
+      // Abrir de novo não pede as sugestões outra vez.
+      const vezes = sugeridos.length;
+      await chama("m", "GET", "/api/rodada");
+      assert.equal(sugeridos.length, vezes);
+      // Uma é recusada ("Não se aplica"); as outras, aceitas de uma vez.
+      const recusa = await chama("m", "POST", "/api/rodada/resposta", { agente: comSug[0].agente, pergunta: comSug[0].id, origem: "recusada" });
+      assert.equal(recusa.status, 200);
+      const todas = await chama("m", "POST", "/api/rodada/aceitar-sugestoes", {});
+      assert.equal(todas.corpo.aceitas, comSug.length - 1);
+      rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(rod.perguntas.find((p) => p.id === comSug[0].id && p.agente === comSug[0].agente).resposta.origem, "recusada");
+      assert.equal(rod.perguntas.find((p) => p.id === comSug[1].id && p.agente === comSug[1].agente).resposta.texto, "Sugestão " + comSug[1].id);
       for (const p of rod.perguntas.filter((x) => !x.resposta))
         await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta " + p.id });
       const f = await chama("m", "POST", "/api/rodada/fechar", {});
@@ -482,10 +525,14 @@ comBanco("API", () => {
       // O cérebro e o Marco Zero vão no contexto; as respostas vão na mensagem.
       assert.match(pedidos[0].system[1].text, /A fornada da tarde/);
       // O Diagnóstico vai para as ovelhas: as porcentagens em ordem e o relatório inteiro.
-      assert.match(pedidos[0].system[1].text, /nota geral 62\/100 \(estágio: Em construção\) · Passo a passo 22% · Conferência 35%/);
-      assert.match(pedidos[0].system[1].text, /Relatório do Diagnóstico da Excelência \(importado pelo dono[^\n]*\n[\s\S]*Padrão 22%/);
+      assert.match(pedidos[0].system[1].text, /nota geral 62\/100 \(estágio: Sincronização\) · Passo a passo 22% · Conferência 35%/);
+      assert.match(pedidos[0].system[1].text, /Relatório do Diagnóstico da Excelência \(importado pelo dono[^\n]*\n[\s\S]*Padrão\s+22%/);
       assert.match(pedidos[0].messages[0].content, /Resposta de lembrar|Resposta lembrar/);
       assert.equal(pedidos[0].system[0].cache_control.type, "ephemeral");
+      // A entrega sabe o que veio de sugestão aceita e o que foi recusado.
+      const todasMsgs = pedidos.map((p) => p.messages[0].content).join("\n");
+      assert.match(todasMsgs, /Sugestão [^\n]*aceita pelo dono/);
+      assert.match(todasMsgs, /Não se aplica[^\n]*recusou/);
       // A Aurora disse que está pronta: a Mimosa passa a ser a recomendada... e a Clara, a próxima.
       const m = (await chama("m", "GET", "/api/motor")).corpo;
       assert.equal(m.time.find((t) => t.slug === "aurora-rotina").pronta, true);
@@ -502,6 +549,23 @@ comBanco("API", () => {
       delete process.env.ANTHROPIC_BASE_URL;
       fake.close();
     }
+  });
+
+  test("enviar o arquivo do Diagnóstico: lê o PDF e recusa o que não é o resultado", async () => {
+    const envia = async (quem, corpo) => {
+      const r = await fetch(base + "/api/diagnostico/ler", { method: "POST", headers: { "Content-Type": "application/octet-stream", ...(jar[quem] ? { Cookie: jar[quem] } : {}) }, body: corpo });
+      return { status: r.status, corpo: await r.json() };
+    };
+    assert.equal((await envia("anon", Buffer.from("x"))).status, 401);
+    const ok = await envia("m", await pdfDoRelatorio());
+    assert.equal(ok.status, 200);
+    assert.equal(ok.corpo.engrenagens.padrao, 22);
+    assert.equal(ok.corpo.total, 62);
+    assert.match(ok.corpo.texto, /A ordem de ataque/);
+    const ruim = await envia("m", Buffer.from("Lista de compras: farinha, ovos, 2 kg de açúcar"));
+    assert.equal(ruim.status, 422);
+    assert.match(ruim.corpo.erro, /Não achei as porcentagens/);
+    assert.equal((await envia("m", Buffer.from("%PDF-1.7 quebrado"))).status, 400);
   });
 
   test("lembrete da rodada: segunda de manhã, uma vez por semana", async () => {
