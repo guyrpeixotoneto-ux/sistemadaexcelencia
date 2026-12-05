@@ -148,6 +148,22 @@ comBanco("API", () => {
     assert.equal((await chama("c", "POST", "/api/entrar", { email: "cliente@teste.com", senha: "senha-boa-123" })).status, 403);
   });
 
+  test("CODIGO_ADMIN dá o primeiro acesso ao dono uma vez só", async () => {
+    const { primeiroAcessoAdmin } = await import("../servidor.js");
+    process.env.ADMIN_EMAILS = "dono@teste.com, novo@teste.com";
+    process.env.CODIGO_ADMIN = "curto";
+    assert.deepEqual(await primeiroAcessoAdmin(), []);
+    process.env.CODIGO_ADMIN = "minha-chave-2026";
+    // O dono já tem senha: fica de fora. O novo admin ganha o código.
+    assert.deepEqual(await primeiroAcessoAdmin(), ["novo@teste.com"]);
+    assert.equal((await chama("n", "POST", "/api/ativar", { email: "novo@teste.com", codigo: "MINHA-CHAVE-2026", senha: "senha-do-novo-1" })).status, 200);
+    assert.equal((await chama("n", "GET", "/api/admin/licencas")).status, 200);
+    assert.deepEqual(await primeiroAcessoAdmin(), []);
+    assert.equal((await chama("y", "POST", "/api/ativar", { email: "novo@teste.com", codigo: "minha-chave-2026", senha: "outra-senha-99" })).status, 400);
+    delete process.env.CODIGO_ADMIN;
+    process.env.ADMIN_EMAILS = "dono@teste.com";
+  });
+
   test("pedido de outra origem é recusado", async () => {
     const r = await fetch(base + "/api/entrar", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://outro.site" }, body: "{}" });
     assert.equal(r.status, 403);
