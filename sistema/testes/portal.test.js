@@ -4,7 +4,7 @@ import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS } from "../conteudo.js";
+import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
 describe("conteúdo", () => {
   const C = carregaTudo();
@@ -37,6 +37,13 @@ describe("conteúdo", () => {
     assert.match(md, /- Gerente · Ana · abrir no padrão\n- Padeiro · Rui · forno/);
     assert.match(md, /\*\*Promessa:\*\* PREENCHER/);
     assert.equal(pendentes({ empresa: "X" }).length, CAMPOS.length - 1);
+  });
+  test("“Não sei ainda” não é pendência e pede ajuda ao agente", () => {
+    const md = cerebroMd({ empresa: "X", faturamento: NAO_SEI, indicadores: NAO_SEI });
+    assert.match(md, /\*\*Faturamento aproximado:\*\* NÃO SEI AINDA \(o dono ainda não sabe/);
+    assert.match(md, /## 5\. Números\n.*\n- NÃO SEI AINDA/);
+    assert.equal(pendentes({ empresa: "X", faturamento: NAO_SEI }).length, CAMPOS.length - 2);
+    assert.deepEqual(MINIMO, ["empresa", "o_que_fazemos", "quem_servimos", "promessa", "cadeiras"]);
   });
   test("seis etapas de instalação por agente", () => {
     for (const a of C.agentes) assert.equal(etapas(a).length, 6);

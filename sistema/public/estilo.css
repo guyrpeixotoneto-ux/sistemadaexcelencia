@@ -637,3 +637,40 @@ details.caixa-cc p{margin:10px 0 0}
   .prox-mini{flex-wrap:wrap}.prox-mini .btn{margin-left:0}
   .abas3{top:64px}.abas3 button{padding:10px 14px;font-size:14px}
 }
+
+/* ---------- Minha empresa: perguntas simples, básico x opcional, "não sei ainda", sugestões ---------- */
+.tempo-emp{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;position:relative;z-index:1}
+.tempo-emp span{background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;color:var(--marinho);box-shadow:0 1px 2px rgba(33,28,99,.06)}
+.tempo-emp span.b{background:var(--indigo);color:#fff}
+.ini-sep{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--apagado);margin:8px 4px 0}
+.ini-sep:first-child{margin-top:0}
+.ini-blocos button .falta.falta-ok{color:var(--verde)}
+.ini-blocos button .falta.falta-pend{color:var(--ambar)}
+.ini-blocos button .falta.falta-opc{color:var(--apagado)}
+.perg{margin-bottom:24px}
+.perg-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.perg-cab b{font-size:15.5px;color:var(--marinho)}
+.tag-p{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;border-radius:6px;padding:2px 7px}
+.tag-bas{background:var(--indigo);color:#fff}
+.tag-opc{background:#f0eff6;color:var(--apagado)}
+.naosei{margin-left:auto;border:1px solid var(--linha);background:#fff;border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:500;color:var(--suave)}
+.naosei:hover{border-color:var(--lilas);color:var(--indigo)}
+.perg.ns .naosei{background:var(--lavanda);border-color:var(--lavanda-2);color:var(--indigo);font-weight:600}
+.ns-msg{background:var(--lavanda);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--indigo)}
+.ns-volta{border:0;background:none;padding:0;font:inherit;color:var(--indigo);font-weight:600;text-decoration:underline}
+.perg .cx{width:100%;border:1px solid var(--linha);background:#fff;border-radius:12px;padding:12px 14px;outline:none;transition:.15s}
+.perg .cx:focus{border-color:var(--indigo);box-shadow:0 0 0 4px rgba(59,31,217,.12)}
+.perg textarea.cx{min-height:80px;resize:vertical}
+.perg-ex{display:block;margin-top:6px;font-size:13px;color:var(--apagado)}
+.perg-ex i{font-style:normal;color:var(--suave)}
+.perg-dica{display:block;margin-top:4px;font-size:12.5px;color:var(--lilas)}
+.perg .campo-lista{margin-bottom:0}
+.sugs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.sugs small{font-size:12.5px;color:var(--apagado);margin-right:2px}
+.sugs button{border:1px dashed #cfc9f2;background:#fff;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:500;color:var(--indigo)}
+.sugs button:hover{background:var(--lavanda)}
+.sugs button.usado{opacity:.35;pointer-events:none}
+.ini-nav{align-items:center;flex-wrap:wrap}
+.pular{border:0;background:none;color:var(--suave);font-weight:600;font-size:14px;text-decoration:underline;padding:0 6px}
+.pular:hover{color:var(--indigo)}
+@media (max-width:900px){.ini-sep{display:none}}
