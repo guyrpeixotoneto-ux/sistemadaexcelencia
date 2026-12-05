@@ -204,7 +204,7 @@ function casca(html, ativo = "") {
         ${nav("/", I.painel, "Painel", "painel")}
         ${m?.marco.feito ? nav("/rodada", I.rodada, "Rodada da semana", "rodada", seloRodada(m)) : nav("/comecar", I.rodada, "Começar", "comecar", `<span class="rd-selo">agora</span>`)}
         ${nav(m?.marco.feito ? "/comecar" : "/cerebro", I.cerebro, "Minha empresa", m?.marco.feito ? "comecar" : "cerebro")}
-        ${nav("/materiais", I.livro, "Materiais e modelos", "materiais")}
+        ${nav("/materiais", I.livro, "Materiais", "materiais")}
         ${eu.admin ? nav("/admin", I.chave, "Licenças", "admin") : ""}
       </nav>
       ${m ? `<div class="nav-titulo" id="jor-titulo">${tituloTime(m)}</div><nav class="nav jor" id="jor">${timeNav(m, ativo)}</nav>
@@ -238,7 +238,7 @@ function indiceBusca() {
   const itens = [
     { tipo: "Página", titulo: "Painel", href: "/" },
     { tipo: "Página", titulo: "Minha empresa (o cérebro dos agentes)", href: "/cerebro" },
-    { tipo: "Página", titulo: "Materiais e modelos", href: "/materiais" },
+    { tipo: "Página", titulo: "Materiais", href: "/materiais" },
   ];
   for (const a of r.agentes) {
     itens.push({ tipo: "Agente", titulo: `${a.nome} · ${a.engrenagem}`, sub: a.pessoa, href: `/agentes/${a.slug}` });
@@ -512,25 +512,28 @@ async function formCerebro(destino, { cor = null, aoSalvar, aoMudar } = {}) {
 
 async function telaCerebroGeral() {
   await carregaRebanho(true);
-  casca(`<section class="heroi com-ovelha"><div class="kick">Passo 1 de 9 · Minha empresa</div>
+  const basicoOk = estado.rebanho.empresa.ok;
+  casca(`<section class="heroi com-ovelha"><div class="kick">Minha empresa</div>
     <h1>Conte sobre<br><span>a sua empresa.</span></h1>
-    <p>Só 5 perguntas são obrigatórias para liberar o Shepherd. O resto ajuda, mas pode ficar para depois: onde faltar, o agente pergunta na hora certa. As respostas viram o CEREBRO.md que os oito agentes leem.</p>
-    <div class="tempo-emp"><span class="b">5 perguntas básicas · uns 10 min</span><span>O resto é opcional</span><span>Dá para salvar e voltar</span></div>
+    <p>${basicoOk ? "O básico você já respondeu no Começar. O resto é opcional: quanto mais as ovelhas souberem, mais certeiras ficam as entregas. Onde faltar, elas perguntam na hora certa."
+      : "Só 5 perguntas são obrigatórias, as mesmas da etapa 1 do Começar. O resto é opcional: onde faltar, as ovelhas perguntam na hora certa."}</p>
+    <div class="tempo-emp"><span class="b">${basicoOk ? "✓ O básico está feito" : "5 perguntas básicas · uns 10 min"}</span><span>O resto é opcional</span><span>Dá para salvar e voltar</span></div>
     <div class="acoes"><a class="btn sec" href="/baixar/cerebro">${I.baixar} Baixar o CEREBRO.md</a></div>
     <img class="ovelha" src="/img/shepherd.webp" alt=""></section><div id="minimo"></div><div id="form"></div>`, "cerebro");
   let c = null;
   const minimo = (rb) => {
-    const e = rb.empresa, sh = rb.agentes[0];
+    const e = rb.empresa, sh = rb.agentes[0], marco = estado.motor?.marco.feito;
     const blocoDe = (id) => c.blocos.findIndex((b) => b.campos.some((x) => x.id === id));
-    $("#minimo").innerHTML = !e.ok ? `<div class="minimo"><div class="minimo-txt"><span class="kick">Para liberar o Shepherd</span><h3>Preencha estes ${e.minimo.length} itens básicos</h3>
-        <p>O resto pode ficar para depois: onde faltar dado, o agente pergunta antes de usar.</p></div>
+    $("#minimo").innerHTML = !e.ok ? `<div class="minimo"><div class="minimo-txt"><span class="kick">O básico</span><h3>Faltam ${e.minimo.filter((m) => !m.feito).length} de ${e.minimo.length} itens básicos</h3>
+        <p>O resto pode ficar para depois: onde faltar dado, a ovelha pergunta antes de usar.</p></div>
         <ul>${e.minimo.map((m) => `<li class="${m.feito ? "m-ok" : ""}"><button type="button" data-ir-bloco="${blocoDe(m.id)}"><span class="mk">${m.feito ? "✓" : ""}</span>${esc(m.rotulo)}</button></li>`).join("")}</ul></div>`
-      : sh.progresso.status !== "Instalado" ? `<a class="minimo-ok" href="/agentes/shepherd/instalar" data-ir><img src="/img/${sh.imagem}" alt=""><div><span class="kick">Passo 2 de 9 · liberado</span>
-        <h3>O Shepherd está liberado</h3><p>Minha empresa já tem o básico. O resto você completa quando puder.</p></div><span class="btn">Instalar o Shepherd ${I.seta}</span></a>` : "";
+      : `<a class="minimo-ok" href="${marco ? "/rodada" : "/comecar"}" data-ir><img src="/img/${sh.imagem}" alt=""><div><span class="kick">✓ O básico está feito</span>
+        <h3>${marco ? "Tudo pronto para a rodada da semana" : "Falta só o ponto de partida"}</h3><p>${marco ? "Os blocos abaixo são opcionais: complete quando puder." : "Termine a etapa 2 do Começar e o Shepherd e a Aurora entram no seu time."}</p></div>
+        <span class="btn">${marco ? "Ir para a rodada" : "Ir para o Começar"} ${I.seta}</span></a>`;
     $$("[data-ir-bloco]").forEach((b) => b.onclick = () => { $(`#form [data-b="${b.dataset.irBloco}"]`)?.click(); $("#form").scrollIntoView({ behavior: "smooth" }); });
   };
   c = await formCerebro($("#form"), {
-    aoSalvar: () => ir(estado.rebanho?.empresa.ok && estado.rebanho.agentes[0].progresso.status !== "Instalado" ? "/agentes/shepherd/instalar" : "/"),
+    aoSalvar: () => ir(estado.rebanho?.empresa.ok && !estado.motor?.marco.feito ? "/comecar" : "/"),
     aoMudar: (rb) => minimo(rb),
   });
   minimo(estado.rebanho);
@@ -970,8 +973,10 @@ function cartaoCloone(m) {
 }
 
 // ---------- Começar (o Marco Zero) ----------
-async function telaComecar() {
-  const r = await carregaRebanho(true);
+async function telaComecar(abrir = null) {
+  const [r, cer] = await Promise.all([carregaRebanho(true), api("/api/cerebro")]);
+  const basicos = cer.blocos.flatMap((b) => b.campos).filter((x) => x.basico);
+  estado.camposLista = Object.fromEntries(basicos.filter((x) => x.tipo === "lista").map((x) => [x.id, x]));
   const m = estado.motor, d = m.marco.dados, diag = d.diagnostico || {};
   const campo = (id, extra = "") => {
     const c = m.marco.campos.find((x) => x.id === id);
@@ -983,14 +988,21 @@ async function telaComecar() {
   const DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
   casca(`<section class="heroi"><div class="kick">Começar · uns 10 minutos</div><h1>Conte ao Shepherd<br><span>onde a empresa está hoje.</span></h1>
     <p>Nada para instalar. Com estas respostas, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.</p></section>
-    <div class="cartao com-passo"><span class="com-n ${r.empresa.ok ? "ok" : ""}">${r.empresa.ok ? "✓" : "1"}</span>
-      <div><h3>O básico da empresa</h3><p>O nome, o que faz, quem atende, a promessa ao cliente e quem cuida de cada área. ${r.empresa.ok ? "Feito." : `Faltam ${faltaEmp} de ${r.empresa.minimo.length} itens.`}</p></div>
-      <a class="btn ${r.empresa.ok ? "sec" : ""} peq" href="/cerebro" data-ir>${r.empresa.ok ? "Rever" : "Preencher"} ${I.seta}</a></div>
-    <form class="cartao com-form" id="fm" novalidate>
+    <form class="cartao com-form com-etapa" id="fe" novalidate>
+      <div class="com-passo sem"><span class="com-n ${r.empresa.ok ? "ok" : ""}">${r.empresa.ok ? "✓" : "1"}</span>
+        <div><h3>O básico da empresa</h3><p>O nome, o que faz, quem atende, a promessa ao cliente e quem cuida de cada área. ${r.empresa.ok ? "Feito." : `Faltam ${faltaEmp} de ${r.empresa.minimo.length} itens.`}</p></div>
+        <button type="button" class="btn ${r.empresa.ok ? "sec" : ""} peq abre" aria-expanded="false" aria-controls="fe-campos">${r.empresa.ok ? "Rever" : faltaEmp < r.empresa.minimo.length ? "Continuar" : "Preencher"} ${I.baixo}</button></div>
+      <div class="com-campos" id="fe-campos" hidden>
+        ${basicos.map((x) => perguntaCampo(x, cer.dados[x.id])).join("")}
+        <div class="com-rodape"><button class="btn" type="submit">Salvar e seguir ${I.seta}</button>
+          <a class="btn fantasma peq" href="/cerebro" data-ir>Quer contar mais? Minha empresa tem outras perguntas, opcionais</a></div>
+      </div>
+    </form>
+    <form class="cartao com-form com-etapa" id="fm" novalidate>
       <div class="com-passo sem"><span class="com-n ${m.marco.feito ? "ok" : ""}">${m.marco.feito ? "✓" : "2"}</span>
         <div><h3>O ponto de partida</h3><p>Onde a empresa está hoje, para a gente ver depois o quanto andou. ${m.marco.feito ? "Feito." : `Faltam ${faltaMarco} de ${obrig.length} itens.`}</p></div>
-        <button type="button" class="btn ${m.marco.feito ? "sec" : ""} peq" id="abre-marco" aria-expanded="false" aria-controls="fm-campos">${m.marco.feito ? "Rever" : faltaMarco < obrig.length ? "Continuar" : "Preencher"} ${I.baixo}</button></div>
-      <div id="fm-campos" hidden>
+        <button type="button" class="btn ${m.marco.feito ? "sec" : ""} peq abre" aria-expanded="false" aria-controls="fm-campos">${m.marco.feito ? "Rever" : faltaMarco < obrig.length ? "Continuar" : "Preencher"} ${I.baixo}</button></div>
+      <div class="com-campos" id="fm-campos" hidden>
       ${campo("escopo")}
       <fieldset><legend>O problema que mais te custa</legend><div class="com-g3">${campo("dor", "largo")}${campo("dor_numero")}${campo("dor_fonte")}</div></fieldset>
       ${campo("processo")}
@@ -1003,13 +1015,27 @@ async function telaComecar() {
       <div class="com-rodape"><button class="btn" type="submit">${m.marco.feito ? "Salvar" : "Salvar e começar"} ${I.seta}</button><span id="fm-st" class="vazio"></span></div>
       </div>
     </form>`, "comecar");
-  // O ponto de partida começa recolhido: abre quando o dono toca em Preencher (ou Rever).
-  $("#abre-marco").onclick = (e) => {
-    const c = $("#fm-campos"), abrir = c.hidden;
-    c.hidden = !abrir;
-    e.currentTarget.setAttribute("aria-expanded", String(abrir));
-    e.currentTarget.classList.toggle("aberto", abrir);
-    if (abrir) $("input,select", c).focus({ preventScroll: true });
+  // As duas etapas começam recolhidas: cada uma abre quando o dono toca em Preencher, Continuar ou Rever.
+  const alterna = (form, aberta) => {
+    const c = $(".com-campos", form), b = $(".abre", form);
+    c.hidden = !aberta;
+    b.setAttribute("aria-expanded", String(aberta));
+    b.classList.toggle("aberto", aberta);
+  };
+  $$(".com-etapa").forEach((f) => ($(".abre", f).onclick = () => alterna(f, $(".com-campos", f).hidden)));
+  $$("#fe .campo-lista").forEach(ligaLista);
+  if (abrir) { alterna($(abrir), true); $(abrir).scrollIntoView({ behavior: "smooth", block: "start" }); }
+  $("#fe").onsubmit = async (e) => {
+    e.preventDefault();
+    const b = $("#fe button[type=submit]"); b.disabled = true;
+    const novos = Object.fromEntries(new FormData(e.target));
+    try {
+      // O formulário de Minha empresa grava tudo de uma vez: junta com o que já estava salvo.
+      await api("/api/cerebro", { method: "PUT", body: { dados: { ...cer.dados, ...novos } } });
+      const falta = basicos.filter((x) => !String(novos[x.id] || "").trim()).length;
+      aviso(falta ? `Salvo. Falta${falta > 1 ? "m" : ""} ${falta} de ${basicos.length}.` : "Salvo. Agora, o ponto de partida.");
+      telaComecar(falta ? "#fe" : m.marco.feito ? null : "#fm");
+    } catch (err) { aviso(err.message); b.disabled = false; }
   };
   $("#fm").onsubmit = async (e) => {
     e.preventDefault();

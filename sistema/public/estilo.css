@@ -700,8 +700,8 @@ details.caixa-cc p{margin:10px 0 0}
 .com-passo .btn{margin-left:auto;flex:none}
 .com-n{width:36px;height:36px;border-radius:50%;background:var(--lavanda);color:var(--indigo);display:grid;place-items:center;font-weight:700;flex:none}
 .com-n.ok{background:var(--verde-bg);color:var(--verde)}
-.com-form .campo{display:block;margin-top:14px}
-.com-form .campo span{display:block;font-weight:600;color:var(--marinho);font-size:14.5px;margin-bottom:6px}
+.com-form label.campo{display:block;margin-top:14px}
+.com-form label.campo>span{display:block;font-weight:600;color:var(--marinho);font-size:14.5px;margin-bottom:6px}
 .com-form input,.com-form select{width:100%;border:1px solid var(--linha);border-radius:12px;padding:11px 13px;font-size:15px;background:#fff}
 .com-form input:focus,.com-form select:focus{outline:2px solid var(--lilas);border-color:transparent}
 .com-form fieldset{border:0;padding:0;margin:22px 0 0}
@@ -822,6 +822,9 @@ details.caixa-cc p{margin:10px 0 0}
   body.imprimindo .imprime .texto-md{max-height:none;-webkit-mask-image:none;mask-image:none}
   body.imprimindo .imprime .ent-bt,body.imprimindo .imprime [data-abre],body.imprimindo .imprime .aprova{display:none}
 }
-#abre-marco svg{transition:transform .2s}
-#abre-marco.aberto svg{transform:rotate(180deg)}
-#fm-campos{border-top:1px solid var(--linha);margin-top:16px;padding-top:2px}
+.com-etapa .abre svg{transition:transform .2s}
+.com-etapa .abre.aberto svg{transform:rotate(180deg)}
+.com-campos{border-top:1px solid var(--linha);margin-top:16px;padding-top:2px}
+.com-etapa{margin-bottom:16px}
+.com-campos .perg{margin-top:18px}
+.com-campos .com-rodape .fantasma{white-space:normal;text-align:left}
