@@ -1159,6 +1159,38 @@ function planoPreparando(P) {
   }, 2500);
 }
 
+// Uma ação do plano. Com o plano aprovado, a bolinha marca como feita (e desmarca);
+// a ação que passou do prazo sem ser feita fica em vermelho, com a marca "atrasada".
+const tagOvelha = (slug) => { const o = ovelha(slug); return o ? `<span class="pl-ov" style="--c:${o.cor};--t:${o.tom}" title="Quem acompanha na rodada"><img src="/img/${o.imagem}" alt="">${esc(o.nome)}</span>` : ""; };
+function itemAcao(a, { marcavel = false, ovelhaTag = "" } = {}) {
+  const feito = a.estado === "feito";
+  const meta = [ovelhaTag, a.quem && `<span>${I.pessoa}${esc(a.quem)}</span>`, a.ate && `<span>${I.relogio}${esc(a.ate)}</span>`, a.prova && `<span>${I.check}${esc(a.prova)}</span>`,
+    a.estado === "em_parte" && `<span class="ac-tag parte">em parte</span>`, a.estado === "nao" && !a.atrasada && `<span class="ac-tag atraso">não feito</span>`, a.atrasada && `<span class="ac-tag atraso">atrasada</span>`].filter(Boolean).join("");
+  const bola = marcavel
+    ? `<button type="button" class="pl-bola" data-acao="${esc(a.id)}" data-feito="${feito ? 1 : 0}" title="${feito ? "Desmarcar" : "Marcar como feito"}" aria-label="${feito ? "Desmarcar" : "Marcar como feito"}" aria-pressed="${feito}">${I.check}</button>`
+    : `<span class="pl-bola">${I.check}</span>`;
+  return `<li class="ac${feito ? " feito" : ""}${a.atrasada ? " atrasada" : ""}" data-ac="${esc(a.id)}">${bola}<div><p>${esc(a.texto)}</p><div class="pl-meta">${meta}</div></div></li>`;
+}
+// Liga as bolinhas: marca no servidor e redesenha só o item (a tela não pula).
+function ligaAcoes(raiz = document, aoMudar = null) {
+  $$("[data-acao]", raiz).forEach((b) => (b.onclick = async () => {
+    const marcar = b.dataset.feito !== "1";
+    b.disabled = true;
+    try {
+      const P = await api("/api/plano/acao", { method: "POST", body: { id: b.dataset.acao, feito: marcar } });
+      const a = P.plano.semanas.flatMap((s) => s.acoes).find((x) => x.id === b.dataset.acao);
+      $$(`li[data-ac="${b.dataset.acao}"]`).forEach((li) => {
+        const novo = document.createElement("template");
+        novo.innerHTML = itemAcao(a, { marcavel: true, ovelhaTag: li.querySelector(".pl-ov")?.outerHTML || "" });
+        li.replaceWith(novo.content.firstElementChild);
+      });
+      ligaAcoes(document, aoMudar);
+      if (marcar) aviso("Marcado como feito.");
+      aoMudar?.(P);
+    } catch (e) { aviso(e.message); b.disabled = false; }
+  }));
+}
+
 const semanasDe = (f) => (f.de === f.ate ? `Semana ${f.de}` : f.ate === f.de + 1 ? `Semanas ${f.de} e ${f.ate}` : `Semanas ${f.de} a ${f.ate}`);
 
 function planoPronto(P, { esperando = false, ultimo = null } = {}) {
@@ -1174,13 +1206,14 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   };
   const semana = (s) => `<article class="pl-sem ${s.semana === atual ? "agora" : ""}" id="sem-${s.semana}">
       <header><b>Semana ${s.semana}</b><span class="pl-data">${s.inicio_br}</span>${s.semana === atual ? '<span class="pl-tag">esta semana</span>' : ""}${s.foco ? `<em>${esc(s.foco)}</em>` : ""}</header>
-      ${s.acoes.length ? `<ul>${s.acoes.map((a) => `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${quemAcompanha(a, s)}${meta(a)}</div></div></li>`).join("")}</ul>` : '<p class="pl-vazia">Semana de folga: só a reunião semanal.</p>'}
+      ${s.acoes.length ? `<ul>${s.acoes.map((a) => itemAcao(a, { marcavel: P.estado === "aprovado", ovelhaTag: quemAcompanha(a, s) })).join("")}</ul>` : '<p class="pl-vazia">Semana de folga: só a reunião semanal.</p>'}
     </article>`;
   const fase = (f) => {
     const t = ovelha(f.ovelha), sems = S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
     const n = sems.reduce((x, s) => x + s.acoes.length, 0);
+    const atr = sems.reduce((x, s) => x + s.acoes.filter((a) => a.atrasada).length, 0);
     return `<details class="pl-fase" style="--c:${t.cor};--t:${t.tom}" ${f === faseAtual ? "open" : ""}>
-      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}</b><small>${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br} · ${n} ${n === 1 ? "ação" : "ações"}</small>${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
+      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}</b><small>${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br} · ${n} ${n === 1 ? "ação" : "ações"}${atr && P.estado === "aprovado" ? ` · <span class="pl-atr">${atr} ${atr === 1 ? "atrasada" : "atrasadas"}</span>` : ""}</small>${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
       <div class="pl-sems">${sems.map(semana).join("")}</div>
       ${f.acompanha ? `<p class="pl-pega"><b>Depois, a ${esc(f.nome)} segue conferindo:</b> ${esc(f.acompanha)}</p>` : ""}
       ${f.pega_quando ? `<p class="pl-pega"><b>Quando a ${esc(f.nome)} pegou:</b> ${esc(f.pega_quando)}</p>` : ""}
@@ -1223,6 +1256,7 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
   if (y != null) window.scrollTo(0, y);
   if (ultimo) $(".pl-chat").scrollIntoView({ block: "nearest" });
+  ligaAcoes();
   if ($("#pl-vai")) $("#pl-vai").onclick = (e) => { e.preventDefault(); $("#pl-ajuste").scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => $("#pl-form textarea")?.focus({ preventScroll: true }), 400); };
   if (esperando) return;
   if ($("#pl-aprova")) $("#pl-aprova").onclick = async (e) => {
@@ -1507,13 +1541,13 @@ const cartaoPlanoDaSemana = (P) => {
   const antes = P.semana < 1;
   return `<div class="cartao rd-plano"><div class="ov-plano-cab"><span class="kick">${antes ? "O plano começa" : `Plano · semana ${P.semana} de ${P.total}`}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
     <h3>${antes ? `Semana 1 · ${s.inicio_br}` : "Esta semana"}${s.foco ? `: ${esc(s.foco)}` : ""}</h3>
-    <ul class="ov-plano-l">${s.acoes.map((a) => { const o = ovelha(a.ovelha); return `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${o ? `<span class="pl-ov" style="--c:${o.cor};--t:${o.tom}"><img src="/img/${o.imagem}" alt="">${esc(o.nome)}</span>` : ""}${a.quem ? `<span>${I.pessoa}${esc(a.quem)}</span>` : ""}${a.ate ? `<span>${I.relogio}${esc(a.ate)}</span>` : ""}</div></div></li>`; }).join("")}</ul></div>`;
+    <ul class="ov-plano-l">${s.acoes.map((a) => itemAcao({ ...a, prova: "" }, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul></div>`;
 };
 
 const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
 // Numa decisão do dono (p.sugere), "Não sei" quer dizer: a ovelha sugere e eu confirmo.
 const respostaTxt = (r, p) => (!r.nao_sei ? r.texto : p.sugere ? `Não sei: ${ovelha(p.agente).nome}, sugira você` : "Não sei");
-const ORIGEM = { aceita: "sugestão aceita", ajustada: "sugestão ajustada", recusada: "sugestão recusada" };
+const ORIGEM = { plano: "marcado no plano", aceita: "sugestão aceita", ajustada: "sugestão ajustada", recusada: "sugestão recusada" };
 // A sugestão da ovelha, logo abaixo da pergunta.
 const bolhaSugestao = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)} · minha sugestão</small><div class="sug-txt">${esc(p.sugestao.texto)}</div>${p.sugestao.porque ? `<p class="sug-porque">Por quê: ${esc(p.sugestao.porque)}</p>` : ""}</div></div>`; };
 const bolhaPreparando = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>Estou preparando uma sugestão com o que já sei da empresa <span class="rd-dig"><i></i><i></i><i></i></span></div></div>`; };
@@ -1571,6 +1605,7 @@ function rodadaAberta(R, focoIdx = null) {
       </div>
     </div>`, "rodada");
   $$("[data-muda]").forEach((b) => (b.onclick = () => rodadaAberta(R, Number(b.dataset.muda))));
+  ligaAcoes();
   if ($("#todas")) $("#todas").onclick = async () => {
     $("#todas").disabled = true;
     try { const r = await api("/api/rodada/aceitar-sugestoes", { method: "POST", body: {} }); aviso(`${r.aceitas} sugestões aceitas.`); rodadaAberta(await api("/api/rodada")); }
@@ -1920,11 +1955,31 @@ async function telaTime(slug) {
   casca(`<div style="${corVars(t)}"><section class="ag-cab ${t.ativa ? "" : "ag-trava"}"><div><div class="kick">${kick}</div>
     <h1>${esc(t.nome)} <span>· ${esc(t.engrenagem)}</span></h1><p>${esc(PAPEL[slug] || a?.o_que_faz || "")}</p>
     <div class="chips"><span class="chip ${t.ativa ? "verde" : ""}">${t.ativa ? "✓ No seu time" : "Apagada"}</span>${t.ativa && t.pronta && slug !== "shepherd" ? `<span class="chip verde">✓ Pegou</span>` : ""}
-      <a class="chip" href="/agentes/${slug}/entender" data-ir>Como ${ela} trabalha</a></div></div>
-    <img src="/img/${t.imagem}" alt="${esc(t.nome)}"></section>${corpo}</div>`, slug);
+      <button type="button" class="chip" id="ir-conhecer">Como ${ela} trabalha</button></div></div>
+    <img src="/img/${t.imagem}" alt="${esc(t.nome)}"></section>${corpo}
+    <section class="ov-conhecer" id="conhecer"><div class="titulo-sec"><div><span class="kick">Para conhecer melhor</span><h2>Como ${esc(oA(t))} trabalha</h2></div>
+      <a class="btn fantasma peq" href="/agentes/${slug}/instalar" data-ir>Usar no seu Claude</a></div>
+      <div id="subabas"></div><div id="aba"><p class="rd-vazio">Carregando…</p></div></section></div>`, slug);
   ligaEntregas();
   if ($("#ativar")) $("#ativar").onclick = () => ativaOvelha(t);
   if ($("#pesq")) carregaPesquisa(slug === "clara-cliente" ? "cliente" : "equipe", $("#pesq"));
+  ligaAcoes();
+  $("#ir-conhecer").onclick = () => $("#conhecer").scrollIntoView({ behavior: "smooth", block: "start" });
+  conhecer(slug);
+}
+
+// "Como ela trabalha" fica na própria página da ovelha, abaixo do trabalho dela: as mesmas
+// quatro partes do Entender, sem sair do seu time. Instalar no Claude segue à parte (opcional).
+async function conhecer(slug, sub = "visao-geral") {
+  try {
+    const a = estado.agentes[slug] || (estado.agentes[slug] = await api(`/api/agentes/${slug}`));
+    const el = $("#conhecer #aba");
+    if (!el) return;
+    $("#conhecer #subabas").innerHTML = `<div class="subabas">${SUBS.entender.map(([k, n]) => `<button data-sub="${k}" class="${k === sub ? "on" : ""}">${n}</button>`).join("")}</div>`;
+    $$("#conhecer #subabas button").forEach((b) => (b.onclick = () => conhecer(slug, b.dataset.sub)));
+    el.innerHTML = "";
+    ({ "visao-geral": abaVisao, arquitetura: abaArquitetura, templates: abaTemplates, "resultado-esperado": abaResultado })[sub](a, el);
+  } catch { const el = $("#conhecer #aba"); if (el) el.innerHTML = `<p class="rd-vazio">Não deu para carregar agora.</p>`; }
 }
 
 // O que é da ovelha no Plano da Excelência: o foco dela e as ações que ela acompanha nesta semana
@@ -1936,14 +1991,17 @@ function cartaoNoPlano(P, slug) {
   const dela = (s) => s.acoes.filter((a) => (a.ovelha || s.ovelha) === slug);
   const sem = P.plano.semanas.find((s) => s.semana === atual && dela(s).length) || P.plano.semanas.find((s) => s.semana > atual && dela(s).length);
   const nesta = sem?.semana === atual && P.semana_atual >= 1;
-  const meta = (a) => [a.quem && `<span>${I.pessoa}${esc(a.quem)}</span>`, a.ate && `<span>${I.relogio}${esc(a.ate)}</span>`, a.prova && `<span>${I.check}${esc(a.prova)}</span>`].filter(Boolean).join("");
+  const marcavel = P.estado === "aprovado";
+  // As ações dela que passaram do prazo sem ser feitas, de semanas antes da que aparece.
+  const atrasadas = P.plano.semanas.filter((s) => s.semana < (sem?.semana ?? 99)).flatMap((s) => dela(s)).filter((a) => a.atrasada);
   const quando = atual < f.de ? `Entra na semana ${f.de}, previsão ${f.inicio_br}` : atual <= f.ate ? `Montando agora · ${semanasDe(f).toLowerCase()}, ${f.inicio_br} a ${f.fim_br}` : `Montou nas ${semanasDe(f).toLowerCase()} · agora acompanha`;
   return `<div class="cartao ov-plano" style="--c:${t.cor};--t:${t.tom}">
     <div class="ov-plano-cab"><span class="kick">No Plano da Excelência${P.estado === "aprovado" ? "" : " · ainda não aprovado"}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
     ${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}
     <p class="ov-plano-q">${quando}</p>
+    ${atrasadas.length ? `<h3 class="ac-atrasadas">Atrasadas <span class="pl-data">${atrasadas.length}</span></h3><ul class="ov-plano-l">${atrasadas.map((a) => itemAcao(a, { marcavel })).join("")}</ul>` : ""}
     ${sem ? `<h3>${nesta ? "Nesta semana" : `Semana ${sem.semana}`} <span class="pl-data">${sem.inicio_br}</span></h3>
-      <ul class="ov-plano-l">${dela(sem).map((a) => `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${meta(a)}</div></div></li>`).join("")}</ul>
+      <ul class="ov-plano-l">${dela(sem).map((a) => itemAcao(a, { marcavel })).join("")}</ul>
       <p class="rd-vazio">Na rodada, ${slug === "shepherd" ? "ele" : "ela"} confere se ${dela(sem).length === 1 ? "esta ação foi feita" : "estas ações foram feitas"}, com a prova.</p>`
       : f.acompanha ? `<p>${esc(f.acompanha)}</p>` : ""}
   </div>`;

@@ -85,6 +85,21 @@ describe("conteúdo", () => {
     assert.deepEqual(leDiagnostico("oi, tudo bem?"), { engrenagens: {}, total: null, estagio: null });
   });
 
+  test("o prazo de cada ação do plano", async () => {
+    const { prazoDe, comEstado, estadoDaResposta } = await import("../acoes.js");
+    assert.equal(prazoDe({ ate: "até quarta, 16/12" }, "2026-12-14"), "2026-12-16");
+    assert.equal(prazoDe({ ate: "de terça 08/12 a sexta 11/12" }, "2026-12-07"), "2026-12-11");
+    assert.equal(prazoDe({ ate: "até sexta, 01/01" }, "2026-12-28"), "2027-01-01"); // vira o ano
+    assert.equal(prazoDe({ ate: "até 30/12" }, "2027-01-04"), "2026-12-30");
+    assert.equal(prazoDe({ ate: "todo dia" }, "2026-12-07"), "2026-12-13"); // sem data: o domingo da semana
+    const a = { id: "s1a1", texto: "x", ate: "até 08/12" }, s = { inicio: "2026-12-07" };
+    assert.equal(comEstado(a, s, {}, "2026-12-08").atrasada, false);
+    assert.equal(comEstado(a, s, {}, "2026-12-09").atrasada, true);
+    assert.equal(comEstado(a, s, { s1a1: { estado: "feito", texto: "x" } }, "2026-12-09").atrasada, false);
+    assert.equal(comEstado(a, s, { s1a1: { estado: "feito", texto: "outra" } }, "2026-12-09").estado, null); // a ação mudou
+    assert.deepEqual(["Feito", "Em parte: metade", "Não feito: faltou", "Sim"].map(estadoDaResposta), ["feito", "em_parte", "nao", null]);
+  });
+
   test("seis etapas de instalação por agente", () => {
     for (const a of C.agentes) assert.equal(etapas(a).length, 6);
   });
@@ -764,7 +779,9 @@ comBanco("API", () => {
       assert.equal(P.plano.semanas.length, 13);
       assert.ok(P.plano.semanas.every((s) => s.acoes.length === 3));
       assert.deepEqual(P.plano.semanas.map((s) => s.ovelha), ["aurora-rotina", "aurora-rotina", "mimosa-equipe", "mimosa-equipe", "clara-cliente", "clara-cliente", "firmina-acoes", "firmina-acoes", "dolly-padrao", "dolly-padrao", "lupita-auditoria", "lupita-auditoria", "estrela-meta"]);
-      assert.deepEqual(P.plano.semanas[0].acoes[0], { id: "s1a1", ovelha: "aurora-rotina", texto: "ação 1.1", quem: "Paulo", ate: "até quarta", prova: "foto no grupo" });
+      const { prazo, estado: est, marcada_em, atrasada, ...a11 } = P.plano.semanas[0].acoes[0];
+      assert.equal(est, null);
+      assert.deepEqual(a11, { id: "s1a1", ovelha: "aurora-rotina", texto: "ação 1.1", quem: "Paulo", ate: "até quarta", prova: "foto no grupo" });
       assert.equal(P.plano.semanas[0].acoes[1].ovelha, "aurora-rotina"); // a Clara ainda não entrou na semana 1
       assert.equal(P.plano.semanas[4].acoes[1].ovelha, "aurora-rotina"); // a Aurora segue acompanhando na semana 5
       assert.equal(P.plano.semanas[4].acoes[0].ovelha, "clara-cliente");
@@ -789,6 +806,8 @@ comBanco("API", () => {
       assert.match(pedidos.at(-1).messages[0].content, /"ovelha":"Aurora","texto":"ação 1.1"[\s\S]*"ovelha":"Aurora","texto":"ação 5.2"/); // o Shepherd lê a ovelha pelo nome
       assert.equal(P.plano.semanas[0].acoes[0].ovelha, "aurora-rotina");
 
+      // Antes de aprovar, não dá para marcar as ações.
+      assert.equal((await chama("e", "POST", "/api/plano/acao", { id: "s1a1" })).status, 409);
       // Aprovar.
       P = (await chama("e", "POST", "/api/plano/aprovar")).corpo;
       assert.equal(P.estado, "aprovado");
@@ -800,7 +819,24 @@ comBanco("API", () => {
       // O plano anda: esta rodada cai na semana 6, e confere as ações da semana 5.
       const { segundaDe } = await import("../motor.js");
       await pool.query("UPDATE planos SET inicio = $1::date - 35 WHERE licenca_id = (SELECT id FROM licencas WHERE email = 'entrevista@teste.com')", [segundaDe()]);
+      // Marcar as ações: no plano, a ação feita fica marcada; a que passou do prazo sem marca fica atrasada.
+      assert.equal((await chama("e", "POST", "/api/plano/acao", { id: "nada" })).status, 404);
+      P = (await chama("e", "POST", "/api/plano/acao", { id: "s1a1" })).corpo;
+      const acao = (P, id) => P.plano.semanas.flatMap((s) => s.acoes).find((a) => a.id === id);
+      assert.equal(acao(P, "s1a1").estado, "feito");
+      assert.equal(acao(P, "s1a1").atrasada, false);
+      assert.equal(acao(P, "s1a2").atrasada, true);
+      assert.equal(acao(P, "s13a1").atrasada, false);
+      P = (await chama("e", "POST", "/api/plano/acao", { id: "s1a1", feito: false })).corpo;
+      assert.equal(acao(P, "s1a1").estado, null);
+      assert.equal(acao(P, "s1a1").atrasada, true);
+      // A ação marcada no plano já chega respondida na rodada.
+      await chama("e", "POST", "/api/plano/acao", { id: "s5a1" });
       let R = (await chama("e", "GET", "/api/rodada")).corpo;
+      const r51 = R.perguntas.find((p) => p.id === "s5a1").resposta;
+      assert.equal(r51.origem, "plano");
+      assert.equal(r51.texto, "Feito");
+      assert.equal(R.faltam, R.perguntas.length - 1);
       assert.equal(R.plano.semana, 6);
       assert.equal(R.plano.passou.semana, 5);
       assert.deepEqual(R.plano.agora.acoes.map((a) => a.ovelha), ["clara-cliente", "clara-cliente", "clara-cliente"]);
@@ -814,6 +850,11 @@ comBanco("API", () => {
       for (let i = 0; i < 40 && R.preparando.length; i++) { await new Promise((ok) => setTimeout(ok, 50)); R = (await chama("e", "GET", "/api/rodada")).corpo; }
       for (const p of R.perguntas)
         assert.equal((await chama("e", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: p.fase === "plano" ? (p.id === "s5a3" ? "Não feito: faltou o QR" : "Feito") : "Resposta " + p.id, prova: "prova" })).status, 200);
+      // A resposta da rodada marca o plano: "Não feito" fica como não feito, e segue atrasada.
+      P = (await chama("e", "GET", "/api/plano")).corpo;
+      assert.equal(acao(P, "s5a2").estado, "feito");
+      assert.equal(acao(P, "s5a3").estado, "nao");
+      assert.equal(acao(P, "s5a3").atrasada, true);
       pedidos.length = 0;
       assert.equal((await chama("e", "POST", "/api/rodada/fechar", {})).status, 202);
       for (let i = 0; i < 60; i++) { R = (await chama("e", "GET", "/api/rodada")).corpo; if (R.estado === "fechada") break; await new Promise((ok) => setTimeout(ok, 50)); }

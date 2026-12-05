@@ -10,6 +10,7 @@ import { iaLigada, entregaDaRodada, sugestoesDaRodada } from "./ia.js";
 import { emailLigado, enviaEmail } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
 import { leDiagnostico } from "./diagnostico.js";
+import { comEstado, marcaAcao, estadoDaResposta, hojeSP, naData } from "./acoes.js";
 import { textoDoArquivo, arrumaTexto } from "./arquivoDiagnostico.js";
 
 const FUSO = "America/Sao_Paulo";
@@ -127,7 +128,7 @@ const COLS = "id, licenca_id, semana::text AS semana, estado, prioridade, resumo
 // Com a API ligada, a rodada parte do plano aprovado: toda segunda, cada ovelha confere as ações
 // dela da semana que passou, e a rodada mostra o que o plano pede nesta semana.
 export async function planoAprovado(licencaId) {
-  const { rows } = await q("SELECT inicio::text AS inicio, dados FROM planos WHERE licenca_id = $1 AND estado = 'aprovado' AND dados IS NOT NULL", [licencaId]);
+  const { rows } = await q("SELECT inicio::text AS inicio, dados, marcas FROM planos WHERE licenca_id = $1 AND estado = 'aprovado' AND dados IS NOT NULL", [licencaId]);
   return rows[0] || null;
 }
 async function estadoDoPlano(licencaId) {
@@ -136,9 +137,10 @@ async function estadoDoPlano(licencaId) {
 }
 // A semana do plano em que cai a rodada (a semana 1 é a do início do plano).
 const semanaNoPlano = (inicio, semana) => Math.round((Date.parse(semana) - Date.parse(isoData(inicio))) / (7 * 864e5)) + 1;
-const semanaDoPlanoEm = (pl, n) => pl?.dados?.semanas?.find((s) => s.semana === n) || null;
+const semanaDoPlanoEm = (pl, n) => naData(pl?.dados?.semanas?.find((s) => s.semana === n) || null, pl?.inicio);
 const donaDaAcao = (a, s) => a.ovelha || s.ovelha;
 export const FEITO = ["Feito", "Em parte…", "Não feito…"];
+const MARCADA = { texto: "Feito", prova: null, nao_sei: false, origem: "plano" };
 async function rodadaAtual(licencaId) {
   const { rows: [ult] } = await q(`SELECT ${COLS} FROM rodadas WHERE licenca_id = $1 ORDER BY semana DESC LIMIT 1`, [licencaId]);
   const hoje = segundaDe();
@@ -179,6 +181,8 @@ async function perguntasDe(licencaId, rodada, marco, pl = undefined) {
         id: a.id, agente: at[dona] ? dona : "shepherd", fase: "plano", tipo: "opcoes", opcoes: FEITO, prova: true,
         texto: `Semana ${s.semana} do plano: “${a.texto}”${a.quem ? ` (${a.quem}${a.ate ? `, ${a.ate}` : ""})` : ""}. Foi feito?`,
         acao: { ...a, ovelha: dona, semana: s.semana },
+        // Se o dono já marcou como feita durante a semana, a rodada já vem respondida.
+        marcada: comEstado(a, s, pl.marcas || {}).estado === "feito",
       });
     }
   }
@@ -202,6 +206,7 @@ async function leRodada(licencaId, rodada, marco, md) {
   const { rows: sug } = await q("SELECT agente, estado, itens FROM sugestoes WHERE rodada_id = $1", [rodada.id]);
   const chave = (r) => r.agente + "/" + (r.pergunta ?? r.id);
   const respostas = Object.fromEntries(resp.map((r) => [chave(r), r]));
+  for (const p of perguntas) if (p.marcada && !respostas[chave(p)]) respostas[chave(p)] = MARCADA;
   const sugestao = (p) => p.rascunho ? sug.find((s) => s.agente === p.agente && s.estado === "pronta")?.itens.find((i) => i.pergunta === p.id) || null : null;
   const faltam = perguntas.filter((p) => !respostas[chave(p)]).length;
   const semana = isoData(rodada.semana);
@@ -222,12 +227,13 @@ async function leRodada(licencaId, rodada, marco, md) {
 // O que a rodada mostra do plano: a semana de agora (o que o plano pede) e a que passou.
 function planoDaRodada(pl, semana) {
   const n = semanaNoPlano(pl.inicio, semana);
-  const ver = (s) => s && { semana: s.semana, inicio_br: dataBR(isoData(s.inicio)), foco: s.foco, ovelha: s.ovelha, acoes: s.acoes.map((a) => ({ ...a, ovelha: donaDaAcao(a, s) })) };
+  const hoje = hojeSP();
+  const ver = (s) => s && { semana: s.semana, inicio_br: dataBR(isoData(s.inicio)), foco: s.foco, ovelha: s.ovelha, acoes: s.acoes.map((a) => ({ ...comEstado(a, s, pl.marcas || {}, hoje), ovelha: donaDaAcao(a, s) })) };
   return { semana: n, total: pl.dados.semanas.length, manchete: pl.dados.manchete, agora: ver(semanaDoPlanoEm(pl, Math.max(1, n))), passou: ver(semanaDoPlanoEm(pl, n - 1)) };
 }
 const acaoMd = (a) => `- [${a.ovelha}] ${a.texto}${a.quem ? ` · quem: ${a.quem}` : ""}${a.ate ? ` · ${a.ate}` : ""}${a.prova ? ` · prova: ${a.prova}` : ""}`;
 
-const ORIGEM = { aceita: " [sugestão da ovelha, aceita pelo dono]", ajustada: " [sugestão da ovelha, ajustada pelo dono]", recusada: " [o dono recusou a sugestão da ovelha: não se aplica]" };
+const ORIGEM = { plano: " [o dono marcou como feito no plano, durante a semana]", aceita: " [sugestão da ovelha, aceita pelo dono]", ajustada: " [sugestão da ovelha, ajustada pelo dono]", recusada: " [o dono recusou a sugestão da ovelha: não se aplica]" };
 const linhaResposta = (p, r) => `- ${p.texto}\n  → ${r ? (r.nao_sei ? (p.sugere ? "NÃO SEI: é uma decisão do dono, e ele quer que você sugira. Sugira, deixando claro que é sugestão para ele confirmar" : "NÃO SEI (o dono vai perguntar a quem sabe)") : r.texto || "(em branco)") + (r.prova ? ` [${PROVAS[r.prova] || r.prova}]` : "") + (ORIGEM[r.origem] || "") : "(sem resposta)"}`;
 
 // ---------- As sugestões ao abrir a rodada ----------
@@ -308,7 +314,7 @@ ${passou.length ? `${slug ? "As suas ações" : "As ações"} da semana ${pr.pas
 ${agora.length ? `${slug ? "As suas ações" : "As ações"} desta semana (a ${pr.agora.semana}${pr.agora.foco ? `: ${pr.agora.foco}` : ""}):\n${agora.map(acaoMd).join("\n")}` : "Nenhuma ação" + (slug ? " sua" : "") + " nesta semana."}
 `;
   };
-  const r = (p) => resp.find((x) => x.agente === p.agente && x.pergunta === p.id);
+  const r = (p) => resp.find((x) => x.agente === p.agente && x.pergunta === p.id) || (p.marcada ? MARCADA : undefined);
   const empresa = licenca.cerebro?.empresa || licenca.empresa;
   const contexto = `<cerebro_da_empresa>\n${cerebroMd}\n\n${marcoMd(marco.dados)}\n</cerebro_da_empresa>`;
   const todas = ORDEM.map((s) => {
@@ -617,6 +623,8 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     await q(`INSERT INTO respostas (rodada_id, agente, pergunta, texto, prova, nao_sei, origem) VALUES ($1,$2,$3,$4,$5,$6,$7)
              ON CONFLICT (rodada_id, agente, pergunta) DO UPDATE SET texto = $4, prova = $5, nao_sei = $6, origem = $7, criado_em = now()`,
       [r.id, agente, pergunta, texto, prova, naoSei, origem]);
+    // A resposta de uma ação do plano também marca a ação no plano.
+    if (p.fase === "plano") await marcaAcao(req.licenca.id, p.acao, naoSei ? null : estadoDaResposta(texto));
     res.json({ ok: true, quem_sabe: naoSei ? paraQuemSabe(p) : null, sugere: naoSei && !!p.sugere });
   }));
 

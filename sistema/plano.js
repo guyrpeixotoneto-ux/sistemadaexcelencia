@@ -7,6 +7,7 @@ import { exige, limita } from "./auth.js";
 import { iaLigada, parteDoPlano, planoDoShepherd } from "./ia.js";
 import { leMarco, marcoMd, segundaDe } from "./motor.js";
 import { LIBERA } from "./perguntas.js";
+import { comEstado, marcaAcao, hojeSP as hojeAcoes, naData } from "./acoes.js";
 
 export const SEMANAS = 13;
 // A ordem do livro (Apêndice III): as sete entram nos 90 dias, uma de cada vez. Quem entrou não sai:
@@ -75,7 +76,7 @@ export function normalizaPlano(p, inicio) {
 export const planoParaIA = (d, nome = (s) => s) => JSON.stringify({ manchete: d.manchete, meta: d.meta, semanas: d.semanas.map((s) => ({ semana: s.semana, foco: s.foco, acoes: s.acoes.map(({ ovelha, texto, quem, ate, prova }) => ({ ovelha: nome(ovelha), texto, quem, ate, prova })) })) });
 
 async function lePlano(licencaId) {
-  const { rows } = await q(`SELECT estado, inicio::text AS inicio, dados, partes, conversa, erro, aprovado_em, atualizado_em FROM planos WHERE licenca_id = $1`, [licencaId]);
+  const { rows } = await q(`SELECT estado, inicio::text AS inicio, dados, partes, conversa, erro, aprovado_em, atualizado_em, marcas FROM planos WHERE licenca_id = $1`, [licencaId]);
   return rows[0] || null;
 }
 const preso = (p) => p?.estado === "preparando" && Date.now() - new Date(p.atualizado_em).getTime() > PRESO_MS;
@@ -152,7 +153,7 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
     const atual = await lePlano(licenca.id);
     if (atual?.estado === "preparando" && !preso(atual)) return false;
     const { rows: [g] } = await q(`INSERT INTO planos (licenca_id, estado, inicio) VALUES ($1, 'preparando', $2)
-             ON CONFLICT (licenca_id) DO UPDATE SET estado = 'preparando', inicio = $2, dados = NULL, partes = '{}'::jsonb, conversa = '[]'::jsonb,
+             ON CONFLICT (licenca_id) DO UPDATE SET estado = 'preparando', inicio = $2, dados = NULL, partes = '{}'::jsonb, conversa = '[]'::jsonb, marcas = '{}'::jsonb,
                erro = NULL, aprovado_em = NULL, geracao = planos.geracao + 1, atualizado_em = now() RETURNING geracao`, [licenca.id, inicioDoPlano()]);
     monta(licenca, g.geracao).catch(async (err) => {
       console.error("plano:", err?.status || "", err?.message);
@@ -178,7 +179,8 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
       inicio: p.inicio, inicio_br: ddmm(p.inicio), fim_br: ddmm(fim), semana_atual: semanaDoPlano(p.inicio),
       partes: p.partes || {},
       fases: base.fases.map((f) => ({ ...f, inicio_br: ddmm(somaDias(p.inicio, 7 * (f.de - 1))), fim_br: ddmm(somaDias(p.inicio, 7 * f.ate - 1)), foco: p.partes?.[f.ovelha]?.foco || "", objetivo: p.partes?.[f.ovelha]?.objetivo || "", acompanha: p.partes?.[f.ovelha]?.acompanha || "", pega_quando: p.partes?.[f.ovelha]?.pega_quando || "" })),
-      plano: p.dados ? { ...p.dados, semanas: p.dados.semanas.map((s) => ({ ...s, inicio_br: ddmm(s.inicio) })) } : null,
+      hoje: hojeAcoes(),
+      plano: p.dados ? { ...p.dados, semanas: p.dados.semanas.map((s) => naData(s, p.inicio)).map((s) => ({ ...s, inicio_br: ddmm(s.inicio), acoes: s.acoes.map((a) => ({ ...comEstado(a, s, p.marcas || {}), ovelha: a.ovelha || s.ovelha })) })) } : null,
       conversa: (p.conversa || []).map((m) => ({ papel: m.papel, texto: m.texto, mudou: !!m.mudou })),
       aprovado_em: p.aprovado_em,
     };
@@ -200,6 +202,17 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
   app.post("/api/plano/aprovar", exige, assincrono(async (req, res) => {
     const { rows } = await q("UPDATE planos SET estado = 'aprovado', aprovado_em = now(), atualizado_em = now() WHERE licenca_id = $1 AND estado = 'pronto' RETURNING 1", [req.licenca.id]);
     if (!rows[0]) return res.status(409).json({ erro: "Não há plano pronto para aprovar." });
+    res.json(await estadoPublico(req.licenca));
+  }));
+
+  // O dono marca uma ação do plano aprovado como feita (ou desmarca).
+  app.post("/api/plano/acao", exige, assincrono(async (req, res) => {
+    const p = await lePlano(req.licenca.id);
+    if (p?.estado !== "aprovado" || !p.dados) return res.status(409).json({ erro: "Aprove o plano antes de marcar as ações." });
+    const id = String(req.body?.id || "");
+    const a = p.dados.semanas.flatMap((s) => s.acoes).find((x) => x.id === id);
+    if (!a) return res.status(404).json({ erro: "Ação não encontrada." });
+    await marcaAcao(req.licenca.id, a, req.body?.feito === false ? null : "feito");
     res.json(await estadoPublico(req.licenca));
   }));
 
