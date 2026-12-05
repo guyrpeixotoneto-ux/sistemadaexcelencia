@@ -1,9 +1,10 @@
 // Banco do portal (Postgres). O schema é criado no boot, sem migração à parte.
 import pg from "pg";
 
+// No Replit, o banco Postgres do projeto já entrega a DATABASE_URL (com SSL).
 export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL || "postgres://localhost/rebanho",
-  ssl: process.env.DATABASE_SSL === "1" ? { rejectUnauthorized: false } : undefined,
+  ...(process.env.DATABASE_SSL === "1" ? { ssl: { rejectUnauthorized: false } } : {}),
   max: 10,
 });
 
