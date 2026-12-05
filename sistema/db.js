@@ -158,6 +158,9 @@ export async function criaSchema() {
     );
     -- De onde veio a resposta: escrita pelo dono (NULL), a sugestão aceita, ajustada ou recusada.
     ALTER TABLE respostas ADD COLUMN IF NOT EXISTS origem TEXT;
+    -- O resumo da semana em partes (manchete, decisões, sinais) e as respostas do dono às decisões.
+    ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS painel JSONB;
+    ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS decisoes JSONB NOT NULL DEFAULT '[]'::jsonb;
     -- A entrevista do Shepherd (o Começar em conversa): as mensagens, na ordem.
     CREATE TABLE IF NOT EXISTS entrevistas (
       licenca_id  INTEGER PRIMARY KEY REFERENCES licencas(id) ON DELETE CASCADE,

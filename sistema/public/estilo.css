@@ -1032,3 +1032,67 @@ details.caixa-cc p{margin:10px 0 0}
 .ov-plano-l p { margin: 0 0 4px; }
 
 @media (max-width:700px){.pl-tr{flex:1 1 22%!important}.pl-fase summary .pl-foco,.ov-plano .pl-foco{font-size:1.08rem}}
+
+/* A rodada sem plano: orienta a fazer o Plano da Excelência primeiro */
+.rd-passos-plano{list-style:none;padding:0;margin:18px 0 22px;display:grid;gap:10px;max-width:560px}
+.rd-passos-plano li{display:flex;gap:12px;align-items:center;color:var(--suave);font-size:15px}
+.rd-passos-plano b{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#fff;border:2px solid #d9d4f2;color:var(--suave);font-size:13px}
+.rd-passos-plano li.agora{color:var(--marinho);font-weight:600}.rd-passos-plano li.agora b{border-color:var(--indigo);color:var(--indigo)}
+.rd-passos-plano li.feito b{background:var(--indigo);border-color:var(--indigo);color:#fff}
+/* O plano da semana ao lado da rodada */
+.rd-plano h3{margin:6px 0 10px;font-size:16px;color:var(--marinho)}
+.rd-plano .ov-plano-cab a{font-size:13px;font-weight:600;color:var(--indigo);display:inline-flex;gap:5px;align-items:center;text-decoration:none}
+.rd-plano .ov-plano-l p{font-size:14.5px}
+/* O resumo da semana em partes */
+.rs{display:flex;flex-direction:column;gap:6px}
+.rs-topo{display:flex;gap:16px;align-items:center;margin:6px 0 18px}
+.rs-topo img{width:58px;height:58px;border-radius:50%;background:var(--t);object-fit:contain;flex:none}
+.rs-topo h1{margin:0;font-size:28px;line-height:1.2;color:var(--marinho);letter-spacing:-.01em}
+.rs-grade{display:grid;grid-template-columns:1.15fr 1fr;gap:24px;align-items:start}
+.rs-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rs-col h2{margin:6px 0 0;font-size:18px;color:var(--marinho);display:flex;align-items:center;gap:8px}
+.rs-n{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:var(--indigo);color:#fff;font-size:13px}
+.rs-dec{border-left:4px solid var(--indigo)}
+.rs-dec.feito{border-left-color:#1f9d6b;background:#f3fbf7}
+.rs-q{margin:0;font-size:16.5px;font-weight:650;color:var(--marinho);line-height:1.35}
+.rs-porque{margin:6px 0 0;color:var(--suave);font-size:14px}
+.rs-bts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.rs-livre{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.rs-livre[hidden]{display:none}
+.rs-livre textarea{width:100%;border:1px solid #d9d4f2;border-radius:12px;padding:10px 12px;font:inherit;resize:vertical}
+.rs-livre .btn{align-self:flex-end}
+.rs-resp{display:flex;gap:8px;align-items:center;margin-top:12px;color:#17734f;font-weight:600}
+.rs-resp span{flex:1}
+.rs-muda{background:none;border:0;color:var(--suave);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px}
+.rs-pronto{display:flex;gap:12px;align-items:center;color:#17734f;background:#f3fbf7}
+.rs-pronto svg{width:22px;height:22px;flex:none}
+.rs-pronto b{display:block;color:var(--marinho)}.rs-pronto span{font-size:14px;color:var(--suave)}
+.rs-sinais{padding:6px 18px}
+.rs-sinal{border-bottom:1px solid #eeeaf8;padding:12px 0}
+.rs-sinal:last-child{border-bottom:0}
+.rs-l{display:flex;gap:12px;align-items:flex-start}
+.rs-ic{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 13%,#fff)}
+.rs-l>div{flex:1;font-size:15px;color:var(--texto);line-height:1.4}
+.rs-l small{display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--c)}
+.rs-ver{background:none;border:0;color:var(--indigo);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:4px}
+.rs-det{display:none;margin:8px 0 0 42px;font-size:14px;color:var(--suave);white-space:pre-wrap}
+.rs-sinal.aberto .rs-det{display:block}
+.rs-prox-l{display:flex;gap:14px;align-items:flex-start}
+.rs-prox-l img{width:48px;height:48px;border-radius:14px;background:var(--lavanda);object-fit:contain;flex:none}
+.rs-prox-l p{margin:0 0 8px;font-size:14.5px}
+.rs-prox-l>div{flex:1}
+.rs-barra{height:8px;border-radius:999px;background:#ece9f8;overflow:hidden}
+.rs-barra i{display:block;height:100%;background:var(--indigo);border-radius:999px}
+.rs-prox small{display:block;margin-top:6px;color:var(--suave);font-size:13px}
+.rs-fila{display:flex;align-items:center;gap:6px;margin-top:14px;flex-wrap:wrap}
+.rs-fila img{width:30px;height:30px;border-radius:50%;background:var(--lavanda);object-fit:contain}
+.rs-fila img.vem{opacity:.55}
+.rs-cad{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#f1eff8;color:var(--apagado)}
+.rs-seta{width:10px;height:2px;background:#d9d4f2}
+.rs-links{display:grid;gap:10px}
+.rs-links .cartao{display:flex;justify-content:space-between;align-items:center;text-align:left;font:inherit;font-weight:600;color:var(--marinho);cursor:pointer;border:0;width:100%}
+.rs-completo .texto-md{font-size:14.5px}
+@media (max-width:900px){.rs-grade{grid-template-columns:1fr}.rs-topo h1{font-size:22px}.rs-topo img{width:46px;height:46px}}
+.pl-heroi .pl-erro{color:var(--vermelho);font-weight:600;margin:6px 0 24px}
+.ov-plano-cab a{white-space:nowrap}
+.rd-plano .ov-plano-cab{align-items:flex-start}

@@ -478,8 +478,19 @@ comBanco("API", () => {
       assert.deepEqual(mz.diagnostico, { rotina: 42, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 });
       assert.equal(mz.diagnostico_total, 62);
       assert.equal(mz.diagnostico_estagio, "Sincronização");
-      // Ao abrir a rodada, as ovelhas preparam as sugestões das perguntas de rascunho.
+      // Com a API ligada, a rodada parte do Plano da Excelência: sem plano aprovado, ela orienta a fazer o plano.
       let rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.deepEqual(rod, { sem_plano: true, plano: null, ia: true });
+      assert.equal((await chama("m", "POST", "/api/rodada/fechar", {})).status, 409);
+      assert.equal((await chama("m", "GET", "/api/motor")).corpo.sem_plano, true);
+      const { segundaDe } = await import("../motor.js");
+      const semanas = Array.from({ length: 13 }, (_, k) => ({ semana: k + 1, inicio: segundaDe(), foco: "", ovelha: "aurora-rotina", acoes: [] }));
+      await pool.query(`INSERT INTO planos (licenca_id, estado, inicio, dados, aprovado_em) SELECT id, 'aprovado', $1, $2, now() FROM licencas WHERE email = 'motor@teste.com'`,
+        [segundaDe(), JSON.stringify({ manchete: "Plano da Rita", meta: "", semanas })]);
+      assert.equal((await chama("m", "GET", "/api/motor")).corpo.sem_plano, false);
+      // Ao abrir a rodada, as ovelhas preparam as sugestões das perguntas de rascunho.
+      rod = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(rod.plano.semana, 1);
       assert.ok(rod.preparando.length > 0);
       for (let i = 0; i < 50 && rod.preparando.length; i++) {
         await new Promise((ok) => setTimeout(ok, 50));
@@ -541,7 +552,6 @@ comBanco("API", () => {
       assert.ok(ap.corpo.aprovada_em);
       assert.equal((await chama("m", "GET", "/api/ovelhas/aurora-rotina/entregas")).corpo.entregas.length, 1);
       // A rodada seguinte: a Aurora já entregou, então pergunta a semana (e não a montagem).
-      const { segundaDe } = await import("../motor.js");
       assert.match(segundaDe(new Date("2026-12-05T12:00:00Z")), /^2026-11-30$/);
       assert.equal(segundaDe(new Date("2026-12-07T02:00:00Z")), "2026-11-30"); // domingo à noite em Brasília
     } finally {
@@ -680,7 +690,12 @@ comBanco("API", () => {
         pedidos.push(b);
         const sys = b.system[0].text, msg = b.messages.at(-1).content;
         let texto;
-        if (/Cada uma monta a sua parte nas suas semanas/.test(sys)) {
+        if (/SUA SUGESTÃO/.test(sys)) texto = "```json\n{\"sugestoes\":[]}\n```";
+        else if (/RODADA DA SEMANA/.test(sys)) {
+          const shep = /Você fecha a rodada/.test(msg);
+          const painel = { manchete: "A rotina andou; falta o cliente", decisoes: [{ pergunta: "A Clara pode entrar já?", porque: "As ações dela estão no plano", opcoes: ["Sim", "Ainda não", "Outra data…", "sobra"] }, { pergunta: "" }], andou: { curto: "Notas no dia", detalhe: "3 de 3" }, travou: null, nao_pode_falhar: { curto: "" } };
+          texto = `Entrega.\n\n\`\`\`json\n${JSON.stringify({ propostas: [], engate: { pronto: false, motivo: "" }, ...(shep ? { painel } : {}) })}\n\`\`\``;
+        } else if (/Cada uma monta a sua parte nas suas semanas/.test(sys)) {
           if (/Você é a Mimosa/.test(sys)) { res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
           const [, de, ate = de] = msg.match(/as? semanas? (\d+)(?: a (\d+))?/);
           const semanas = [];
@@ -780,6 +795,47 @@ comBanco("API", () => {
       assert.ok(P.aprovado_em);
       assert.equal((await chama("e", "POST", "/api/plano/aprovar")).status, 409);
       assert.equal((await chama("e", "GET", "/api/motor")).corpo.plano, "aprovado");
+
+      // A rodada parte do plano. Antes de aprovar, ela orientava a aprovar; agora abre.
+      // O plano anda: esta rodada cai na semana 6, e confere as ações da semana 5.
+      const { segundaDe } = await import("../motor.js");
+      await pool.query("UPDATE planos SET inicio = $1::date - 35 WHERE licenca_id = (SELECT id FROM licencas WHERE email = 'entrevista@teste.com')", [segundaDe()]);
+      let R = (await chama("e", "GET", "/api/rodada")).corpo;
+      assert.equal(R.plano.semana, 6);
+      assert.equal(R.plano.passou.semana, 5);
+      assert.deepEqual(R.plano.agora.acoes.map((a) => a.ovelha), ["clara-cliente", "clara-cliente", "clara-cliente"]);
+      const doPlano = R.perguntas.filter((p) => p.fase === "plano");
+      assert.deepEqual(doPlano.map((p) => p.id), ["s5a1", "s5a2", "s5a3"]);
+      // A ação da Aurora, que está no time, é perguntada por ela; as da Clara, que ainda não entrou, pelo Shepherd.
+      assert.deepEqual(doPlano.map((p) => p.agente), ["shepherd", "aurora-rotina", "shepherd"]);
+      assert.match(doPlano[1].texto, /^Semana 5 do plano: “ação 5\.2” \(Paulo, até quarta\)\. Foi feito\?$/);
+      assert.equal(doPlano[0].acao.ovelha, "clara-cliente");
+      assert.deepEqual(doPlano[0].opcoes, ["Feito", "Em parte…", "Não feito…"]);
+      for (let i = 0; i < 40 && R.preparando.length; i++) { await new Promise((ok) => setTimeout(ok, 50)); R = (await chama("e", "GET", "/api/rodada")).corpo; }
+      for (const p of R.perguntas)
+        assert.equal((await chama("e", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: p.fase === "plano" ? (p.id === "s5a3" ? "Não feito: faltou o QR" : "Feito") : "Resposta " + p.id, prova: "prova" })).status, 200);
+      pedidos.length = 0;
+      assert.equal((await chama("e", "POST", "/api/rodada/fechar", {})).status, 202);
+      for (let i = 0; i < 60; i++) { R = (await chama("e", "GET", "/api/rodada")).corpo; if (R.estado === "fechada") break; await new Promise((ok) => setTimeout(ok, 50)); }
+      assert.equal(R.estado, "fechada", R.erro);
+      const fecha = pedidos.find((b) => /Você fecha a rodada/.test(b.messages[0].content)).messages[0].content;
+      assert.match(fecha, /## O Plano da Excelência \(aprovado pelo dono\): semana 6 de 13/);
+      assert.match(fecha, /Semana 5 do plano: “ação 5\.3”[^\n]*\n  → Não feito: faltou o QR \[com prova\]/);
+      assert.match(fecha, /As ações da semana 5[^\n]*\n- \[Clara\] ação 5\.1/);
+      assert.match(fecha, /As ações desta semana \(a 6: Semana 6\):\n- \[Clara\] ação 6\.1/);
+      assert.match(fecha, /"painel":\{"manchete"/);
+      const daAurora = pedidos.find((b) => /Você é a Aurora/.test(b.system[0].text)).messages[0].content;
+      assert.match(daAurora, /As suas ações da semana 5[^\n]*\n- \[Aurora\] ação 5\.2/);
+      assert.doesNotMatch(daAurora, /\[Clara\]/);
+      // O resumo em partes, cortado no tamanho da tela.
+      assert.deepEqual(R.painel, { manchete: "A rotina andou; falta o cliente", decisoes: [{ pergunta: "A Clara pode entrar já?", porque: "As ações dela estão no plano", opcoes: ["Sim", "Ainda não", "Outra data…"] }], andou: { curto: "Notas no dia", detalhe: "3 de 3" }, travou: null, nao_pode_falhar: null });
+      // O dono responde a decisão com um toque, muda e responde de novo.
+      assert.equal((await chama("e", "POST", "/api/rodada/decisao", { i: 3, resposta: "Sim" })).status, 404);
+      assert.equal((await chama("e", "POST", "/api/rodada/decisao", { i: 0, resposta: "Sim" })).corpo.decisoes[0].resposta, "Sim");
+      assert.deepEqual((await chama("e", "POST", "/api/rodada/decisao", { i: 0, resposta: "" })).corpo.decisoes, [null]);
+      await chama("e", "POST", "/api/rodada/decisao", { i: 0, resposta: "Outra data: em fevereiro" });
+      assert.equal((await chama("e", "GET", "/api/rodada")).corpo.decisoes[0].resposta, "Outra data: em fevereiro");
+      assert.equal((await chama("m", "POST", "/api/rodada/decisao", { i: 0, resposta: "x" })).status, 409);
       assert.equal((await chama("anon", "GET", "/api/plano")).status, 401);
     } finally {
       delete process.env.ANTHROPIC_API_KEY;
