@@ -1063,7 +1063,8 @@ async function telaRodada() {
 }
 
 const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
-const respostaTxt = (r) => (r.nao_sei ? "Não sei" : r.texto);
+// Numa decisão do dono (p.sugere), "Não sei" quer dizer: a ovelha sugere e eu confirmo.
+const respostaTxt = (r, p) => (!r.nao_sei ? r.texto : p.sugere ? `Não sei: ${ovelha(p.agente).nome}, sugira você` : "Não sei");
 
 function rodadaAberta(R, focoIdx = null) {
   const ps = R.perguntas;
@@ -1083,12 +1084,12 @@ function rodadaAberta(R, focoIdx = null) {
     const t = ovelha(p.agente);
     const q = `<div class="rd-m" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>${esc(p.texto)}</div></div>`;
     if (!p.resposta || k === atual) return q;
-    return q + `<div class="rd-m eu"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
+    return q + `<div class="rd-m eu"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
   }).join("");
   const naoSei = ps.filter((p) => p.quem_sabe);
   casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}${R.atrasada ? " · atrasada" : ""}</div>
     <h1>Algumas perguntas<br><span>sobre a semana.</span></h1>
-    <p>Responda do jeito que vier. Se não souber, toque em “Não sei”: a ovelha deixa a pergunta pronta para você mandar a quem sabe.</p>
+    <p>Responda do jeito que vier. Se não souber, toque em “Não sei”: a ovelha deixa a pergunta pronta para você mandar a quem sabe ou, quando a decisão é sua, sugere e você confirma.</p>
     <div class="rd-passos">${passos}<span class="tempo">${ps.length - R.faltam} de ${ps.length} respondidas</span></div></section>
     <div class="rd-grade">
       <div class="rd-chat"><div class="rd-msgs" id="msgs">${abertura}${bolhas}</div><div class="rd-resp" id="resp"></div></div>
@@ -1123,6 +1124,7 @@ function respostaDe(R, p, el) {
     try {
       const r = await api("/api/rodada/resposta", { method: "POST", body: { agente: p.agente, pergunta: p.id, ...corpo } });
       if (r.quem_sabe) aviso("Deixei a pergunta pronta ao lado, para mandar a quem sabe.");
+      if (r.sugere) aviso(`Combinado: ${maiuscula(oA(ovelha(p.agente)))} sugere na entrega, e você confirma.`);
       rodadaAberta(await api("/api/rodada"));
     } catch (e) { aviso(e.message); $$("button", el).forEach((b) => (b.disabled = false)); }
   };
@@ -1134,7 +1136,7 @@ function respostaDe(R, p, el) {
   };
   const valor = p.resposta && !p.resposta.nao_sei ? p.resposta.texto : "";
   const ajuda = p.ajuda ? `<small class="rd-ajuda">${esc(p.ajuda)}</small>` : "";
-  const nsei = `<button class="rd-op nsei" id="nsei">Não sei</button>`;
+  const nsei = `<button class="rd-op nsei" id="nsei">${p.sugere ? `Não sei: ${esc(ovelha(p.agente).nome)}, sugira você` : "Não sei"}</button>`;
   if (p.tipo === "opcoes") {
     el.innerHTML = `<div class="rd-ops">${p.opcoes.map((o, k) => `<button class="rd-op" data-o="${k}">${esc(o)}</button>`).join("")}${nsei}</div>${ajuda}<div id="det"></div>`;
     $$("[data-o]", el).forEach((b) => (b.onclick = () => {

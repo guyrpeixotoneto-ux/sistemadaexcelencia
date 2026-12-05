@@ -122,8 +122,9 @@ async function perguntasDe(licencaId, rodada, marco) {
   const lista = [];
   if (ant[0]) {
     const reuniao = [marco.reuniao_dia, marco.reuniao_hora].filter(Boolean).join(", ") || "a combinada";
+    const troca = (s) => s?.replace("{prioridade}", ant[0].prioridade || "a combinada").replace("{reuniao}", reuniao);
     for (const p of PERGUNTAS.shepherd.abre)
-      lista.push({ ...p, agente: "shepherd", fase: "abre", texto: p.texto.replace("{prioridade}", ant[0].prioridade || "a combinada").replace("{reuniao}", reuniao) });
+      lista.push({ ...p, agente: "shepherd", fase: "abre", texto: troca(p.texto), pergunte: troca(p.pergunte) });
   }
   for (const slug of ORDEM.slice(1)) {
     if (!at[slug]) continue;
@@ -144,13 +145,13 @@ async function leRodada(licencaId, rodada, marco, md) {
   return {
     id: rodada.id, semana, semana_br: dataBR(semana), atrasada: semana < segundaDe(), estado: rodada.estado, prioridade: rodada.prioridade,
     resumo_html: md(rodada.resumo || ""), erro: rodada.erro,
-    perguntas: perguntas.map((p) => ({ ...p, resposta: respostas[chave(p)] || null, quem_sabe: respostas[chave(p)]?.nao_sei ? paraQuemSabe(p.texto) : null })),
+    perguntas: perguntas.map((p) => ({ ...p, resposta: respostas[chave(p)] || null, quem_sabe: respostas[chave(p)]?.nao_sei ? paraQuemSabe(p) : null })),
     faltam,
     entregas: ORDEM.map((s) => ent.find((e) => e.agente === s)).filter(Boolean).map((e) => ({ ...e, html: md(e.texto) })),
   };
 }
 
-const linhaResposta = (p, r) => `- ${p.texto}\n  → ${r ? (r.nao_sei ? "NÃO SEI (o dono vai perguntar a quem sabe)" : r.texto || "(em branco)") + (r.prova ? ` [${PROVAS[r.prova] || r.prova}]` : "") : "(sem resposta)"}`;
+const linhaResposta = (p, r) => `- ${p.texto}\n  → ${r ? (r.nao_sei ? (p.sugere ? "NÃO SEI: é uma decisão do dono, e ele quer que você sugira. Sugira, deixando claro que é sugestão para ele confirmar" : "NÃO SEI (o dono vai perguntar a quem sabe)") : r.texto || "(em branco)") + (r.prova ? ` [${PROVAS[r.prova] || r.prova}]` : "") : "(sem resposta)"}`;
 
 // Fecha a rodada: cada ovelha ativa faz a sua entrega; o Shepherd junta e sugere a coisa mais importante da semana.
 export async function processaRodada({ C, licenca, rodadaId, cerebroMd }) {
@@ -422,7 +423,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     await q(`INSERT INTO respostas (rodada_id, agente, pergunta, texto, prova, nao_sei) VALUES ($1,$2,$3,$4,$5,$6)
              ON CONFLICT (rodada_id, agente, pergunta) DO UPDATE SET texto = $4, prova = $5, nao_sei = $6, criado_em = now()`,
       [r.id, agente, pergunta, texto, prova, naoSei]);
-    res.json({ ok: true, quem_sabe: naoSei ? paraQuemSabe(p.texto) : null });
+    res.json({ ok: true, quem_sabe: naoSei ? paraQuemSabe(p) : null, sugere: naoSei && !!p.sugere });
   }));
 
   app.post("/api/rodada/fechar", exige, assincrono(async (req, res) => {

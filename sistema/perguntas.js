@@ -124,5 +124,67 @@ export const PERGUNTAS = {
   },
 };
 
-// A pergunta pronta para o dono mandar a quem sabe, quando ele responde "Não sei".
-export const paraQuemSabe = (texto) => `Oi! Preciso de uma ajuda rápida para a nossa reunião da semana: ${texto.replace(/\{[^}]+\}/g, "").replace(/\s+/g, " ").trim()} Pode me responder até hoje à tarde? Obrigado!`;
+// "Não sei", de dois jeitos:
+// - a pergunta é de quem está no dia a dia: o dono ganha uma mensagem pronta, escrita para quem vai
+//   receber (a pergunta da rodada fala com o dono e, copiada, não faria sentido para a equipe);
+// - a pergunta é uma decisão do dono: não há a quem perguntar; a ovelha sugere e o dono confirma.
+const PARA_QUEM_SABE = {
+  "shepherd/prioridade": "Nesta semana, a gente combinou que o mais importante era “{prioridade}”. Andou? O que foi feito e o que travou?",
+  "shepherd/reuniao": "A nossa reunião semanal aconteceu nesta semana, no dia e na hora combinados?",
+  "aurora-rotina/lembrar": "O que você vê a equipe esquecendo de fazer, que alguém sempre precisa lembrar?",
+  "aurora-rotina/modelo": "Nas tarefas principais da sua área: quem faz, em que dia, a que horas, e como dá para saber que foi feita (uma foto, uma marcação, um registro)?",
+  "aurora-rotina/registro": "Me manda o resumo da semana do quadro (ou da planilha, ou do grupo): quantas tarefas eram, e quantas foram feitas no horário, com foto ou marcação?",
+  "aurora-rotina/criticas": "Nesta semana, alguma das tarefas que não podem falhar deixou de ser feita? Qual?",
+  "aurora-rotina/lembrete": "Nesta semana, você precisou lembrar alguém para alguma tarefa acontecer? Qual?",
+  "aurora-rotina/diaria": "A conversa de 15 minutos com a equipe aconteceu todos os dias nesta semana? Terminou com alguma coisa decidida?",
+  "mimosa-equipe/donos": "Nas tarefas importantes da sua área, quem é o responsável por cada uma hoje? Uma linha por tarefa: a tarefa e quem cuida.",
+  "mimosa-equipe/doencas": "Na sua área, tem alguém que faz tudo sozinho? Tem tarefa que ninguém sabe de quem é? Ou duas pessoas fazendo a mesma coisa?",
+  "mimosa-equipe/tamanho": "Quantas pessoas trabalham com a gente hoje, contando todo mundo?",
+  "mimosa-equipe/alerta": "Apareceu algum problema com a equipe nesta semana? Se apareceu, alguém já está resolvendo, e até quando?",
+  "mimosa-equipe/antes": "Alguém da equipe te contou um problema nesta semana, antes de ele virar crise? Qual?",
+  "mimosa-equipe/carga": "Tem alguém sobrecarregado nesta semana? Onde?",
+  "clara-cliente/canais": "Por onde chegam as reclamações dos clientes hoje? Balcão, WhatsApp, Google, telefone, outro?",
+  "clara-cliente/outras": "Nesta semana, chegou alguma reclamação de cliente por outro caminho (balcão, WhatsApp, Google, telefone)? Qual?",
+  "clara-cliente/retorno": "Os clientes que reclamaram e deixaram contato receberam uma resposta nossa?",
+  "clara-cliente/direto": "Algum cliente reclamou ou elogiou direto para você nesta semana? O que disse?",
+  "firmina-acoes/inventario": "O que ficou combinado com você e ainda não foi feito? Pode mandar tudo, do jeito que estiver anotado.",
+  "firmina-acoes/feitas": "Das tarefas combinadas com você, quais foram feitas nesta semana? Me manda a prova de cada uma (uma foto, um registro).",
+  "firmina-acoes/atrasadas": "Das tarefas combinadas com você que atrasaram: o que impediu, que ajuda falta e qual o novo prazo?",
+  "firmina-acoes/voltou": "Algum problema que a gente achava resolvido voltou a aparecer nesta semana? Qual?",
+  "dolly-padrao/melhor": "Na sua opinião, quem faz melhor a tarefa mais importante daqui? Pelo resultado, não pelo tempo de casa.",
+  "dolly-padrao/extracao": "Você pode me contar, passo a passo, como você faz essa tarefa? Pode ser por áudio.",
+  "dolly-padrao/novato": "Você conseguiu fazer a tarefa só lendo o passo a passo? Em que ponto se enrolou?",
+  "dolly-padrao/duas": "Vocês conferiram o mesmo trabalho usando o passo a passo. Chegaram à mesma conclusão? Onde deu diferente?",
+  "dolly-padrao/melhoria": "Nesta semana, alguém fez de um jeito diferente do passo a passo, e deu certo? O quê?",
+  "dolly-padrao/terceira": "O que você precisou me perguntar mais de uma vez nas últimas semanas, que poderia virar uma regra escrita?",
+  "dolly-padrao/uso": "O passo a passo está sendo usado no dia a dia? Me manda uma foto ou um registro de quando foi usado.",
+  "lupita-auditoria/notas": "Me manda as notas das conferências da semana: item por item, 0 (não fez), 1 (fez em parte) ou 3 (fez completo), com as fotos.",
+  "lupita-auditoria/reconferiu": "O que foi corrigido depois da conferência foi conferido de novo, para ver se ficou certo?",
+  "lupita-auditoria/viu": "Nas conferências desta semana, você viu alguma coisa fora do combinado? O quê?",
+  "estrela-meta/fonte": "De onde sai o número de cada dia (caixa, sistema ou planilha)? Quem anota, e a que horas?",
+  "estrela-meta/lancado": "Me manda os números de cada dia desta semana, do jeito que foram anotados.",
+  "estrela-meta/alavanca": "A tarefa que mais ajuda na nossa meta foi feita nesta semana? Me manda a prova.",
+};
+// As decisões do dono: no "Não sei", a ovelha sugere na entrega e o dono confirma.
+const A_OVELHA_SUGERE = new Set([
+  "aurora-rotina/poucas", "aurora-rotina/onde", "mimosa-equipe/proxima", "mimosa-equipe/conversas",
+  "clara-cliente/momento", "clara-cliente/quem", "firmina-acoes/gestao", "lupita-auditoria/quem", "lupita-auditoria/quando",
+  "estrela-meta/meta", "estrela-meta/certa",
+]);
+// A diária da Aurora existe nas duas fases: na montagem é uma decisão (que horário), toda semana é um fato.
+// A alavanca da Estrela também: na montagem é decisão, toda semana é fato.
+for (const [agente, fases] of Object.entries(PERGUNTAS))
+  for (const [fase, lista] of Object.entries(fases))
+    for (const p of lista) {
+      const k = `${agente}/${p.id}`;
+      const decisao = A_OVELHA_SUGERE.has(k) || (fase === "montagem" && ["aurora-rotina/diaria", "estrela-meta/alavanca"].includes(k));
+      if (decisao) p.sugere = true;
+      else p.pergunte = PARA_QUEM_SABE[k];
+    }
+
+// A pergunta pronta para o dono mandar a quem sabe. Numa decisão do dono, não há mensagem: a ovelha sugere.
+export function paraQuemSabe(p) {
+  if (p.sugere) return null;
+  const texto = (p.pergunte || p.texto).replace(/\{[^}]+\}/g, "").replace(/“\s*”/g, "o que a gente combinou").replace(/\s+/g, " ").trim();
+  return `Oi! Uma ajuda rápida para a nossa reunião da semana: ${texto} Pode me responder até hoje à tarde? Obrigado!`;
+}

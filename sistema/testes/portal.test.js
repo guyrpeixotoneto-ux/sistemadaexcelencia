@@ -48,6 +48,17 @@ describe("conteúdo", () => {
   test("seis etapas de instalação por agente", () => {
     for (const a of C.agentes) assert.equal(etapas(a).length, 6);
   });
+
+  test("toda pergunta da rodada tem a mensagem para quem sabe, ou é uma decisão que a ovelha sugere", async () => {
+    const { PERGUNTAS, paraQuemSabe } = await import("../perguntas.js");
+    for (const [agente, fases] of Object.entries(PERGUNTAS))
+      for (const lista of Object.values(fases))
+        for (const p of lista) {
+          assert.ok(p.sugere || p.pergunte, `${agente}/${p.id} sem mensagem para quem sabe`);
+          if (p.sugere) assert.equal(paraQuemSabe(p), null);
+          else assert.doesNotMatch(paraQuemSabe(p), /\{|\}/);
+        }
+  });
 });
 
 const comBanco = process.env.DATABASE_URL ? describe : describe.skip;
@@ -298,7 +309,12 @@ comBanco("API", () => {
     assert.equal((await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "inventada", texto: "x" })).status, 404);
     assert.equal((await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "lembrar", texto: "  " })).status, 400);
     const ns = await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "lembrar", nao_sei: true });
-    assert.match(ns.corpo.quem_sabe, /Preciso de uma ajuda rápida/);
+    // A mensagem para quem sabe é escrita para a equipe, não é a pergunta feita ao dono.
+    assert.match(ns.corpo.quem_sabe, /^Oi! Uma ajuda rápida[\s\S]*equipe esquecendo/);
+    // Numa decisão do dono, não há mensagem: a ovelha sugere.
+    const sug = await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "poucas", nao_sei: true });
+    assert.equal(sug.corpo.quem_sabe, null);
+    assert.equal(sug.corpo.sugere, true);
     assert.equal((await chama("m", "POST", "/api/rodada/fechar", {})).status, 400);
     for (const p of rod.corpo.perguntas)
       await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta de " + p.id, prova: "visto" });
