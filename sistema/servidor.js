@@ -384,6 +384,15 @@ export { app };
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await criaSchema();
   const porta = Number(process.env.PORT || 3000);
-  app.listen(porta, () => console.log(`Rebanho do Shepherd em http://localhost:${porta} · IA ${iaLigada() ? "ligada (" + MODELO + ")" : "desligada"}`));
+  // No Express 5, o erro de listen (ex.: porta ocupada) chega no callback: sem tratar, o processo sai calado.
+  app.listen(porta, "0.0.0.0", (erro) => {
+    if (erro) {
+      console.error(erro.code === "EADDRINUSE"
+        ? `A porta ${porta} já está em uso: o portal já está rodando em outro terminal. Pare o outro (Ctrl+C ou pkill -f "node servidor.js") e rode de novo.`
+        : `Não deu para abrir a porta ${porta}: ${erro.message}`);
+      process.exit(1);
+    }
+    console.log(`Rebanho do Shepherd em http://localhost:${porta} · IA ${iaLigada() ? "ligada (" + MODELO + ")" : "desligada"}`);
+  });
   process.on("SIGTERM", () => pool.end().then(() => process.exit(0)));
 }
