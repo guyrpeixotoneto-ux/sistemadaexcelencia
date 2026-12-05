@@ -15,8 +15,9 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    Shepherd e a Aurora entram no time.
 2. **Rodada da semana** (`/rodada`): toda segunda, cada ovelha ativa faz as
    perguntas dela (`perguntas.js`: as de montagem na primeira rodada depois de
-   ativada, as de toda semana depois). "Não sei" deixa a pergunta pronta para
-   mandar a quem sabe. Algumas perguntas pedem "Eu vi / Me contaram / Tenho
+   ativada, as de toda semana depois). "Não sei" numa pergunta de fato deixa
+   uma mensagem pronta para mandar a quem sabe; numa decisão do dono, a ovelha
+   sugere na entrega e o dono confirma. Algumas perguntas pedem "Eu vi / Me contaram / Tenho
    prova". Ao fechar, cada ovelha faz a sua entrega (`entregaDaRodada` em
    `ia.js`) e o Shepherd resume a semana e sugere a coisa mais importante.
    Sem a chave da API, a rodada fecha guardando as respostas.
@@ -41,28 +42,24 @@ aprovadas e o critério de cada ovelha em palavras simples) e no fim de
   código de ativação (ele cria a senha). **Esqueceu a senha:** pede um código
   novo em `/esqueci` (chega por e-mail, com o Resend ligado) ou ao suporte, e usa
   o mesmo caminho do primeiro acesso.
-- **Painel:** a saudação, os números (agentes instalados, etapas, cérebro,
-  materiais), o próximo agente a instalar, o rebanho e a biblioteca.
-- **Cérebro da empresa (Inicialização):** os 6 blocos da entrevista do Shepherd
-  (`skills/shepherd/cerebro.md`). As respostas viram o `CEREBRO.md` no formato
-  da skill, com PREENCHER onde faltou dado. Um cérebro para os oito agentes.
-- **Cada agente** (Shepherd e as 7 ovelhas), com 10 abas:
+- **Painel:** a saudação, o Motor da semana (a rodada ou o Começar), a próxima
+  ovelha a entrar, o pasto do time, o convite para o Cloone e a biblioteca.
+- **Começar, Rodada da semana e Seu time:** ver a seção acima.
+- **Minha empresa:** o cérebro dos agentes. O básico vem do Começar; os blocos
+  opcionais da entrevista do Shepherd (`skills/shepherd/cerebro.md`) ficam aqui.
+  As respostas viram o `CEREBRO.md` no formato da skill.
+- **Materiais:** os 12 materiais do Drive (versão em vigor, com leitor de PDF),
+  os 9 modelos em branco, o pacote completo e, como opcional, as 8 skills com o
+  guia de instalação.
+- **Usar no seu Claude (opcional, `/rebanho` e `/agentes/<slug>`):** para quem
+  quer as ovelhas também no próprio Claude. Cada agente tem três abas:
 
-| Aba | De onde vem |
+| Aba | O que tem |
 |---|---|
-| Visão Geral | abertura da skill, descrição, rito e o mapa das entregas (§3.1 do Shepherd); fluxo do sistema |
-| Arquitetura | as seções "Função N" da skill (no Shepherd, as seções numeradas), venenos e regras |
-| Inicialização | o formulário do cérebro |
-| Core | a skill + o CEREBRO.md da empresa, com as variáveis pendentes, copiar e baixar |
-| Conversar | o agente respondendo dentro do portal, pela API do Claude (só com chave; ver abaixo) |
-| Como Instalar | 6 etapas guiadas para o Claude.ai, salvas por licença; caixa para o Claude Code |
-| Primeiro Teste | 3 prompts por agente (`PRIMEIRO_TESTE` em `conteudo.js`) |
-| Exemplos | o `exemplo-padaria-trigo-bom.md` da skill |
-| Templates | o .zip da skill, o CEREBRO.md, os modelos da ovelha e os materiais dela |
-| Resultado Esperado | critério de engate e sinal (tabela dos 90 dias do Shepherd) e a entrega para o próximo |
+| Instalar no Claude | 6 etapas guiadas para o Claude.ai, salvas por licença |
+| Usar | Conversar (pela API do Claude, só com chave), Primeiro teste (`PRIMEIRO_TESTE` em `conteudo.js`) e Exemplos (o `exemplo-padaria-trigo-bom.md` da skill) |
+| Entender | Visão geral, Como trabalha (as seções "Função N" da skill), Arquivos e modelos, Resultado esperado |
 
-- **Materiais e modelos:** os 12 materiais do Drive (versão em vigor, com
-  leitor de PDF), os 9 modelos em branco, as 8 skills e o pacote completo.
 - **Licenças** (só para os e-mails de `ADMIN_EMAILS`): criar licença, gerar
   código novo, suspender e reativar.
 
@@ -100,7 +97,7 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `NODE_ENV=production` | cookie de sessão só em HTTPS |
 | `PORT` | porta (padrão 3000) |
 | `SUPORTE` | e-mail mostrado em "Esqueceu sua senha?" |
-| `ANTHROPIC_API_KEY` | liga a aba Conversar. Sem ela, a aba manda o cliente instalar no Claude dele |
+| `ANTHROPIC_API_KEY` | liga as entregas da rodada e a aba Conversar. Sem ela, a rodada fecha guardando as respostas |
 | `CLAUDE_MODEL` | modelo da conversa (padrão `claude-opus-5-5`) |
 | `LIMITE_MENSAGENS_MES` | mensagens por licença por mês na aba Conversar (padrão 300) |
 | `ASAAS_WEBHOOK_TOKEN` | liga a venda pelo Asaas: o mesmo token que você põe no webhook do Asaas |
@@ -127,7 +124,7 @@ exemplo tem de 30 a 50 mil caracteres por agente; com o cache, a primeira
 mensagem de uma conversa custa mais e as seguintes bem menos. O limite mensal
 por licença (`LIMITE_MENSAGENS_MES`) segura o custo; acompanhe o gasto no
 console da Anthropic antes de abrir para muitos clientes. Sem a chave, o
-portal funciona inteiro como portal de instalação.
+portal funciona, mas as ovelhas não fazem as entregas da rodada.
 
 ## Hospedar no Replit
 

@@ -69,7 +69,7 @@ export function emailDoCodigo({ nome, email, codigo, portal, motivo = "compra" }
     compra ? "Crie a sua senha. Pronto: você já entra no portal." : "Crie a senha nova. A antiga deixa de valer.",
   ];
   const fim = compra
-    ? "O código vale 14 dias. Lá dentro, comece por Minha empresa: são 5 perguntas e o Shepherd fica liberado."
+    ? "O código vale 14 dias. Lá dentro, clique em Começar: o básico da empresa e o problema que mais custa hoje, uns 10 minutos. Não precisa instalar nada."
     : "O código vale 14 dias. Se não foi você que pediu, ignore este e-mail: a sua senha continua a mesma.";
   const texto = `${ola}\n\n${abertura}\n\n${passos.map((p, i) => `${i + 1}. ${p}`).join("\n")}\n\n${fim}\n\nDúvidas? É só responder este e-mail.\n\nRebanho do Shepherd · Método da Excelência · Cloone`;
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1d1b2e;line-height:1.55">

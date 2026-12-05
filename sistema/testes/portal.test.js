@@ -48,6 +48,17 @@ describe("conteúdo", () => {
   test("seis etapas de instalação por agente", () => {
     for (const a of C.agentes) assert.equal(etapas(a).length, 6);
   });
+
+  test("toda pergunta da rodada tem a mensagem para quem sabe, ou é uma decisão que a ovelha sugere", async () => {
+    const { PERGUNTAS, paraQuemSabe } = await import("../perguntas.js");
+    for (const [agente, fases] of Object.entries(PERGUNTAS))
+      for (const lista of Object.values(fases))
+        for (const p of lista) {
+          assert.ok(p.sugere || p.pergunte, `${agente}/${p.id} sem mensagem para quem sabe`);
+          if (p.sugere) assert.equal(paraQuemSabe(p), null);
+          else assert.doesNotMatch(paraQuemSabe(p), /\{|\}/);
+        }
+  });
 });
 
 const comBanco = process.env.DATABASE_URL ? describe : describe.skip;
@@ -112,17 +123,21 @@ comBanco("API", () => {
     assert.equal(r.corpo.agentes[0].liberado, false);
     assert.equal((await chama("c", "POST", "/api/agentes/shepherd/etapas/abrir", { feito: true })).status, 403);
     await chama("c", "PUT", "/api/cerebro", { dados: { empresa: "Padaria X", o_que_fazemos: "Pão", quem_servimos: "O bairro", promessa: "Pão quente", cadeiras: "Gerente · Ana · abrir" } });
+    // Só o básico da empresa ainda não põe ninguém no time.
     const r1 = await chama("c", "GET", "/api/rebanho");
     assert.equal(r1.corpo.proximo, "shepherd");
-    assert.equal(r1.corpo.agentes[0].liberado, true);
-    assert.equal(r1.corpo.agentes[1].liberado, false);
-    assert.equal((await chama("c", "POST", "/api/agentes/aurora-rotina/etapas/abrir", { feito: true })).status, 403);
+    assert.equal(r1.corpo.agentes[0].liberado, false);
+    assert.equal((await chama("c", "POST", "/api/agentes/shepherd/etapas/abrir", { feito: true })).status, 403);
+    // O ponto de partida põe o Shepherd e a Aurora no time; instalar no Claude não libera mais ninguém.
+    await chama("c", "PUT", "/api/marco-zero", { dados: { escopo: "Toda", dor: "Perda", dor_numero: "4%", processo: "Fornada", reuniao_dia: "Segunda", reuniao_hora: "8h" } });
     for (const e of ["abrir", "baixar", "enviar", "projeto", "cerebro", "testar"]) await chama("c", "POST", `/api/agentes/shepherd/etapas/${e}`, { feito: true });
     const r2 = await chama("c", "GET", "/api/rebanho");
     assert.equal(r2.corpo.instalados, 1);
     assert.equal(r2.corpo.proximo, "aurora-rotina");
+    assert.equal(r2.corpo.agentes[0].liberado, true);
     assert.equal(r2.corpo.agentes[1].liberado, true);
     assert.equal(r2.corpo.agentes[2].liberado, false);
+    assert.equal((await chama("c", "POST", "/api/agentes/mimosa-equipe/etapas/abrir", { feito: true })).status, 403);
     const ag = await chama("c", "GET", "/api/agentes/mimosa-equipe");
     assert.equal(ag.corpo.liberado, false);
     assert.equal(ag.corpo.passo, 4);
@@ -298,7 +313,12 @@ comBanco("API", () => {
     assert.equal((await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "inventada", texto: "x" })).status, 404);
     assert.equal((await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "lembrar", texto: "  " })).status, 400);
     const ns = await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "lembrar", nao_sei: true });
-    assert.match(ns.corpo.quem_sabe, /Preciso de uma ajuda rápida/);
+    // A mensagem para quem sabe é escrita para a equipe, não é a pergunta feita ao dono.
+    assert.match(ns.corpo.quem_sabe, /^Oi! Uma ajuda rápida[\s\S]*equipe esquecendo/);
+    // Numa decisão do dono, não há mensagem: a ovelha sugere.
+    const sug = await chama("m", "POST", "/api/rodada/resposta", { agente: "aurora-rotina", pergunta: "poucas", nao_sei: true });
+    assert.equal(sug.corpo.quem_sabe, null);
+    assert.equal(sug.corpo.sugere, true);
     assert.equal((await chama("m", "POST", "/api/rodada/fechar", {})).status, 400);
     for (const p of rod.corpo.perguntas)
       await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta de " + p.id, prova: "visto" });
