@@ -232,6 +232,7 @@ repositório (`materiais/` e `arquivos/`), então o servidor não precisa de Pyt
 | `db.js` | Postgres e o schema |
 | `ia.js` | a conversa e as entregas da rodada pela API do Claude |
 | `acoes.js` | as ações do plano no dia a dia: o prazo, a marca de feito e o atraso |
+| `scripts/auditoria-ia.mjs` | a auditoria com a IA de verdade: uma empresa fictícia (pequena, média ou grande) passa por todas as etapas, com um dono simulado, num schema separado do banco que é apagado no fim, sem e-mail. Grava o relatório em `auditoria-ia/` |
 | `jornada.js` | o caminho dos clientes no admin: a etapa de cada conta (ativou, Começar, plano aprovado, rodadas), quem parou (10 dias sem entrar ou sem fechar rodada) e o funil |
 | `dependencias.js` | o que o método diz de cada engrenagem, com a fonte (livro e skills): o Critério de Engate literal, as partes, o tipo de regra, o sinal de manutenção e as dependências em três classes (para começar, para o critério, de desempenho). A `LIBERA` e os prompts saem daqui |
 | `plano.js` | o Plano da Excelência: as partes das ovelhas, o plano de 13 semanas, o ajuste e a aprovação |
