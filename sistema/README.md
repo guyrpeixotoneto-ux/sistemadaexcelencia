@@ -28,6 +28,23 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    completo, o Shepherd encerra e o Shepherd e a Aurora entram no time. O
    formulário continua em `/comecar?formulario` e em Minha empresa, para corrigir;
    sem a chave da API, o Começar é só o formulário.
+
+   **O Plano da Excelência** (`/plano`, `plano.js`, `parteDoPlano` e `planoDoShepherd`
+   em `ia.js`, tabela `planos`): terminado o Começar, o Shepherd pede a cada ovelha
+   dos 90 dias a sua parte (Aurora nas semanas 1 a 4, Mimosa de 5 a 8, Clara de 9 a
+   13), todas ao mesmo tempo, e costura um plano só: 13 semanas, até 3 ações por
+   semana, cada uma com quem faz, até quando e a prova. Firmina, Dolly, Lupita e
+   Estrela ficam para depois dos 90 dias. As datas são previsões: a próxima ovelha
+   só entra quando a anterior pegou. O dono ajusta conversando com o Shepherd
+   (escrevendo ou falando) e aprova. Depois da entrevista, o plano começa sozinho;
+   quem fez o Começar pelo formulário monta pelo botão em `/plano`.
+
+   **Recomeçar** (`ciclos.js`, tabela `ciclos`): em Minha empresa, o dono começa um
+   ciclo novo do zero (nova entrevista, novo plano, o time de volta à Aurora). Antes
+   de limpar, o que foi feito (cérebro, Marco Zero, entrevista, plano, rodadas e
+   entregas) fica guardado em Ciclos anteriores, para consultar. Os links de
+   pesquisa e as conversas continuam. O admin faz o mesmo em Licenças, para testar
+   do zero.
 2. **Rodada da semana** (`/rodada`): toda segunda, cada ovelha ativa faz as
    perguntas dela (`perguntas.js`: as de montagem na primeira rodada depois de
    ativada, as de toda semana depois). "Não sei" numa pergunta de fato deixa
@@ -185,6 +202,8 @@ repositório (`materiais/` e `arquivos/`), então o servidor não precisa de Pyt
 | `auth.js` | scrypt, códigos de ativação, sessões (cookie com token aleatório, guardado como sha256), limite de tentativas |
 | `db.js` | Postgres e o schema |
 | `ia.js` | a conversa e as entregas da rodada pela API do Claude |
+| `plano.js` | o Plano da Excelência: as partes das ovelhas, o plano de 13 semanas, o ajuste e a aprovação |
+| `ciclos.js` | recomeçar do zero, guardando o ciclo anterior |
 | `entrevista.js` | o Começar em conversa: a entrevista do Shepherd, que preenche o cérebro e o Marco Zero |
 | `motor.js` | Começar (Marco Zero), o time, a rodada, as entregas, as pesquisas por link e os lembretes |
 | `perguntas.js` | as perguntas da rodada de cada ovelha e o que libera a próxima |
