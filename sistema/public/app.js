@@ -54,6 +54,7 @@ const I = {
   busca: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   seta: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   formulario: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
+  cartao: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>',
   plano: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>',
   pessoa: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
@@ -115,6 +116,7 @@ async function rota() {
     if (p === "/cerebro") return await telaCerebroGeral();
     if (p === "/materiais") return await telaMateriais();
     if (p === "/admin" && estado.eu.admin) return await telaAdmin();
+    if (p === "/conta") return await telaConta();
     const m = p.match(/^\/agentes\/([a-z-]+)(?:\/([a-z-]+))?(?:\/([a-z-]+))?$/);
     if (m) return await telaAgente(m[1], m[2], m[3]);
     ir("/", true);
@@ -233,7 +235,8 @@ function casca(html, ativo = "") {
         ${m?.marco.feito ? nav("/rodada", I.rodada, "Rodada da semana", "rodada", seloRodada(m)) : nav("/comecar", I.rodada, "Começar", "comecar", `<span class="rd-selo">agora</span>`)}
         ${nav(m?.marco.feito ? "/comecar" : "/cerebro", I.cerebro, "Minha empresa", m?.marco.feito ? "comecar" : "cerebro")}
         ${nav("/materiais", I.livro, "Materiais", "materiais")}
-        ${eu.admin ? nav("/admin", I.chave, "Licenças", "admin") : ""}
+        ${nav("/conta", I.cartao, "Minha assinatura", "conta")}
+        ${eu.admin ? nav("/admin", I.chave, "Administração", "admin") : ""}
       </nav>
       ${m ? `<div class="nav-titulo" id="jor-titulo">${tituloTime(m)}</div><nav class="nav jor" id="jor">${timeNav(m, ativo)}</nav>
       <div class="nav-titulo">OPCIONAL</div><nav class="nav">${nav("/rebanho", I.claude, "Usar no seu Claude", "rebanho")}</nav>` : ""}
@@ -267,6 +270,7 @@ function indiceBusca() {
     { tipo: "Página", titulo: "Painel", href: "/" },
     { tipo: "Página", titulo: "Minha empresa (o cérebro dos agentes)", href: "/cerebro" },
     { tipo: "Página", titulo: "Materiais", href: "/materiais" },
+    { tipo: "Página", titulo: "Minha assinatura (plano e uso do mês)", href: "/conta" },
     estado.motor?.marco?.feito ? { tipo: "Página", titulo: "Rodada da semana", href: "/rodada" } : { tipo: "Página", titulo: "Começar", href: "/comecar" },
     { tipo: "Página", titulo: "Usar no seu Claude (opcional)", href: "/rebanho", fraco: true },
   ];
@@ -379,6 +383,37 @@ function ligaMateriais() {
     m.addEventListener("click", (ev) => { if (ev.target === m || ev.target.closest("[data-fechar]")) m.remove(); });
     document.body.append(m);
   }));
+}
+
+// ---------- Minha assinatura ----------
+async function telaConta() {
+  const c = await api("/api/conta"), f = c.franquia;
+  const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
+  const prox = new Date(); prox.setMonth(prox.getMonth() + 1, 1);
+  const volta = prox.toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
+  const barra = (rot, usado, total, extra = "") => `<div class="ct-uso"><div class="ct-uso-t"><b>${rot}</b><span>${total === null ? "sem limite" : `${usado} de ${total}`}</span></div>
+    ${total === null ? "" : `<div class="ct-barra${usado >= total ? " fim" : usado >= Math.ceil(total * 0.8) ? " quase" : ""}"><i style="width:${pct(usado, total)}%"></i></div>`}${extra}</div>`;
+  const mudar = c.admin ? `<a class="btn sec" href="/admin" data-ir>Abrir a Administração ${I.seta}</a>` : c.contato ? `<a class="btn sec" href="${esc(c.contato)}" target="_blank" rel="noopener">${c.plano ? "Mudar de plano" : "Escolher um plano"} ${I.seta}</a>` : "";
+  const pacote = f.pacote?.url && f.limite !== null ? `<a class="btn" href="${esc(f.pacote.url)}" target="_blank" rel="noopener">Comprar +${f.pacote.conversas} conversas por R$ ${f.pacote.preco}</a>` : "";
+  const planos = Object.entries(c.planos).map(([k, p]) => `<div class="ct-pl${c.plano?.slug === k ? " atual" : ""}">
+      ${c.plano?.slug === k ? '<span class="ct-selo">Seu plano</span>' : ""}<b>${esc(p.nome)}</b><span class="ct-preco">R$ ${p.preco}<small>/mês</small></span>
+      <ul><li>${I.check}${p.conversas} conversas por mês</li><li>${I.check}Plano remontado até ${p.refazer} vezes no mês</li>${k === "rede" ? `<li>${I.check}Implantação guiada e um encontro por mês com um especialista</li>` : ""}</ul></div>`).join("");
+  casca(`<section class="heroi"><div class="kick">Minha assinatura</div><h1>${c.plano ? `Plano ${esc(c.plano.nome)}` : c.admin ? "Conta de administração" : "Sem plano escolhido"}<br><span>${c.admin ? "sem limite de uso." : "e o uso deste mês."}</span></h1>
+    <p>${c.admin ? "Como administrador, você não tem limite de conversas nem de remontagens. O plano e o uso de cada cliente estão na Administração." : `O Começar, a primeira montagem do plano e a rodada da semana não contam. As conversas e as remontagens voltam no dia ${volta}.`}</p></section>
+    <div class="ct-grade">
+      <div class="cartao ct-cartao"><span class="kick">Uso deste mês</span>
+        ${barra("Conversas com as ovelhas", f.usadas, f.limite, f.extras ? `<small class="ct-nota">Inclui ${f.extras} conversas extras deste mês.</small>` : "")}
+        ${barra("Montagens do plano", f.refeitos, f.refazer)}
+        <p class="ct-nota">Cada conversa vale até ${f.por_conversa} mensagens suas. Para conversar sem limite, use as ovelhas no seu Claude.</p>
+        <div class="ct-acoes">${pacote}<a class="btn fantasma" href="/rebanho" data-ir>Usar no seu Claude ${I.seta}</a></div></div>
+      <div class="cartao ct-cartao"><span class="kick">A sua licença</span>
+        <dl class="ct-dados"><dt>Plano</dt><dd>${c.plano ? `${esc(c.plano.nome)} · R$ ${c.plano.preco}/mês` : c.admin ? "Administração" : "Sem plano (50 conversas e 5 montagens por mês)"}</dd>
+          <dt>E-mail</dt><dd>${esc(c.email)}</dd>${c.empresa ? `<dt>Empresa</dt><dd>${esc(c.empresa)}</dd>` : ""}
+          <dt>Válida até</dt><dd>${c.validade ? dataLonga(c.validade) : "Enquanto a assinatura estiver ativa"}</dd></dl>
+        ${mudar ? `<div class="ct-acoes">${mudar}</div>` : ""}</div>
+    </div>
+    <div class="titulo-sec"><div><span class="kick">Os planos</span><h2>Todos têm o Shepherd e as sete ovelhas</h2></div></div>
+    <div class="ct-planos">${planos}</div>`, "conta");
 }
 
 async function telaMateriais() {

@@ -163,6 +163,17 @@ app.get("/api/eu", (req, res) => {
   res.json({ email, nome, empresa, admin, ia: iaLigada(), versao: VERSAO, suporte: process.env.SUPORTE || "" });
 });
 
+// A assinatura do próprio cliente: o plano, o uso do mês e para onde ir para mudar ou comprar mais.
+// O custo da IA não vai para o cliente: fica só na Administração.
+app.get("/api/conta", exige, assincrono(async (req, res) => {
+  const l = req.licenca, f = await franquia(l), p = l.plano && PLANOS[l.plano];
+  res.json({
+    email: l.email, nome: l.nome, empresa: l.empresa, validade: l.validade, admin: l.admin,
+    plano: p ? { slug: l.plano, ...p } : null, franquia: f, planos: PLANOS,
+    contato: (process.env.SITE_CONTATO || process.env.SUPORTE || "").trim() || null,
+  });
+}));
+
 // ---------- Progresso e cérebro ----------
 async function progresso(licencaId) {
   const { rows } = await q("SELECT agente, etapa FROM etapas WHERE licenca_id = $1", [licencaId]);
