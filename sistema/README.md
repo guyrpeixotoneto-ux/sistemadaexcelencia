@@ -64,6 +64,7 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `DATABASE_URL` | Postgres (obrigatória) |
 | `DATABASE_SSL=1` | Postgres gerenciado que exige SSL |
 | `ADMIN_EMAILS` | e-mails, separados por vírgula, que veem a tela de Licenças |
+| `CODIGO_ADMIN` | primeiro acesso do dono num banco novo (ex.: o do app publicado): cada e-mail de `ADMIN_EMAILS` sem senha ativa em `/ativar` com esse código (8+ letras ou números). Depois de criar a senha, o código deixa de valer e pode sair dos Segredos |
 | `NODE_ENV=production` | cookie de sessão só em HTTPS |
 | `PORT` | porta (padrão 3000) |
 | `SUPORTE` | e-mail mostrado em "Esqueceu sua senha?" |

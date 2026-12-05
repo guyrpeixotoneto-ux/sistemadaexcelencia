@@ -381,9 +381,41 @@ app.use((err, _req, res, _next) => {
 
 export { app };
 
+// Primeiro acesso do dono num banco novo (ex.: o do app publicado), sem precisar
+// rodar o script nesse banco: com CODIGO_ADMIN nos Segredos, cada e-mail de
+// ADMIN_EMAILS que ainda não criou senha ganha esse código para ativar em /ativar.
+// Depois que a senha é criada, o código deixa de valer e pode sair dos Segredos.
+export async function primeiroAcessoAdmin() {
+  const codigo = normalizaCodigo(process.env.CODIGO_ADMIN);
+  if (!codigo) return [];
+  if (codigo.length < 8) { console.warn("CODIGO_ADMIN ignorado: precisa ter pelo menos 8 letras ou números."); return []; }
+  const emails = (process.env.ADMIN_EMAILS || "").split(",").map(normalizaEmail).filter(Boolean);
+  const prontos = [];
+  for (const email of emails) {
+    const { rows } = await q(
+      `INSERT INTO licencas (email, nome, empresa, codigo_hash, codigo_expira) VALUES ($1, '', '', $2, now() + $3::interval)
+       ON CONFLICT (email) DO UPDATE SET codigo_hash = $2, codigo_expira = now() + $3::interval, ativa = TRUE
+         WHERE licencas.senha_hash IS NULL
+       RETURNING email`, [email, sha(codigo), VALIDADE_CODIGO]);
+    if (rows[0]) prontos.push(rows[0].email);
+  }
+  if (prontos.length) console.log(`Primeiro acesso de admin pronto para ${prontos.join(", ")}: ative em /ativar com o CODIGO_ADMIN.`);
+  return prontos;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await criaSchema();
+  await primeiroAcessoAdmin();
   const porta = Number(process.env.PORT || 3000);
-  app.listen(porta, () => console.log(`Rebanho do Shepherd em http://localhost:${porta} · IA ${iaLigada() ? "ligada (" + MODELO + ")" : "desligada"}`));
+  // No Express 5, o erro de listen (ex.: porta ocupada) chega no callback: sem tratar, o processo sai calado.
+  app.listen(porta, "0.0.0.0", (erro) => {
+    if (erro) {
+      console.error(erro.code === "EADDRINUSE"
+        ? `A porta ${porta} já está em uso: o portal já está rodando em outro terminal. Pare o outro (Ctrl+C ou pkill -f "node servidor.js") e rode de novo.`
+        : `Não deu para abrir a porta ${porta}: ${erro.message}`);
+      process.exit(1);
+    }
+    console.log(`Rebanho do Shepherd em http://localhost:${porta} · IA ${iaLigada() ? "ligada (" + MODELO + ")" : "desligada"}`);
+  });
   process.on("SIGTERM", () => pool.end().then(() => process.exit(0)));
 }
