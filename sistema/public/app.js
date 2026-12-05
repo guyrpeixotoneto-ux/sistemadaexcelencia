@@ -365,7 +365,7 @@ const linhasDe = (x, valor) => {
 const linhaLista = (x, valores, i) => {
   const ex = String(x.exemplo || "").split(/\s*·\s*/);
   return `<div class="lc-linha"><b class="lc-n">${i + 1}</b>
-    ${partesDe(x).map((p, k) => `<input class="lc-in" data-k="${k}" value="${esc(valores[k] || "")}" placeholder="${esc(i === 0 && ex[k] ? (partesDe(x).length > 1 ? `${p} (ex.: ${ex[k]})` : "Ex.: " + ex[k]) : p)}" aria-label="${esc(p)}">`).join("")}
+    ${partesDe(x).map((p, k) => `<label class="lc-parte">${partesDe(x).length > 1 ? `<i>${esc(p)}</i>` : ""}<input class="lc-in" data-k="${k}" value="${esc(valores[k] || "")}" placeholder="${esc(i === 0 && ex[k] ? (partesDe(x).length > 1 ? `${p} (ex.: ${ex[k]})` : "Ex.: " + ex[k]) : p)}" aria-label="${esc(p)}"></label>`).join("")}
     <button type="button" class="lc-tira" title="Remover" aria-label="Remover">×</button></div>`;
 };
 const campoLista = (x, valor) => `<div class="campo campo-lista" data-lista="${x.id}" style="--cols:${partesDe(x).length}">

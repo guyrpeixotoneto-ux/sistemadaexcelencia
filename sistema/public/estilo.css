@@ -267,6 +267,8 @@ h1,h2,h3,h4{color:var(--marinho);letter-spacing:-.02em;line-height:1.15;margin:0
 .campo-lista .lc-cab b{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--apagado);font-weight:500}
 .campo-lista .lc-linha{margin-bottom:8px}
 .campo-lista .lc-n{font-family:var(--mono);font-size:12px;color:var(--lilas);text-align:center;font-weight:500}
+.campo-lista .lc-parte{display:block;min-width:0;margin:0}
+.campo-lista .lc-parte i{display:none}
 .campo-lista .lc-in{padding:10px 12px}
 .campo-lista .lc-tira{width:34px;height:34px;border:0;border-radius:10px;background:transparent;color:var(--apagado);font-size:20px;line-height:1}
 .campo-lista .lc-tira:hover{background:#fbeaec;color:var(--vermelho)}
@@ -275,7 +277,8 @@ h1,h2,h3,h4{color:var(--marinho);letter-spacing:-.02em;line-height:1.15;margin:0
 @media (max-width:700px){
   .campo-lista .lc-cab{display:none}
   .campo-lista .lc-linha{grid-template-columns:22px minmax(0,1fr) 34px;background:#faf9fe;border:1px solid var(--linha);border-radius:12px;padding:8px}
-  .campo-lista .lc-linha .lc-in{grid-column:2}
+  .campo-lista .lc-linha .lc-parte{grid-column:2}
+  .campo-lista .lc-parte i{display:block;font-style:normal;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--apagado);margin:2px 0 4px}
   .campo-lista .lc-n{grid-row:1}
   .campo-lista .lc-tira{grid-column:3;grid-row:1}
   .campo-lista .lc-mais{margin-left:0}
