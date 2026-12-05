@@ -281,6 +281,9 @@ comBanco("API", () => {
       assert.match(html, /href="https:\/\/www\.asaas\.com\/c\/ess-mes" data-href-mes="https:\/\/www\.asaas\.com\/c\/ess-mes" data-href-ano="https:\/\/www\.asaas\.com\/c\/ess-ano"/);
       assert.match(html, /Oi&quot;x/); // o link do contato não quebra o atributo
       assert.doesNotMatch(html, /\{\{[A-Z_]+\}\}/);
+      // A política de segurança bloqueia script escrito na página: só vale script de arquivo.
+      assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
+      assert.equal((await fetch(base + "/site-vendas.js")).status, 200);
       // Sem link do Crescimento, o botão vai para o contato.
       assert.match(html, /href="https:\/\/wa\.me\/5500000000000\?text=Oi&quot;x" data-href-mes="https:\/\/wa\.me/);
       assert.match(await (await fetch(base + "/site")).text(), /Uma semana do rebanho/);
