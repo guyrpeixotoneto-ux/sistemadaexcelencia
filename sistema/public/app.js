@@ -351,10 +351,65 @@ async function telaMateriais() {
 }
 
 // ---------- Cérebro (Inicialização) ----------
+// Campo de lista: uma linha por item, um campinho por parte (cargo, quem ocupa...).
+// Guarda no textarea escondido o mesmo formato de sempre: um item por linha, partes com " · ".
+const partesDe = (x) => x.partes || [x.item ? x.item[0].toUpperCase() + x.item.slice(1) : "Item"];
+const linhasDe = (x, valor) => {
+  const n = partesDe(x).length;
+  const linhas = String(valor || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const p = l.split(/\s*·\s*/);
+    return p.length > n ? [...p.slice(0, n - 1), p.slice(n - 1).join(" · ")] : [...p, ...Array(n - p.length).fill("")];
+  });
+  return linhas.length ? linhas : [Array(n).fill("")];
+};
+const linhaLista = (x, valores, i) => {
+  const ex = String(x.exemplo || "").split(/\s*·\s*/);
+  return `<div class="lc-linha"><b class="lc-n">${i + 1}</b>
+    ${partesDe(x).map((p, k) => `<input class="lc-in" data-k="${k}" value="${esc(valores[k] || "")}" placeholder="${esc(i === 0 && ex[k] ? (partesDe(x).length > 1 ? `${p} (ex.: ${ex[k]})` : "Ex.: " + ex[k]) : p)}" aria-label="${esc(p)}">`).join("")}
+    <button type="button" class="lc-tira" title="Remover" aria-label="Remover">×</button></div>`;
+};
+const campoLista = (x, valor) => `<div class="campo campo-lista" data-lista="${x.id}" style="--cols:${partesDe(x).length}">
+  <span>${esc(x.rotulo)}</span>
+  ${partesDe(x).length > 1 ? `<div class="lc-cab"><b></b>${partesDe(x).map((p) => `<b>${esc(p)}</b>`).join("")}<b></b></div>` : ""}
+  <div class="lc-linhas">${linhasDe(x, valor).map((v, i) => linhaLista(x, v, i)).join("")}</div>
+  <button type="button" class="lc-mais">+ Adicionar ${esc(x.item || "item")}</button>
+  <textarea name="${x.id}" hidden>${esc(valor || "")}</textarea></div>`;
+function ligaLista(caixa) {
+  const campo = estado.camposLista[caixa.dataset.lista];
+  const linhas = $(".lc-linhas", caixa), saida = $("textarea", caixa);
+  const sincroniza = () => {
+    saida.value = $$(".lc-linha", linhas).map((l) => $$(".lc-in", l).map((i) => i.value.replace(/\s*·\s*/g, ", ").trim()))
+      .filter((p) => p.some(Boolean)).map((p) => { while (p.length > 1 && !p[p.length - 1]) p.pop(); return p.join(" · "); }).join("\n");
+    $$(".lc-n", linhas).forEach((n, i) => { n.textContent = i + 1; });
+  };
+  const adiciona = () => {
+    linhas.insertAdjacentHTML("beforeend", linhaLista(campo, [], $$(".lc-linha", linhas).length));
+    $(".lc-linha:last-child .lc-in", linhas).focus();
+  };
+  $(".lc-mais", caixa).onclick = adiciona;
+  linhas.addEventListener("input", sincroniza);
+  linhas.addEventListener("click", (e) => {
+    const b = e.target.closest(".lc-tira"); if (!b) return;
+    const l = b.closest(".lc-linha");
+    if ($$(".lc-linha", linhas).length > 1) l.remove(); else $$(".lc-in", l).forEach((i) => { i.value = ""; });
+    sincroniza();
+  });
+  // Enter no último campo de uma linha cria a próxima (em vez de enviar o formulário).
+  linhas.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !e.target.classList.contains("lc-in")) return;
+    e.preventDefault();
+    const l = e.target.closest(".lc-linha"), ins = $$(".lc-in", l), k = ins.indexOf(e.target);
+    if (k < ins.length - 1) return ins[k + 1].focus();
+    const prox = l.nextElementSibling;
+    if (prox) $(".lc-in", prox).focus(); else adiciona();
+  });
+}
+
 async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
   const c = await api("/api/cerebro");
   let bloco = 0;
   const dados = { ...c.dados };
+  estado.camposLista = Object.fromEntries(c.blocos.flatMap((b) => b.campos).filter((x) => x.tipo === "lista").map((x) => [x.id, x]));
   const faltam = (b) => b.campos.filter((x) => !String(dados[x.id] || "").trim()).length;
   const desenha = () => {
     const b = c.blocos[bloco];
@@ -362,9 +417,9 @@ async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
       <div class="ini-blocos">${c.blocos.map((x, k) => `<button data-b="${k}" class="${k === bloco ? "ativo" : ""}"><span class="n">${x.n}</span>${esc(x.titulo)}<span class="falta ${faltam(x) ? "" : "zero"}">${faltam(x) ? faltam(x) + " pend." : "ok"}</span></button>`).join("")}</div>
       <form class="cartao ini-form" id="fc">
         <span class="kick">Bloco ${b.n} de 06</span><h3 style="font-size:24px">${esc(b.titulo)}</h3><p class="serifa" style="margin:0 0 18px">${esc(b.ajuda)}</p>
-        ${b.campos.map((x) => `<label class="campo"><span>${esc(x.rotulo)}</span>
+        ${b.campos.map((x) => x.tipo === "lista" ? campoLista(x, dados[x.id]) : `<label class="campo"><span>${esc(x.rotulo)}</span>
           ${x.tipo === "linha" ? `<input name="${x.id}" value="${esc(dados[x.id] || "")}" placeholder="${esc(x.exemplo || "")}">`
-            : `<textarea name="${x.id}" placeholder="${esc(x.exemplo ? (x.tipo === "lista" ? "Um por linha. Ex.: " : "Ex.: ") + x.exemplo : x.tipo === "lista" ? "Um por linha." : "")}">${esc(dados[x.id] || "")}</textarea>`}</label>`).join("")}
+            : `<textarea name="${x.id}" placeholder="${esc(x.exemplo ? "Ex.: " + x.exemplo : "")}">${esc(dados[x.id] || "")}</textarea>`}</label>`).join("")}
         <div class="ini-nav">
           <button type="button" class="btn sec" id="ant" ${bloco === 0 ? "disabled" : ""}>Voltar</button>
           <div style="display:flex;gap:8px"><button type="submit" class="btn sec" data-ficar="1">Salvar</button>
@@ -373,6 +428,7 @@ async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
         <p class="vazio" style="margin:14px 0 0">Use só o que é verdade hoje. O que ficar em branco vira PREENCHER no cérebro e os agentes perguntam antes de usar.</p>
       </form></div>`;
     if (cor) destino.style.cssText = cor;
+    $$(".campo-lista", destino).forEach(ligaLista);
     $$("[data-b]", destino).forEach((x) => x.onclick = () => { coleta(); bloco = Number(x.dataset.b); desenha(); });
     $("#ant", destino).onclick = () => { coleta(); bloco--; desenha(); };
     $("#fc", destino).addEventListener("submit", async (e) => {

@@ -249,21 +249,21 @@ export const CEREBRO_BLOCOS = [
     { id: "como_ouvimos", rotulo: "Como ouvimos hoje", exemplo: "Avaliações no Google e o que chega no WhatsApp." },
     { id: "reclamacoes", rotulo: "As reclamações que mais se repetem" },
   ]},
-  { id: "equipe", n: "03", titulo: "Equipe", ajuda: "Uma cadeira por linha: cargo · quem ocupa · missão.", campos: [
-    { id: "cadeiras", rotulo: "Mapa das cadeiras", tipo: "lista", exemplo: "Gerente da loja · Marina · garantir que a loja abra e feche no padrão" },
-    { id: "valores", rotulo: "Valores e o comportamento de cada um", tipo: "lista", exemplo: "Capricho · o balcão é limpo antes de qualquer cliente entrar" },
+  { id: "equipe", n: "03", titulo: "Equipe", ajuda: "Cada cadeira da empresa: o cargo, quem ocupa e a missão dela.", campos: [
+    { id: "cadeiras", rotulo: "Mapa das cadeiras", tipo: "lista", item: "cadeira", partes: ["Cargo", "Quem ocupa", "Missão"], exemplo: "Gerente da loja · Marina · garantir que a loja abra e feche no padrão" },
+    { id: "valores", rotulo: "Valores e o comportamento de cada um", tipo: "lista", item: "valor", partes: ["Valor", "O comportamento que mostra o valor"], exemplo: "Capricho · o balcão é limpo antes de qualquer cliente entrar" },
   ]},
   { id: "operacao", n: "04", titulo: "Operação", ajuda: "Os processos que, quando falham, estragam o dia.", campos: [
-    { id: "processos_criticos", rotulo: "Processos críticos (e o cargo dono)", tipo: "lista" },
-    { id: "rotinas", rotulo: "Rotinas que já existem", tipo: "lista" },
-    { id: "padroes", rotulo: "Padrões escritos", tipo: "lista" },
-    { id: "auditorias", rotulo: "Como auditamos hoje", tipo: "lista" },
+    { id: "processos_criticos", rotulo: "Processos críticos (e o cargo dono)", tipo: "lista", item: "processo", partes: ["Processo", "Cargo dono"], exemplo: "Fornada da manhã · Padeiro-chefe" },
+    { id: "rotinas", rotulo: "Rotinas que já existem", tipo: "lista", item: "rotina", exemplo: "Conferência do caixa no fechamento" },
+    { id: "padroes", rotulo: "Padrões escritos", tipo: "lista", item: "padrão", exemplo: "Receita padrão do pão francês" },
+    { id: "auditorias", rotulo: "Como auditamos hoje", tipo: "lista", item: "auditoria", exemplo: "O gerente confere a vitrine às 10h" },
   ]},
-  { id: "numeros", n: "05", titulo: "Números", ajuda: "Um por linha: indicador · meta · de onde vem o dado.", campos: [
-    { id: "indicadores", rotulo: "Indicadores acompanhados", tipo: "lista", exemplo: "Perdas · até 3% do faturamento · planilha de quebra do fechamento" },
+  { id: "numeros", n: "05", titulo: "Números", ajuda: "Cada indicador: o nome, a meta e de onde vem o dado.", campos: [
+    { id: "indicadores", rotulo: "Indicadores acompanhados", tipo: "lista", item: "indicador", partes: ["Indicador", "Meta", "De onde vem o dado"], exemplo: "Perdas · até 3% do faturamento · planilha de quebra do fechamento" },
   ]},
   { id: "dono", n: "06", titulo: "Dono", ajuda: "O que ainda depende de você.", campos: [
-    { id: "so_dono", rotulo: "O que hoje só o dono resolve", tipo: "lista" },
+    { id: "so_dono", rotulo: "O que hoje só o dono resolve", tipo: "lista", item: "item", exemplo: "Aprovar compras acima de R$ 2 mil" },
     { id: "trinta_dias", rotulo: "O que quebraria se o dono sumisse por 30 dias" },
   ]},
 ];
