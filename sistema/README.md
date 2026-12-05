@@ -105,7 +105,10 @@ aprovadas e o critério de cada ovelha em palavras simples) e no fim de
   código de ativação (ele cria a senha). **Esqueceu a senha:** pede um código
   novo em `/esqueci` (chega por e-mail, com o Resend ligado) ou ao suporte, e usa
   o mesmo caminho do primeiro acesso.
-- **Painel:** a saudação, o Motor da semana (a rodada ou o Começar), a próxima
+- **Painel:** a saudação, o Motor da semana (a rodada ou o Começar), **A sua
+  semana** (com o plano aprovado: a coisa mais importante escolhida na rodada, as
+  ações desta semana e as que ficaram para trás, com a bolinha para marcar como
+  feito; `semanaDoDono` em `acoes.js`, no `/api/motor` como `semana_plano`), a próxima
   ovelha a entrar, o pasto do time, o convite para o Cloone e a biblioteca.
 - **Começar, Rodada da semana e Seu time:** ver a seção acima.
 - **Minha empresa:** o cérebro dos agentes. O básico vem do Começar; os blocos
@@ -171,7 +174,7 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `DIAS_TOLERANCIA` | assinatura: dias além do ciclo antes de travar quem atrasou (padrão 7) |
 | `RESEND_API_KEY` | liga o e-mail pelo Resend |
 | `EMAIL_DE` | remetente, num domínio verificado no Resend. Ex.: `Rebanho do Shepherd <rebanho@cloone.app>` |
-| `PORTAL_URL` | endereço do portal nos links do e-mail (padrão: o endereço que recebeu o pedido). Também liga os lembretes da rodada |
+| `PORTAL_URL` | endereço do portal nos links do e-mail (padrão: o endereço que recebeu o pedido). Também liga os lembretes da rodada (o de segunda lista as ações do plano que ficaram para trás) |
 
 ## A conversa com os agentes (aba Conversar)
 

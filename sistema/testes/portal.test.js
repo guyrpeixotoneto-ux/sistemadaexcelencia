@@ -101,6 +101,32 @@ describe("conteúdo", () => {
     assert.deepEqual(["Feito", "Em parte: metade", "Não feito: faltou", "Sim"].map(estadoDaResposta), ["feito", "em_parte", "nao", null]);
   });
 
+  test("a semana do dono: as ações desta semana e as que ficaram para trás", async () => {
+    const { semanaDoDono } = await import("../acoes.js");
+    const ac = (id, texto, ate) => ({ id, texto, ate, quem: "Paulo" });
+    const pl = {
+      inicio: "2026-11-23", marcas: { s2a1: { estado: "feito", texto: "Pendurar o quadro" } },
+      dados: { semanas: [
+        { semana: 1, inicio: "2026-01-01", foco: "Tirar da memória", ovelha: "aurora-rotina", acoes: [ac("s1a1", "Listar as tarefas", "até 25/11"), ac("s1a2", "Escolher o horário", "até domingo")] },
+        { semana: 2, foco: "Rotina na parede", ovelha: "aurora-rotina", acoes: [ac("s2a1", "Pendurar o quadro", "até 01/12")] },
+        { semana: 3, foco: "Conferir pela prova", ovelha: "aurora-rotina", acoes: [{ ...ac("s3a1", "Conferir todo dia", "até 09/12"), ovelha: "firmina-acoes" }] },
+      ] },
+    };
+    const S = semanaDoDono(pl, "2026-12-07"); // segunda da semana 3
+    assert.equal(S.semana, 3);
+    assert.equal(S.total, 3);
+    assert.equal(S.foco, "Conferir pela prova");
+    assert.deepEqual(S.acoes.map((a) => [a.id, a.ovelha, a.atrasada]), [["s3a1", "firmina-acoes", false]]);
+    // As duas da semana 1 ficaram para trás (o "domingo" é o da semana do plano, não o gravado); a da 2 foi feita.
+    assert.deepEqual(S.atrasadas.map((a) => [a.id, a.semana, a.ovelha]), [["s1a1", 1, "aurora-rotina"], ["s1a2", 1, "aurora-rotina"]]);
+    assert.equal(semanaDoDono(pl, "2026-12-10").acoes[0].atrasada, true); // passou o prazo desta semana
+    assert.equal(semanaDoDono(pl, "2026-11-20").semana, 0); // o plano ainda não começou
+    assert.equal(semanaDoDono(pl, "2026-12-14").semana, 4); // passou da última semana: nenhuma ação, as atrasadas continuam
+    assert.deepEqual(semanaDoDono(pl, "2026-12-14").acoes, []);
+    assert.equal(semanaDoDono(pl, "2026-12-14").atrasadas.length, 3);
+    assert.equal(semanaDoDono({ inicio: "2026-11-23", dados: null }), null);
+  });
+
   test("os critérios de engate são os do livro, literais, com as partes e a fonte", async () => {
     const { ENGRENAGENS, ENGRENAGEM, DEPENDENCIAS, TIPOS, dependenciasDe, faltaPara, criterioMd } = await import("../dependencias.js");
     const { ORDEM, LIBERA } = await import("../perguntas.js");
@@ -551,7 +577,9 @@ comBanco("API", () => {
       const semanas = Array.from({ length: 13 }, (_, k) => ({ semana: k + 1, inicio: segundaDe(), foco: "", ovelha: "aurora-rotina", acoes: [] }));
       await pool.query(`INSERT INTO planos (licenca_id, estado, inicio, dados, aprovado_em) SELECT id, 'aprovado', $1, $2, now() FROM licencas WHERE email = 'motor@teste.com'`,
         [segundaDe(), JSON.stringify({ manchete: "Plano da Rita", meta: "", semanas })]);
-      assert.equal((await chama("m", "GET", "/api/motor")).corpo.sem_plano, false);
+      const mot = (await chama("m", "GET", "/api/motor")).corpo;
+      assert.equal(mot.sem_plano, false);
+      assert.deepEqual([mot.semana_plano.semana, mot.semana_plano.total, mot.semana_plano.atrasadas], [1, 13, []]); // o Painel mostra a semana
       // Ao abrir a rodada, as ovelhas preparam as sugestões das perguntas de rascunho.
       rod = (await chama("m", "GET", "/api/rodada")).corpo;
       assert.equal(rod.plano.semana, 1);
@@ -1022,15 +1050,26 @@ comBanco("API", () => {
     Object.assign(process.env, { RESEND_API_KEY: "re_teste", RESEND_API_URL: `http://localhost:${fake.address().port}`, EMAIL_DE: "Rebanho <r@exemplo.com>" });
     try {
       const { mandaLembretes } = await import("../motor.js");
+      // O plano da Rita começou em 23/11: na segunda 07/12 (semana 3), uma ação da semana 1 ficou para trás.
+      await pool.query(`INSERT INTO planos (licenca_id, estado, inicio, dados, aprovado_em, marcas) SELECT id, 'aprovado', '2026-11-23', $1, now(), $2 FROM licencas WHERE email = 'motor@teste.com'
+        ON CONFLICT (licenca_id) DO UPDATE SET estado = 'aprovado', inicio = '2026-11-23', dados = $1, marcas = $2`, [JSON.stringify({ manchete: "", semanas: [
+        { semana: 1, foco: "", ovelha: "aurora-rotina", acoes: [{ id: "s1a1", texto: "Listar as tarefas do turno", quem: "Paulo", ate: "até 25/11" }, { id: "s1a2", texto: "Escolher o horário", ate: "até 26/11" }] },
+        { semana: 3, foco: "", ovelha: "aurora-rotina", acoes: [{ id: "s3a1", texto: "Conferir todo dia", ate: "até 11/12" }] },
+      ] }), JSON.stringify({ s1a2: { estado: "feito", texto: "Escolher o horário" } })]);
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-08T12:00:00Z")), 0); // terça: nada
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T10:00:00Z")), 0); // segunda, 7h em Brasília: cedo
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T12:00:00Z")), 1); // segunda, 9h: só quem fez o Começar (a Eduarda recomeçou)
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T13:00:00Z")), 0);
       assert.deepEqual(emails[0].to, ["motor@teste.com"]);
       assert.match(emails[0].text, /Bom dia, Rita![\s\S]*https:\/\/p\.exemplo\.com\/rodada/);
+      // Na segunda, o que ficou para trás no plano: só a que não foi marcada e venceu (a desta semana ainda não).
+      assert.match(emails[0].text, /Uma ação do plano ficou para trás:\n- Listar as tarefas do turno \(Paulo\)\nNa rodada/);
+      assert.doesNotMatch(emails[0].text, /Escolher o horário|Conferir todo dia/);
+      assert.match(emails[0].html, /<li>Listar as tarefas do turno \(Paulo\)<\/li>/);
       // Quarta: a rodada daquela semana ainda não foi fechada, então vai o lembrete.
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-09T13:00:00Z")), 1);
       assert.match(emails[1].subject, /ainda está aberta/);
+      assert.doesNotMatch(emails[1].text, /ficou para trás/); // na quarta, só o lembrete curto
     } finally {
       for (const k of ["RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE"]) delete process.env[k];
       fake.close();

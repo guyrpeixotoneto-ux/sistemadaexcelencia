@@ -11,7 +11,7 @@ import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
 import { criterioMd } from "./dependencias.js";
 import { leDiagnostico } from "./diagnostico.js";
-import { comEstado, marcaAcao, estadoDaResposta, hojeSP, naData } from "./acoes.js";
+import { comEstado, marcaAcao, estadoDaResposta, hojeSP, naData, semanaDoDono } from "./acoes.js";
 import { textoDoArquivo, arrumaTexto } from "./arquivoDiagnostico.js";
 
 const FUSO = "America/Sao_Paulo";
@@ -491,14 +491,22 @@ export async function mandaLembretes(portal, agora = new Date()) {
     if (!ok[0]) continue;
     const nome = (l.nome || "").split(" ")[0] || "tudo bem";
     const link = `${portal}/rodada`;
+    // Na segunda, o que ficou para trás no plano (até cinco, das mais antigas para as mais novas).
+    const pl = tipo === "rodada" ? await planoAprovado(l.id) : null;
+    const atr = (pl && semanaDoDono(pl, hojeSP(agora))?.atrasadas) || [];
+    const lista = atr.slice(0, 5).map((a) => `${a.texto}${a.quem ? ` (${a.quem})` : ""}`);
+    const mais = atr.length > 5 ? `e mais ${atr.length - 5}.` : "";
+    const atrTitulo = atr.length === 1 ? "Uma ação do plano ficou para trás:" : `${atr.length} ações do plano ficaram para trás:`;
+    const atrTexto = atr.length ? `\n\n${atrTitulo}\n${lista.map((x) => `- ${x}`).join("\n")}${mais ? `\n${mais}` : ""}\nNa rodada, diga o que aconteceu com cada uma: a ovelha ajuda a decidir o que fazer.` : "";
+    const atrHtml = atr.length ? `<p style="margin-top:18px"><b style="color:#c0392b">${escHtml(atrTitulo)}</b></p><ul style="padding-left:18px;margin:6px 0">${lista.map((x) => `<li>${escHtml(x)}</li>`).join("")}</ul>${mais ? `<p style="margin:0">${escHtml(mais)}</p>` : ""}<p>Na rodada, diga o que aconteceu com cada uma: a ovelha ajuda a decidir o que fazer.</p>` : "";
     const [assunto, frase] = tipo === "rodada"
       ? ["Sua rodada da semana está pronta", "As ovelhas têm algumas perguntas sobre a semana que passou. Leva poucos minutos, e dá para responder do celular. Se não souber alguma, é só dizer: elas deixam a pergunta pronta para você mandar a quem sabe."]
       : ["Sua rodada da semana ainda está aberta", "A rodada desta semana ainda não foi fechada. Sem ela, as ovelhas não conseguem preparar o que fazer na semana. Leva poucos minutos."];
     try {
       await enviaEmail({
         para: l.email, assunto,
-        texto: `Bom dia, ${nome}!\n\n${frase}\n\nComeçar a rodada: ${link}\n\nRebanho do Shepherd`,
-        html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#211c63;max-width:520px"><p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5b4bdb;font-weight:700">Rebanho do Shepherd</p><p><b>Bom dia, ${escHtml(nome)}!</b></p><p>${escHtml(frase)}</p><p><a href="${escHtml(link)}" style="display:inline-block;background:#3b12de;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">Começar a rodada</a></p></div>`,
+        texto: `Bom dia, ${nome}!\n\n${frase}${atrTexto}\n\nComeçar a rodada: ${link}\n\nRebanho do Shepherd`,
+        html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#211c63;max-width:520px"><p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5b4bdb;font-weight:700">Rebanho do Shepherd</p><p><b>Bom dia, ${escHtml(nome)}!</b></p><p>${escHtml(frase)}</p>${atrHtml}<p><a href="${escHtml(link)}" style="display:inline-block;background:#3b12de;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">Começar a rodada</a></p></div>`,
       });
       n++;
     } catch (e) {
@@ -518,14 +526,15 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     const at = await leAtivacoes(req.licenca.id);
     const t = montaTime(C, at, await ultimasEntregas(req.licenca.id));
     let rodada = null, sem_plano = false;
-    if (marco.feito && iaLigada() && !(await planoAprovado(req.licenca.id))) sem_plano = true;
+    const aprovado = marco.feito ? await planoAprovado(req.licenca.id) : null;
+    if (marco.feito && iaLigada() && !aprovado) sem_plano = true;
     else if (marco.feito) {
       const r = await rodadaAtual(req.licenca.id);
       const l = await leRodada(req.licenca.id, r, marco.dados, md);
-      rodada = { id: l.id, semana_br: l.semana_br, atrasada: l.atrasada, estado: l.estado, faltam: l.faltam, total: l.perguntas.length };
+      rodada = { id: l.id, semana_br: l.semana_br, atrasada: l.atrasada, estado: l.estado, faltam: l.faltam, total: l.perguntas.length, prioridade: l.prioridade || null };
     }
     const { rows: [pl] } = await q("SELECT estado FROM planos WHERE licenca_id = $1", [req.licenca.id]);
-    res.json({ marco: { ...marco, campos: MARCO, engrenagens: ENGRENAGENS, completo: marcoCompleto(marco.dados) }, ...t, rodada, sem_plano, plano: pl?.estado || null, ia: iaLigada() });
+    res.json({ marco: { ...marco, campos: MARCO, engrenagens: ENGRENAGENS, completo: marcoCompleto(marco.dados) }, ...t, rodada, sem_plano, plano: pl?.estado || null, ia: iaLigada(), semana_plano: aprovado ? semanaDoDono(aprovado) : null });
   }));
 
   app.put("/api/marco-zero", exige, assincrono(async (req, res) => {

@@ -310,6 +310,7 @@ async function telaPainel() {
   casca(`
     <p class="saudacao">${saud}${primeiro ? ", " + esc(primeiro) : ""}.${eu.empresa ? ` <span>${esc(eu.empresa)}</span>` : ""}</p>
     ${cartaoMotor(m)}
+    ${cartaoSemana(m)}
     ${cartaoProxima(m)}
     ${cartaoDiagnostico(m)}
     ${pastoTimeHtml(m, r, eu.empresa)}
@@ -320,6 +321,7 @@ async function telaPainel() {
   const rolo = $(".pasto-rolo");
   if (rolo) rolo.scrollLeft = (rolo.scrollWidth - rolo.clientWidth) / 2;
   ligaMateriais();
+  ligaAcoes($("#sem-dono") || document, contaAtrasadas);
 }
 
 const gradeAgentes = (lista) => `<div class="ag-grade">${lista.map((a) => `
@@ -990,6 +992,35 @@ function cartaoMotor(m) {
   return sec(`Rodada da semana · ${r.semana_br}${r.atrasada ? " · atrasada" : ""}`, feitas ? "Continuar a rodada da semana" : "Fazer a rodada da semana",
     "As ovelhas do seu time têm algumas perguntas sobre a semana. Dá para responder do celular. Se não souber alguma, elas deixam a pergunta pronta para você mandar a quem sabe.",
     [`${feitas} de ${r.total} respondidas`, "⏱ Uns 5 minutos"], "/rodada", feitas ? "Continuar" : "Começar a rodada");
+}
+
+// A sua semana: a coisa mais importante, as ações desta semana do plano e as que ficaram para trás.
+// Dá para marcar como feito ali mesmo.
+function cartaoSemana(m) {
+  const S = m.semana_plano;
+  if (!S || !m.marco.feito || m.plano !== "aprovado") return "";
+  const fim = S.semana > S.total;
+  if (S.semana < 1 || (fim && !S.atrasadas.length)) return "";
+  const prio = m.rodada?.estado === "fechada" && m.rodada.prioridade;
+  const n = S.atrasadas.length;
+  const lista = (xs) => `<ul class="sd-lista">${xs.map((a) => itemAcao(a, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul>`;
+  return `<section class="cartao sem-dono" id="sem-dono">
+    <header><div><span class="kick">A sua semana · ${fim ? "o plano de 90 dias terminou" : `semana ${S.semana} de ${S.total}`}</span>
+      <h3>${esc(fim ? "O que ainda falta do plano" : S.foco || "O que o plano pede nesta semana")}</h3></div>
+      <a class="btn fantasma peq" href="/plano" data-ir>Ver o plano ${I.seta}</a></header>
+    ${prio ? `<div class="sd-prio"><span class="kick">A coisa mais importante da semana</span><p>${esc(prio)}</p></div>` : ""}
+    ${fim ? "" : S.acoes.length ? lista(S.acoes) : `<p class="sd-vazia">Nenhuma ação nesta semana: só a reunião semanal.</p>`}
+    ${n ? `<div class="sd-atr"><b id="sd-atr-n">${n === 1 ? "1 ação ficou para trás" : `${n} ações ficaram para trás`}</b><span>De semanas anteriores. Fez? Marque aqui. Não deu? Conte na rodada: a ovelha ajuda a decidir.</span></div>${lista(S.atrasadas)}` : ""}
+  </section>`;
+}
+// Depois de marcar, recalcula quantas ainda estão para trás (as marcadas continuam na lista, riscadas).
+function contaAtrasadas(P) {
+  const el = $("#sd-atr-n");
+  if (!el) return;
+  const ids = $$(".sd-atr + .sd-lista li").map((li) => li.dataset.ac);
+  const n = P.plano.semanas.flatMap((s) => s.acoes).filter((a) => ids.includes(a.id) && a.atrasada).length;
+  el.classList.toggle("sd-ok", n === 0);
+  el.textContent = n === 0 ? "Tudo o que tinha ficado para trás foi feito" : n === 1 ? "1 ação ficou para trás" : `${n} ações ficaram para trás`;
 }
 
 function cartaoProxima(m) {
