@@ -1145,7 +1145,7 @@ function planoPreparando(P) {
   if ($("#espera.pl-espera")) $("#espera").innerHTML = html;
   else casca(`<section class="heroi rd-heroi es-heroi"><div class="kick">Plano da Excelência · 90 dias</div>
     <h1>O Shepherd está montando<br><span>o seu plano.</span></h1>
-    <p>As sete ovelhas estão trabalhando ao mesmo tempo, cada uma escrevendo as suas semanas: Aurora, Mimosa, Clara, Firmina, Dolly, Lupita e Estrela, nessa ordem. Depois o Shepherd junta tudo em 13 semanas, e cada ação fica com a ovelha que vai acompanhá-la. Costuma levar uns dois minutos. Pode fechar a página: fica tudo guardado.</p>
+    <p>As sete ovelhas estão trabalhando ao mesmo tempo, cada uma escrevendo as suas semanas: Aurora, Mimosa, Clara, Firmina, Dolly, Lupita e Estrela, nessa ordem. Depois o Shepherd junta tudo em 13 semanas, e cada ação fica com a ovelha que vai acompanhá-la. Costuma levar uns dois minutos. Pode fechar a página: fica tudo guardado${P.avisa ? ", e avisamos por e-mail quando ficar pronto" : ""}.</p>
     <div id="espera" class="es pl-espera">${html}</div></section>`, "plano");
   clearTimeout(planoPreparando.t);
   planoPreparando.t = setTimeout(async () => {
@@ -1818,7 +1818,7 @@ function rodadaFechada(R) {
   $$("[data-prio]").forEach((b) => (b.onclick = () => salva(b.dataset.prio)));
   $("#prio").onsubmit = (e) => { e.preventDefault(); const v = e.target.p.value.trim(); if (v) salva(v); };
   if ($("#refaz")) $("#refaz").onclick = async () => {
-    try { await api("/api/rodada/reabrir", { method: "POST", body: {} }); await api("/api/rodada/fechar", { method: "POST", body: {} }); telaRodada(); }
+    try { await api("/api/rodada/refazer", { method: "POST", body: {} }); telaRodada(); }
     catch (e) { aviso(e.message); telaRodada(); }
   };
 }
@@ -1905,7 +1905,7 @@ function rodadaResumo(R, aberto = {}) {
   $("#rs-tudo").onclick = () => { aberto.completo = !aberto.completo; $("#rs-completo").hidden = !aberto.completo; if (aberto.completo) $("#rs-completo").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
   if ($("#rs-ent")) $("#rs-ent").onclick = () => $("#rs-entregas").scrollIntoView({ behavior: "smooth", block: "start" });
   if ($("#refaz")) $("#refaz").onclick = async () => {
-    try { await api("/api/rodada/reabrir", { method: "POST", body: {} }); await api("/api/rodada/fechar", { method: "POST", body: {} }); telaRodada(); }
+    try { await api("/api/rodada/refazer", { method: "POST", body: {} }); telaRodada(); }
     catch (e) { aviso(e.message); telaRodada(); }
   };
 }

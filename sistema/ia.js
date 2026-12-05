@@ -63,6 +63,19 @@ Regras desta entrega:
 
 Você é ${a.nome === "Shepherd" ? "o Shepherd" : "a " + a.nome} (${a.engrenagem}). Siga a skill abaixo.`;
 
+// Tenta de novo quando a chamada falha (erro da API, resposta cortada ou fora do formato):
+// espera um pouco e chama outra vez, até "vezes". O SDK já repete os erros passageiros da rede;
+// isto cobre o resto. IA_ESPERA_MS muda a espera (nos testes, quase zero).
+export async function tentaDeNovo(fn, { vezes = 2, rotulo = "" } = {}) {
+  for (let i = 1; ; i++) {
+    try { return await fn(i); } catch (err) {
+      if (i >= vezes) throw err;
+      console.error(`ia: ${rotulo} falhou (tentativa ${i} de ${vezes}), tentando de novo:`, err?.status || "", err?.message);
+      await new Promise((ok) => setTimeout(ok, Number(process.env.IA_ESPERA_MS ?? 4000) * i));
+    }
+  }
+}
+
 async function chamaClaude({ system, mensagem, max = 6000 }) {
   const stream = claude().messages.stream({ model: MODELO, max_tokens: max, system, messages: [{ role: "user", content: mensagem }] });
   const final = await stream.finalMessage();

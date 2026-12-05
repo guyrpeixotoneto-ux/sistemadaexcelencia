@@ -4,7 +4,8 @@
 // ovelha só entra quando a anterior pegou (o Critério de Engate do livro).
 import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
-import { iaLigada, parteDoPlano, planoDoShepherd } from "./ia.js";
+import { iaLigada, parteDoPlano, planoDoShepherd, tentaDeNovo } from "./ia.js";
+import { emailLigado, avisaDono } from "./vendas.js";
 import { leMarco, marcoMd, segundaDe } from "./motor.js";
 import { LIBERA } from "./perguntas.js";
 import { comEstado, marcaAcao, hojeSP as hojeAcoes, naData } from "./acoes.js";
@@ -30,7 +31,7 @@ const ovelhaDaAcao = (nome, n) => {
   const f = t && FASES.find((x) => x.ovelha.startsWith(t.split(/[^a-z]/)[0] + "-"));
   return f && f.de <= n ? f.ovelha : faseDa(n).ovelha;
 };
-const PRESO_MS = 10 * 60e3; // preparando há mais que isso: deu errado no meio
+const PRESO_MS = 25 * 60e3; // preparando há mais que isso: deu errado no meio (com as novas tentativas, pode levar mais)
 const MAX_CONVERSA = 60;
 
 const hojeSP = (agora = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
@@ -81,7 +82,7 @@ async function lePlano(licencaId) {
 }
 const preso = (p) => p?.estado === "preparando" && Date.now() - new Date(p.atualizado_em).getTime() > PRESO_MS;
 
-export function rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd }) {
+export function rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd, portalDe = () => process.env.PORTAL_URL || "" }) {
   const ag = (slug) => C.agentes.find((a) => a.slug === slug);
 
   async function contextoDe(licenca) {
@@ -103,12 +104,15 @@ export function rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd }) {
       const a = ag(f.ovelha);
       const antes = FASES.filter((x) => x.de < f.de).map((x) => ag(x.ovelha).nome);
       try {
-        const r = await parteDoPlano({
-          agente: a, empresa, contexto,
-          mensagem: `O Shepherd está montando o Plano da Excelência e pediu a sua parte: ${f.de === f.ate ? `a semana ${f.de}` : `as semanas ${f.de} a ${f.ate}`} dos 90 dias.${antes.length ? ` Antes de você entram ${antes.join(", ")}, que continuam rodando.` : " Você é a primeira."}\n\n## O calendário das suas semanas\n${calendario(inicio, f.de, f.ate)}\n\n## Quando a sua parte pegou (para liberar a próxima ovelha)\n${LIBERA[f.ovelha]}\n\nEscreva agora a sua parte.`,
-        });
-        entrada += r.entrada; saida += r.saida;
-        if (!Array.isArray(r.json?.semanas)) throw new Error("sem json");
+        const r = await tentaDeNovo(async () => {
+          const r = await parteDoPlano({
+            agente: a, empresa, contexto,
+            mensagem: `O Shepherd está montando o Plano da Excelência e pediu a sua parte: ${f.de === f.ate ? `a semana ${f.de}` : `as semanas ${f.de} a ${f.ate}`} dos 90 dias.${antes.length ? ` Antes de você entram ${antes.join(", ")}, que continuam rodando.` : " Você é a primeira."}\n\n## O calendário das suas semanas\n${calendario(inicio, f.de, f.ate)}\n\n## Quando a sua parte pegou (para liberar a próxima ovelha)\n${LIBERA[f.ovelha]}\n\nEscreva agora a sua parte.`,
+          });
+          entrada += r.entrada; saida += r.saida;
+          if (!Array.isArray(r.json?.semanas)) throw new Error("sem json");
+          return r;
+        }, { rotulo: `plano: ${f.ovelha}` });
         const j = r.json;
         await marca(f.ovelha, { estado: "pronta", foco: str(j.foco, 90), objetivo: str(j.objetivo, 240), acompanha: str(j.acompanha, 240), pega_quando: str(j.pega_quando, 300) });
         return { f, a, json: j };
@@ -119,8 +123,8 @@ export function rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd }) {
       }
     }));
     const sh = ag("shepherd");
-    // O Shepherd costura. Se a resposta vier sem plano (cortada ou fora do formato) ou der erro, tenta mais uma vez.
-    const costura = (vez = 1) => planoDoShepherd({
+    // O Shepherd costura. Se a resposta vier sem plano (cortada ou fora do formato) ou der erro, tenta de novo (até três vezes).
+    const costura = () => planoDoShepherd({
       agente: sh, empresa, contexto,
       mensagens: [{ role: "user", content: `Monte agora o plano de 90 dias, a partir do que o dono contou no Começar e das partes das ovelhas.
 
@@ -133,20 +137,17 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
       entrada += r.entrada; saida += r.saida;
       if (!r.plano) throw new Error(r.cortado ? "resposta cortada" : "sem plano no json");
       return { r, dados: normalizaPlano(r.plano, inicio) };
-    }).catch((err) => {
-      console.error(`plano: shepherd (tentativa ${vez})`, err?.status || "", err?.message);
-      if (vez >= 2) throw err;
-      return costura(vez + 1);
     });
-    const { r, dados } = await costura();
+    const { r, dados } = await tentaDeNovo(costura, { vezes: 3, rotulo: "plano: shepherd" });
     const conversa = [{ papel: "shepherd", texto: r.texto || "Pronto: aqui está o seu plano. Leia com calma e me diga o que quer mudar.", em: new Date().toISOString() }];
-    await q(`UPDATE planos SET estado = 'pronto', dados = $2, conversa = $3, partes = partes || '{"shepherd":{"estado":"pronta"}}'::jsonb, erro = NULL,
-             tokens_entrada = tokens_entrada + $4, tokens_saida = tokens_saida + $5, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $6`,
+    const { rows: gravou } = await q(`UPDATE planos SET estado = 'pronto', dados = $2, conversa = $3, partes = partes || '{"shepherd":{"estado":"pronta"}}'::jsonb, erro = NULL,
+             tokens_entrada = tokens_entrada + $4, tokens_saida = tokens_saida + $5, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $6 RETURNING 1`,
       [licenca.id, JSON.stringify(dados), JSON.stringify(conversa), entrada, saida, geracao]);
+    return !!gravou[0];
   }
 
   // Começa (ou recomeça) a montagem. Usado pela rota e pelo fim da entrevista do Começar.
-  async function comeca(licenca) {
+  async function comeca(licenca, portal = process.env.PORTAL_URL || "") {
     if (!iaLigada()) return false;
     const marco = await leMarco(licenca.id);
     if (!marco.feito) return false;
@@ -155,10 +156,20 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
     const { rows: [g] } = await q(`INSERT INTO planos (licenca_id, estado, inicio) VALUES ($1, 'preparando', $2)
              ON CONFLICT (licenca_id) DO UPDATE SET estado = 'preparando', inicio = $2, dados = NULL, partes = '{}'::jsonb, conversa = '[]'::jsonb, marcas = '{}'::jsonb,
                erro = NULL, aprovado_em = NULL, geracao = planos.geracao + 1, atualizado_em = now() RETURNING geracao`, [licenca.id, inicioDoPlano()]);
-    monta(licenca, g.geracao).catch(async (err) => {
+    const link = portal ? `${portal}/plano` : "";
+    monta(licenca, g.geracao).then((gravou) => gravou && avisaDono(licenca, {
+      assunto: "Seu Plano da Excelência está pronto",
+      frase: "O Shepherd e as sete ovelhas montaram o seu plano de 90 dias. Leia com calma, peça o que quiser mudar e aprove: a partir daí, toda segunda a rodada da semana confere o plano.",
+      botao: "Ver o plano", link,
+    })).catch(async (err) => {
       console.error("plano:", err?.status || "", err?.message);
-      await q("UPDATE planos SET estado = 'erro', erro = $2, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $3",
-        [licenca.id, "O Shepherd não conseguiu montar o plano agora. Tente de novo em instantes.", g.geracao]).catch(() => {});
+      const { rows } = await q("UPDATE planos SET estado = 'erro', erro = $2, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $3 RETURNING 1",
+        [licenca.id, "O Shepherd não conseguiu montar o plano agora, mesmo tentando de novo. Toque em Tentar de novo daqui a alguns minutos.", g.geracao]).catch(() => ({ rows: [] }));
+      if (rows[0]) await avisaDono(licenca, {
+        assunto: "Seu plano não ficou pronto",
+        frase: "O Shepherd tentou algumas vezes, mas não conseguiu montar o seu Plano da Excelência agora (o serviço de IA está instável). Nada se perdeu: abra a página do plano e toque em Tentar de novo.",
+        botao: "Abrir o plano", link,
+      });
     });
     return true;
   }
@@ -167,7 +178,7 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
     const marco = await leMarco(licenca.id);
     const p = await lePlano(licenca.id);
     const base = {
-      ia: iaLigada(), comecar_feito: marco.feito,
+      ia: iaLigada(), comecar_feito: marco.feito, avisa: emailLigado(),
       fases: FASES.map((f) => ({ ...f, nome: ag(f.ovelha).nome, engrenagem: ag(f.ovelha).engrenagem })),
     };
     if (!p) return { ...base, estado: null };
@@ -195,7 +206,7 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
     const atual = await lePlano(req.licenca.id);
     if (atual?.estado === "preparando" && !preso(atual)) return res.status(409).json({ erro: "O plano já está sendo montado." });
     if (limita(`plano:${req.licenca.id}`, 6, 60 * 60e3)) return res.status(429).json({ erro: "Você já pediu muitos planos nesta hora. Tente mais tarde." });
-    await comeca(req.licenca);
+    await comeca(req.licenca, portalDe(req));
     res.json(await estadoPublico(req.licenca));
   }));
 

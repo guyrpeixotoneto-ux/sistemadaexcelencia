@@ -542,8 +542,8 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
 
 // ---------- O Motor no portal (Começar, o time, a rodada, as pesquisas) ----------
 rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, portalDe });
-const plano = rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd });
-rotasDaEntrevista(app, { assincrono, aoTerminar: plano.comeca });
+const plano = rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd, portalDe });
+rotasDaEntrevista(app, { assincrono, aoTerminar: (licenca, req) => plano.comeca(licenca, portalDe(req)) });
 rotasDosCiclos(app, { assincrono });
 
 // ---------- Páginas ----------

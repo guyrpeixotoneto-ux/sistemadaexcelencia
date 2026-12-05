@@ -25,6 +25,7 @@ Você recebeu este e-mail porque solicitou o resultado do Diagnóstico da Excel�
 // O relatório completo do Diagnóstico salvo em PDF (feito com o mesmo texto da página do Cloone).
 const pdfDoRelatorio = () => import("node:fs/promises").then((fs) => fs.readFile(new URL("./relatorio-diagnostico.pdf", import.meta.url)));
 
+process.env.IA_ESPERA_MS = "5"; // as novas tentativas da IA, sem esperar
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
 describe("conteúdo", () => {
@@ -460,6 +461,7 @@ comBanco("API", () => {
     const http = await import("node:http");
     const pedidos = [];
     const sugeridos = [];
+    const falhas = {}; // quantas vezes a entrega de cada ovelha ainda vai falhar
     const fake = http.createServer((req, res) => {
       let corpo = "";
       req.on("data", (c) => (corpo += c));
@@ -468,6 +470,7 @@ comBanco("API", () => {
         const quem = b.system[0].text.match(/Você é (?:o|a) (\w+)/)[1];
         // As sugestões da rodada: sugere a resposta de cada pergunta listada na mensagem.
         const ids = /SUA SUGESTÃO/.test(b.system[0].text) ? [...b.messages[0].content.matchAll(/- id "([^"]+)"/g)].map((m) => m[1]) : null;
+        if (!ids && falhas[quem] > 0) { falhas[quem]--; res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
         if (ids) sugeridos.push({ quem, ids }); else pedidos.push(b);
         const texto = ids ? "```json\n" + JSON.stringify({ sugestoes: [...ids.map((id) => ({ pergunta: id, texto: "Sugestão " + id, porque: "porque Padrão está em 22%" })), { pergunta: "inventada", texto: "x" }] }) + "\n```" : `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
         res.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -534,20 +537,37 @@ comBanco("API", () => {
       assert.equal(rod.perguntas.find((p) => p.id === comSug[1].id && p.agente === comSug[1].agente).resposta.texto, "Sugestão " + comSug[1].id);
       for (const p of rod.perguntas.filter((x) => !x.resposta))
         await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta " + p.id });
+      falhas.Aurora = 1; // falha uma vez: a nova tentativa resolve
+      falhas.Mimosa = 2; // falha as duas: a rodada fecha avisando, e o dono refaz só a dela
+      assert.equal((await chama("m", "POST", "/api/rodada/refazer", {})).status, 409); // ainda não há o que refazer
       const f = await chama("m", "POST", "/api/rodada/fechar", {});
       assert.equal(f.status, 202);
       let r;
-      for (let i = 0; i < 50; i++) {
-        r = (await chama("m", "GET", "/api/rodada")).corpo;
-        if (r.estado === "fechada") break;
-        await new Promise((ok) => setTimeout(ok, 50));
-      }
+      const esperaFechar = async () => {
+        for (let i = 0; i < 50; i++) {
+          r = (await chama("m", "GET", "/api/rodada")).corpo;
+          if (r.estado === "fechada") break;
+          await new Promise((ok) => setTimeout(ok, 50));
+        }
+      };
+      await esperaFechar();
+      assert.equal(r.estado, "fechada");
+      assert.match(r.erro, /^Não consegui a entrega de: Mimosa, mesmo tentando de novo/);
+      assert.deepEqual(r.entregas.map((e) => e.agente), ["shepherd", "aurora-rotina"]);
+      // Tentar de novo: refaz só a Mimosa (e o resumo do Shepherd); a Aurora não é chamada outra vez.
+      assert.equal((await chama("m", "POST", "/api/rodada/refazer", {})).status, 202);
+      await esperaFechar();
       assert.equal(r.estado, "fechada");
       assert.equal(r.erro, null);
+      assert.equal(pedidos.filter((b) => /Você é a Aurora/.test(b.system[0].text)).length, 1);
+      assert.equal(pedidos.filter((b) => /Você é a Mimosa/.test(b.system[0].text)).length, 1);
       assert.deepEqual(r.entregas.map((e) => e.agente), ["shepherd", "aurora-rotina", "mimosa-equipe"]);
       assert.match(r.resumo_html, /Entrega da Shepherd/);
       assert.equal(r.entregas[1].propostas[0].titulo, "Ação de Aurora");
-      assert.equal(pedidos.length, 3);
+      // Aurora e Mimosa uma vez cada; o Shepherd duas vezes em cada fechamento (esta IA simulada não manda
+      // o resumo em partes: ele tenta mais uma vez e, na segunda, fica o resumo em texto).
+      assert.equal(pedidos.length, 6);
+      assert.equal(r.painel, null);
       // O cérebro e o Marco Zero vão no contexto; as respostas vão na mensagem.
       assert.match(pedidos[0].system[1].text, /A fornada da tarde/);
       // O Diagnóstico vai para as ovelhas: as porcentagens em ordem e o relatório inteiro.
@@ -697,6 +717,7 @@ comBanco("API", () => {
     const http = await import("node:http");
     const pedidos = [];
     const acao = (t, quem = "Paulo") => ({ texto: t, quem, ate: "até quarta", prova: "foto no grupo" });
+    let dollyFalhou = 1; // a montagem desta conta que já aconteceu não conta: zera antes de pedir o plano
     const fake = http.createServer((req, res) => {
       let corpo = "";
       req.on("data", (c) => (corpo += c));
@@ -711,7 +732,7 @@ comBanco("API", () => {
           const painel = { manchete: "A rotina andou; falta o cliente", decisoes: [{ pergunta: "A Clara pode entrar já?", porque: "As ações dela estão no plano", opcoes: ["Sim", "Ainda não", "Outra data…", "sobra"] }, { pergunta: "" }], andou: { curto: "Notas no dia", detalhe: "3 de 3" }, travou: null, nao_pode_falhar: { curto: "" } };
           texto = `Entrega.\n\n\`\`\`json\n${JSON.stringify({ propostas: [], engate: { pronto: false, motivo: "" }, ...(shep ? { painel } : {}) })}\n\`\`\``;
         } else if (/Cada uma monta a sua parte nas suas semanas/.test(sys)) {
-          if (/Você é a Mimosa/.test(sys)) { res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
+          if (/Você é a Mimosa/.test(sys) || (/Você é a Dolly/.test(sys) && !dollyFalhou++)) { res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
           const [, de, ate = de] = msg.match(/as? semanas? (\d+)(?: a (\d+))?/);
           const semanas = [];
           for (let n = +de; n <= +ate; n++) semanas.push({ semana: n, foco: `foco ${n}`, acoes: [acao(`parte da semana ${n}`)] });
@@ -754,14 +775,19 @@ comBanco("API", () => {
     try {
       await espera("e"); // a montagem que a entrevista disparou (sem esta IA simulada) já terminou
       pedidos.length = 0;
+      dollyFalhou = 0;
       let P = (await chama("e", "POST", "/api/plano")).corpo;
       assert.equal(P.estado, "preparando");
       assert.equal((await chama("e", "POST", "/api/plano")).status, 409); // já está montando
       P = await espera("e");
       assert.equal(P.estado, "pronto", P.erro);
-      // As sete ovelhas foram consultadas ao mesmo tempo, cada uma com as suas semanas (a da Mimosa faltou).
+      // As sete ovelhas foram consultadas ao mesmo tempo, cada uma com as suas semanas. Quem falha tenta de novo:
+      // a Dolly falhou uma vez e a segunda deu certo; a da Mimosa falhou as duas e o Shepherd cobre a parte dela.
       const partes = pedidos.filter((b) => /Cada uma monta a sua parte nas suas semanas/.test(b.system[0].text));
-      assert.equal(partes.length, 7);
+      assert.equal(partes.length, 9);
+      assert.equal(partes.filter((b) => /Você é a Dolly/.test(b.system[0].text)).length, 2);
+      assert.equal(P.partes["dolly-padrao"].estado, "pronta");
+      assert.equal(P.partes["mimosa-equipe"].estado, "erro");
       assert.ok(partes.some((b) => /Você é a Estrela/.test(b.system[0].text) && /a semana 13 dos 90 dias/.test(b.messages[0].content)));
       assert.ok(partes.some((b) => /Você é a Dolly/.test(b.system[0].text) && /as semanas 9 a 10[\s\S]*Antes de você entram Aurora, Mimosa, Clara, Firmina/.test(b.messages[0].content)));
       assert.match(partes[0].system[0].text, /<skill nome="/);

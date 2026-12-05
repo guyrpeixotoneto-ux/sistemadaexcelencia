@@ -197,7 +197,7 @@ export function rotasDaEntrevista(app, { assincrono, aoTerminar }) {
     if (feitoEm) {
       await ativaComeco(req.licenca.id);
       // Terminada a entrevista, o Shepherd já começa a montar o Plano da Excelência.
-      if (aoTerminar) await aoTerminar(req.licenca).catch((e) => console.error("plano:", e?.message));
+      if (aoTerminar) await aoTerminar(req.licenca, req).catch((e) => console.error("plano:", e?.message));
     }
     await salvaConversa(req.licenca.id, mensagens, entrada, saida);
     res.json(estadoPublico(novoCer, { dados, feito: !!feitoEm }, mensagens));

@@ -6,8 +6,8 @@ import QRCode from "qrcode";
 import { randomBytes } from "node:crypto";
 import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
-import { iaLigada, entregaDaRodada, sugestoesDaRodada } from "./ia.js";
-import { emailLigado, enviaEmail } from "./vendas.js";
+import { iaLigada, entregaDaRodada, sugestoesDaRodada, tentaDeNovo } from "./ia.js";
+import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
 import { leDiagnostico } from "./diagnostico.js";
 import { comEstado, marcaAcao, estadoDaResposta, hojeSP, naData } from "./acoes.js";
@@ -292,7 +292,8 @@ export function normalizaPainel(p) {
 }
 
 // Fecha a rodada: cada ovelha ativa faz a sua entrega; o Shepherd junta e sugere a coisa mais importante da semana.
-export async function processaRodada({ C, licenca, rodadaId, cerebroMd }) {
+// Cada entrega tenta de novo antes de desistir. soFaltam: refaz só as entregas que faltaram (e o resumo do Shepherd).
+export async function processaRodada({ C, licenca, rodadaId, cerebroMd, soFaltam = false, portal = "" }) {
   const { rows: [rodada] } = await q(`SELECT ${COLS} FROM rodadas WHERE id = $1`, [rodadaId]);
   const marco = await leMarco(licenca.id);
   const pl = await planoAprovado(licenca.id);
@@ -324,12 +325,16 @@ ${agora.length ? `${slug ? "As suas ações" : "As ações"} desta semana (a ${p
   const semana = dataBR(isoData(rodada.semana));
   const erros = [];
   const feitas = [];
+  // Refazendo: as entregas que já vieram ficam como estão.
+  const { rows: jaFeitas } = soFaltam ? await q("SELECT agente, texto, propostas, engate FROM entregas WHERE rodada_id = $1", [rodadaId]) : { rows: [] };
 
   // As ovelhas fazem as entregas ao mesmo tempo; o Shepherd espera todas para fechar.
   const prontas = await Promise.all(ORDEM.slice(1).map(async (slug) => {
     const ps = perguntas.filter((p) => p.agente === slug);
     if (!ps.length) return null;
     const a = C.agentes.find((x) => x.slug === slug);
+    const ja = jaFeitas.find((e) => e.agente === slug);
+    if (ja) return { nome: a.nome, texto: ja.texto, propostas: ja.propostas || [], engate: ja.engate || null };
     const { rows: antes } = await q("SELECT texto, criado_em FROM entregas WHERE licenca_id = $1 AND agente = $2 AND rodada_id <> $3 ORDER BY criado_em DESC LIMIT 2", [licenca.id, slug, rodadaId]);
     const pesquisa = slug === "clara-cliente" ? await resumoPesquisa(licenca.id, "cliente") : slug === "mimosa-equipe" ? await resumoPesquisa(licenca.id, "equipe") : null;
     const mensagem = `Rodada da semana de ${semana}. Fase da sua parte: ${ps[0].fase === "montagem" ? "MONTAGEM (a primeira rodada depois de você ser ativada: monte o que a sua skill manda montar nas semanas de instalação)" : "TODA SEMANA (você já está montada: acompanhe e ajuste)"}.
@@ -349,7 +354,7 @@ ${LIBERA[slug]}
 
 Faça agora a sua entrega da semana.`;
     try {
-      const e = await entregaDaRodada({ agente: a, empresa, contexto, mensagem });
+      const e = await tentaDeNovo(() => entregaDaRodada({ agente: a, empresa, contexto, mensagem }), { rotulo: `rodada: ${slug}` });
       await q(`INSERT INTO entregas (rodada_id, licenca_id, agente, texto, propostas, engate, tokens_entrada, tokens_saida) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
                ON CONFLICT (rodada_id, agente) DO UPDATE SET texto = $4, propostas = $5, engate = $6, tokens_entrada = $7, tokens_saida = $8, criado_em = now()`,
         [rodadaId, licenca.id, slug, e.texto, JSON.stringify(e.json?.propostas || []), e.json?.engate ? JSON.stringify(e.json.engate) : null, e.entrada, e.saida]);
@@ -365,7 +370,9 @@ Faça agora a sua entrega da semana.`;
   // O Shepherd fecha: o resumo da semana e as sugestões para a coisa mais importante.
   try {
     const sh = C.agentes.find((x) => x.slug === "shepherd");
-    const e = await entregaDaRodada({
+    // O resumo em partes vem no json: se vier sem ele (cortado ou fora do formato), tenta mais uma vez.
+    const e = await tentaDeNovo(async (vez) => {
+      const e = await entregaDaRodada({
       agente: sh, empresa, contexto,
       mensagem: `Rodada da semana de ${semana}. Você fecha a rodada.
 
@@ -381,7 +388,10 @@ No json, "propostas" são de 1 a 3 sugestões para a coisa mais importante desta
 No mesmo json, inclua também "painel": o resumo em partes, para a tela do dono, sempre curto:
 "painel":{"manchete":"a semana numa frase, no máximo 15 palavras","decisoes":[{"pergunta":"o que só o dono decide, numa pergunta direta","porque":"por que importa, numa frase (ou vazio)","opcoes":["Combinado","Outra regra…"]}],"andou":{"curto":"uma linha","detalhe":"o detalhe, em poucas linhas"},"travou":{"curto":"...","detalhe":"..."},"nao_pode_falhar":{"curto":"...","detalhe":"..."}}
 "decisoes": de 0 a 3, só o que trava a semana sem o dono; cada uma com 1 a 3 opções de resposta de um toque (no máximo 4 palavras cada; a que termina em "…" pede um detalhe). "andou", "travou" e "nao_pode_falhar": use null quando não houver nada.`,
-    });
+      });
+      if (!normalizaPainel(e.json?.painel) && vez < 2) throw new Error("sem o resumo em partes"); // na última vez, fica o resumo em texto
+      return e;
+    }, { rotulo: "rodada: shepherd" });
     await q(`INSERT INTO entregas (rodada_id, licenca_id, agente, texto, propostas, tokens_entrada, tokens_saida) VALUES ($1,$2,'shepherd',$3,$4,$5,$6)
              ON CONFLICT (rodada_id, agente) DO UPDATE SET texto = $3, propostas = $4, tokens_entrada = $5, tokens_saida = $6, criado_em = now()`,
       [rodadaId, licenca.id, e.texto, JSON.stringify(e.json?.propostas || []), e.entrada, e.saida]);
@@ -391,7 +401,12 @@ No mesmo json, inclua também "painel": o resumo em partes, para a tela do dono,
     erros.push("Shepherd");
   }
   await q("UPDATE rodadas SET estado = 'fechada', fechada_em = now(), erro = $2 WHERE id = $1",
-    [rodadaId, erros.length ? `Não consegui a entrega de: ${erros.join(", ")}. Tente fechar de novo.` : null]);
+    [rodadaId, erros.length ? `Não consegui a entrega de: ${erros.join(", ")}, mesmo tentando de novo. As outras estão abaixo. Toque em Tentar de novo para refazer só o que faltou.` : null]);
+  if (erros.length) await avisaDono(licenca, {
+    assunto: "Faltou uma parte da sua rodada",
+    frase: `A rodada da semana fechou, mas não consegui a entrega de: ${erros.join(", ")} (o serviço de IA está instável). As respostas e as outras entregas estão guardadas. Abra a rodada e toque em Tentar de novo: refaz só o que faltou.`,
+    botao: "Abrir a rodada", link: portal ? `${portal}/rodada` : "",
+  });
 }
 
 // ---------- Pesquisas por link ----------
@@ -663,9 +678,24 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     if (!rows[0]) return res.status(409).json({ erro: "Esta rodada já está sendo fechada." });
     const cer = await leCerebro(req.licenca);
     const licenca = { ...req.licenca, cerebro: cer.dados };
-    processaRodada({ C, licenca, rodadaId: atual.id, cerebroMd: cerebroMd(cer.dados, cer.versao) }).catch(async (e) => {
+    processaRodada({ C, licenca, rodadaId: atual.id, cerebroMd: cerebroMd(cer.dados, cer.versao), portal: portalDe(req) }).catch(async (e) => {
       console.error("rodada:", e);
       await q("UPDATE rodadas SET estado = 'fechada', fechada_em = now(), erro = $2 WHERE id = $1", [atual.id, "Não consegui fechar a rodada. Tente de novo."]);
+    });
+    res.status(202).json({ ok: true, estado: "processando" });
+  }));
+
+  // Se faltou alguma entrega, refaz só as que faltaram (e o resumo do Shepherd), sem reabrir a rodada.
+  app.post("/api/rodada/refazer", exige, assincrono(async (req, res) => {
+    if (!iaLigada()) return res.status(503).json({ erro: "A API do Claude não está ligada neste portal." });
+    const { rows } = await q(`UPDATE rodadas SET estado = 'processando', erro = NULL
+      WHERE id = (SELECT id FROM rodadas WHERE licenca_id = $1 ORDER BY semana DESC LIMIT 1) AND estado = 'fechada' AND erro IS NOT NULL RETURNING id`, [req.licenca.id]);
+    if (!rows[0]) return res.status(409).json({ erro: "Não há nada para refazer." });
+    const cer = await leCerebro(req.licenca);
+    const licenca = { ...req.licenca, cerebro: cer.dados };
+    processaRodada({ C, licenca, rodadaId: rows[0].id, cerebroMd: cerebroMd(cer.dados, cer.versao), soFaltam: true, portal: portalDe(req) }).catch(async (e) => {
+      console.error("rodada:", e);
+      await q("UPDATE rodadas SET estado = 'fechada', fechada_em = now(), erro = $2 WHERE id = $1", [rows[0].id, "Não consegui fechar a rodada. Tente de novo."]);
     });
     res.status(202).json({ ok: true, estado: "processando" });
   }));
