@@ -822,3 +822,6 @@ details.caixa-cc p{margin:10px 0 0}
   body.imprimindo .imprime .texto-md{max-height:none;-webkit-mask-image:none;mask-image:none}
   body.imprimindo .imprime .ent-bt,body.imprimindo .imprime [data-abre],body.imprimindo .imprime .aprova{display:none}
 }
+#abre-marco svg{transition:transform .2s}
+#abre-marco.aberto svg{transform:rotate(180deg)}
+#fm-campos{border-top:1px solid var(--linha);margin-top:16px;padding-top:2px}

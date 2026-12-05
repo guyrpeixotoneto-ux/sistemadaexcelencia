@@ -979,6 +979,7 @@ async function telaComecar() {
       <input name="${id}" value="${esc(d[id] || "")}" placeholder="Ex.: ${esc(c.exemplo)}" maxlength="300"></label>`;
   };
   const faltaEmp = r.empresa.minimo.filter((x) => !x.feito).length;
+  const obrig = m.marco.campos.filter((c) => c.obrigatorio), faltaMarco = obrig.filter((c) => !String(d[c.id] || "").trim()).length;
   const DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
   casca(`<section class="heroi"><div class="kick">Começar · uns 10 minutos</div><h1>Conte ao Shepherd<br><span>onde a empresa está hoje.</span></h1>
     <p>Nada para instalar. Com estas respostas, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.</p></section>
@@ -987,7 +988,9 @@ async function telaComecar() {
       <a class="btn ${r.empresa.ok ? "sec" : ""} peq" href="/cerebro" data-ir>${r.empresa.ok ? "Rever" : "Preencher"} ${I.seta}</a></div>
     <form class="cartao com-form" id="fm" novalidate>
       <div class="com-passo sem"><span class="com-n ${m.marco.feito ? "ok" : ""}">${m.marco.feito ? "✓" : "2"}</span>
-        <div><h3>O ponto de partida</h3><p>Onde a empresa está hoje, para a gente ver depois o quanto andou.</p></div></div>
+        <div><h3>O ponto de partida</h3><p>Onde a empresa está hoje, para a gente ver depois o quanto andou. ${m.marco.feito ? "Feito." : `Faltam ${faltaMarco} de ${obrig.length} itens.`}</p></div>
+        <button type="button" class="btn ${m.marco.feito ? "sec" : ""} peq" id="abre-marco" aria-expanded="false" aria-controls="fm-campos">${m.marco.feito ? "Rever" : faltaMarco < obrig.length ? "Continuar" : "Preencher"} ${I.baixo}</button></div>
+      <div id="fm-campos" hidden>
       ${campo("escopo")}
       <fieldset><legend>O problema que mais te custa</legend><div class="com-g3">${campo("dor", "largo")}${campo("dor_numero")}${campo("dor_fonte")}</div></fieldset>
       ${campo("processo")}
@@ -998,12 +1001,21 @@ async function telaComecar() {
         <a class="btn fantasma peq" href="https://cloone.app/diagnostico-da-excelencia/pesquisa" target="_blank" rel="noopener">Fazer o Diagnóstico ${I.seta}</a>
         <div class="com-diag">${m.marco.engrenagens.map(([k, n]) => `<label><span>${esc(n)}</span><span class="pct"><input name="diag_${k}" inputmode="numeric" value="${diag[k] ?? ""}" maxlength="3">%</span></label>`).join("")}</div></fieldset>
       <div class="com-rodape"><button class="btn" type="submit">${m.marco.feito ? "Salvar" : "Salvar e começar"} ${I.seta}</button><span id="fm-st" class="vazio"></span></div>
+      </div>
     </form>`, "comecar");
+  // O ponto de partida começa recolhido: abre quando o dono toca em Preencher (ou Rever).
+  $("#abre-marco").onclick = (e) => {
+    const c = $("#fm-campos"), abrir = c.hidden;
+    c.hidden = !abrir;
+    e.currentTarget.setAttribute("aria-expanded", String(abrir));
+    e.currentTarget.classList.toggle("aberto", abrir);
+    if (abrir) $("input,select", c).focus({ preventScroll: true });
+  };
   $("#fm").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target), dados = { diagnostico: {} };
     for (const [k, v] of f) k.startsWith("diag_") ? (dados.diagnostico[k.slice(5)] = v.trim()) : (dados[k] = v.trim());
-    const b = $("#fm button"); b.disabled = true;
+    const b = $("#fm button[type=submit]"); b.disabled = true;
     try {
       const res = await api("/api/marco-zero", { method: "PUT", body: { dados } });
       if (res.feito && !m.marco.feito) { aviso("O Shepherd e a Aurora entraram no seu time."); return ir("/rodada"); }
