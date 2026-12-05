@@ -10,7 +10,7 @@ import {
   criaSessao, lerCookie, sessao, exige, exigeAdmin, limita, zeraLimite,
 } from "./auth.js";
 import {
-  carregaTudo, CEREBRO_BLOCOS, CAMPOS, cerebroMd, pendentes, etapas, variavel, MATERIAIS, PACOTE, VERSAO,
+  carregaTudo, CEREBRO_BLOCOS, CAMPOS, MINIMO, NAO_SEI, cerebroMd, pendentes, etapas, variavel, MATERIAIS, PACOTE, VERSAO,
 } from "./conteudo.js";
 import { iaLigada, responde, LIMITE_MES, MODELO } from "./ia.js";
 
@@ -141,9 +141,8 @@ async function leCerebro(licenca) {
 
 // A jornada: Minha empresa (o mínimo) libera o Shepherd; cada agente instalado libera o próximo.
 // Quem já começou um agente mantém o acesso a ele, mesmo que a regra mude depois.
-export const MINIMO = ["empresa", "o_que_fazemos", "quem_servimos", "promessa", "cadeiras"];
 function jornada(p, dados) {
-  const minimo = MINIMO.map((id) => ({ id, rotulo: CAMPOS.find((c) => c.id === id).rotulo, feito: !!String(dados?.[id] || "").trim() }));
+  const minimo = MINIMO.map((id) => ({ id, rotulo: CAMPOS.find((c) => c.id === id).rotulo, feito: !!String(dados?.[id] || "").trim() && String(dados[id]).trim() !== NAO_SEI }));
   const empresaOk = minimo.every((m) => m.feito);
   const lib = {};
   let livre = empresaOk;

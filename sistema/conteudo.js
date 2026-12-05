@@ -235,55 +235,74 @@ export function carregaTudo() {
 
 // ---------- O cérebro (a Inicialização) ----------
 // Os 6 blocos da entrevista do Shepherd (skills/shepherd/cerebro.md), campo a campo.
+// Perguntas em linguagem simples. "basico" são as 5 que liberam o Shepherd; os blocos "opcional" dá para pular.
+// Os ids não mudam: são as chaves do que já está salvo.
 export const CEREBRO_BLOCOS = [
-  { id: "negocio", n: "01", titulo: "Negócio", ajuda: "O que vocês fazem e o que os diferencia.", campos: [
-    { id: "empresa", rotulo: "Nome da empresa", tipo: "linha" },
-    { id: "o_que_fazemos", rotulo: "O que fazemos", exemplo: "Padaria de bairro com café, salão e encomendas." },
-    { id: "unidades_turnos", rotulo: "Unidades e turnos", exemplo: "2 lojas (Centro e Jardim), 2 turnos: 6h–14h e 14h–21h." },
-    { id: "faturamento", rotulo: "Faturamento aproximado (mês)", tipo: "linha", exemplo: "R$ 280 mil" },
-    { id: "diferencial", rotulo: "O que nos diferencia", exemplo: "Pão saindo do forno de hora em hora." },
+  { id: "negocio", n: "01", titulo: "Negócio", ajuda: "Comece pelo simples: o nome e o que vocês fazem. O resto pode ficar para depois.", campos: [
+    { id: "empresa", rotulo: "Como a empresa se chama?", tipo: "linha", basico: true, exemplo: "Padaria Trigo Bom" },
+    { id: "o_que_fazemos", rotulo: "O que a empresa faz, em uma frase?", basico: true, exemplo: "Padaria de bairro com café, salão e encomendas." },
+    { id: "unidades_turnos", rotulo: "Quantas lojas ou unidades, e em que horários?", tipo: "linha", exemplo: "2 lojas (Centro e Jardim), das 6h às 21h" },
+    { id: "faturamento", rotulo: "Quanto a empresa fatura por mês, mais ou menos?", tipo: "linha", exemplo: "R$ 280 mil", dica: "Um valor aproximado já ajuda. Só os seus agentes leem esse número." },
+    { id: "diferencial", rotulo: "Por que o cliente escolhe vocês e não o concorrente?", exemplo: "Pão saindo do forno de hora em hora." },
   ]},
-  { id: "cliente", n: "02", titulo: "Cliente", ajuda: "O segmento que responde pela maior parte do resultado, não “todo mundo”.", campos: [
-    { id: "quem_servimos", rotulo: "Quem servimos", exemplo: "Famílias do bairro que compram no café da manhã." },
-    { id: "promessa", rotulo: "A promessa que entregamos igual todos os dias", exemplo: "Pão quente e atendimento em até 3 minutos." },
-    { id: "como_ouvimos", rotulo: "Como ouvimos hoje", exemplo: "Avaliações no Google e o que chega no WhatsApp." },
-    { id: "reclamacoes", rotulo: "As reclamações que mais se repetem" },
+  { id: "cliente", n: "02", titulo: "Cliente", ajuda: "Pense no cliente que mais traz resultado, não em “todo mundo”.", campos: [
+    { id: "quem_servimos", rotulo: "Quem é o cliente que mais traz resultado?", basico: true, exemplo: "Famílias do bairro que compram no café da manhã." },
+    { id: "promessa", rotulo: "O que vocês prometem entregar igual, todo dia?", basico: true, exemplo: "Pão quente e atendimento em até 3 minutos." },
+    { id: "como_ouvimos", rotulo: "Como vocês ficam sabendo o que o cliente acha?", exemplo: "Avaliações no Google e mensagens no WhatsApp." },
+    { id: "reclamacoes", rotulo: "Do que o cliente mais reclama?", exemplo: "Fila no balcão às 7h; pão acabando no fim da tarde." },
   ]},
-  { id: "equipe", n: "03", titulo: "Equipe", ajuda: "Cada cadeira da empresa: o cargo, quem ocupa e a missão dela.", campos: [
-    { id: "cadeiras", rotulo: "Mapa das cadeiras", tipo: "lista", item: "cadeira", partes: ["Cargo", "Quem ocupa", "Missão"], exemplo: "Gerente da loja · Marina · garantir que a loja abra e feche no padrão" },
-    { id: "valores", rotulo: "Valores e o comportamento de cada um", tipo: "lista", item: "valor", partes: ["Valor", "O comportamento que mostra o valor"], exemplo: "Capricho · o balcão é limpo antes de qualquer cliente entrar" },
+  { id: "equipe", n: "03", titulo: "Equipe", ajuda: "Quem trabalha com você e o que cada um garante. Se uma pessoa faz duas coisas, use uma linha para cada.", campos: [
+    { id: "cadeiras", rotulo: "Quem trabalha com você e o que cada um faz?", tipo: "lista", basico: true, item: "pessoa", partes: ["Cargo", "Quem ocupa", "O que essa pessoa garante"],
+      exemplo: "Gerente da loja · Marina · a loja abre e fecha no padrão",
+      sugestoes: [["Gerente", "", "a loja funciona no padrão"], ["Vendedor", "", "o cliente sai atendido"], ["Atendente", "", "atendimento em até 3 minutos"], ["Caixa", "", "o caixa fecha sem diferença"],
+        ["Financeiro", "", "as contas pagas em dia"], ["Compras", "", "não falta produto"], ["Produção", "", "o produto sai no ponto"]] },
+    { id: "valores", rotulo: "O que não se negocia aqui dentro?", tipo: "lista", item: "valor", partes: ["Valor", "Como isso aparece no dia a dia"],
+      exemplo: "Capricho · o balcão é limpo antes de qualquer cliente entrar",
+      sugestoes: [["Pontualidade", "a loja abre no horário, todo dia"], ["Capricho", "o balcão é limpo antes de qualquer cliente entrar"], ["Respeito ao cliente", "ninguém fica sem resposta"],
+        ["Honestidade", "o erro é contado na hora"], ["Dono do problema", "quem vê o problema resolve ou avisa"]] },
   ]},
-  { id: "operacao", n: "04", titulo: "Operação", ajuda: "Os processos que, quando falham, estragam o dia.", campos: [
-    { id: "processos_criticos", rotulo: "Processos críticos (e o cargo dono)", tipo: "lista", item: "processo", partes: ["Processo", "Cargo dono"], exemplo: "Fornada da manhã · Padeiro-chefe" },
-    { id: "rotinas", rotulo: "Rotinas que já existem", tipo: "lista", item: "rotina", exemplo: "Conferência do caixa no fechamento" },
-    { id: "padroes", rotulo: "Padrões escritos", tipo: "lista", item: "padrão", exemplo: "Receita padrão do pão francês" },
-    { id: "auditorias", rotulo: "Como auditamos hoje", tipo: "lista", item: "auditoria", exemplo: "O gerente confere a vitrine às 10h" },
+  { id: "operacao", n: "04", titulo: "Operação", opcional: true, ajuda: "O que acontece no dia a dia. Se não souber agora, pule: a Aurora e a Dolly perguntam quando chegar a vez delas.", campos: [
+    { id: "processos_criticos", rotulo: "O que, se der errado, estraga o dia?", tipo: "lista", item: "processo", partes: ["O que é", "Quem cuida"], exemplo: "Fornada da manhã · Padeiro-chefe",
+      sugestoes: [["Abertura da loja", "Gerente"], ["Fechamento do caixa", "Caixa"], ["Compras", "Compras"], ["Entregas", "Entregador"], ["Atendimento", "Atendente"]] },
+    { id: "rotinas", rotulo: "O que já é feito todo dia ou toda semana, sem você precisar mandar?", tipo: "lista", item: "rotina", exemplo: "Conferência do caixa no fechamento" },
+    { id: "padroes", rotulo: "Tem algo escrito de como fazer? (receita, checklist, manual)", tipo: "lista", item: "padrão", exemplo: "Receita padrão do pão francês" },
+    { id: "auditorias", rotulo: "Como você confere se o trabalho foi bem feito?", tipo: "lista", item: "conferência", exemplo: "O gerente olha a vitrine às 10h" },
   ]},
-  { id: "numeros", n: "05", titulo: "Números", ajuda: "Cada indicador: o nome, a meta e de onde vem o dado.", campos: [
-    { id: "indicadores", rotulo: "Indicadores acompanhados", tipo: "lista", item: "indicador", partes: ["Indicador", "Meta", "De onde vem o dado"], exemplo: "Perdas · até 3% do faturamento · planilha de quebra do fechamento" },
+  { id: "numeros", n: "05", titulo: "Números", opcional: true, ajuda: "Os números que você olha para saber se o mês foi bom. Não sabe a meta? Deixe em branco: a Estrela ajuda a definir.", campos: [
+    { id: "indicadores", rotulo: "Quais números você olha para saber se o mês foi bom?", tipo: "lista", item: "número", partes: ["Número", "Onde você quer chegar", "Onde você vê esse número"],
+      exemplo: "Faturamento · R$ 300 mil por mês · sistema do caixa",
+      sugestoes: [["Faturamento", "R$ 300 mil por mês", "sistema do caixa"], ["Ticket médio", "R$ 45 por cliente", "sistema do caixa"], ["Margem", "20% de lucro", "contador ou DRE"],
+        ["Despesas", "até R$ 200 mil por mês", "extrato do banco"], ["Inadimplência", "até 2% das vendas", "contas a receber"], ["Clientes novos", "30 por mês", "cadastro de clientes"]] },
   ]},
-  { id: "dono", n: "06", titulo: "Dono", ajuda: "O que ainda depende de você.", campos: [
-    { id: "so_dono", rotulo: "O que hoje só o dono resolve", tipo: "lista", item: "item", exemplo: "Aprovar compras acima de R$ 2 mil" },
-    { id: "trinta_dias", rotulo: "O que quebraria se o dono sumisse por 30 dias" },
+  { id: "dono", n: "06", titulo: "Dono", opcional: true, ajuda: "O que ainda depende de você. É o que o Shepherd vai tirar das suas costas.", campos: [
+    { id: "so_dono", rotulo: "O que hoje só você resolve?", tipo: "lista", item: "item", exemplo: "Aprovar compras acima de R$ 2 mil",
+      sugestoes: [["Aprovar compras"], ["Resolver reclamação de cliente"], ["Fazer a escala"], ["Pagar as contas"], ["Contratar e demitir"]] },
+    { id: "trinta_dias", rotulo: "Se você sumisse por 30 dias, o que quebraria primeiro?", exemplo: "Ninguém faria as compras e o caixa não fecharia." },
   ]},
 ];
 
 export const CAMPOS = CEREBRO_BLOCOS.flatMap((b) => b.campos.map((c) => ({ ...c, bloco: b.id })));
 export const variavel = (id) => "{{" + id.toUpperCase() + "}}";
+// As 5 perguntas básicas que liberam o Shepherd.
+export const MINIMO = CAMPOS.filter((c) => c.basico).map((c) => c.id);
+// "Não sei ainda": o dono marcou que não sabe. Não é pendência; o agente ajuda a definir.
+export const NAO_SEI = "NÃO SEI AINDA";
+const NAO_SEI_MD = "NÃO SEI AINDA (o dono ainda não sabe: ajude a definir antes de usar)";
 
 const P = "PREENCHER";
 const val = (d, id) => (d && typeof d[id] === "string" && d[id].trim()) || "";
 const lista = (d, id) => {
   const v = val(d, id);
+  if (v === NAO_SEI) return "- " + NAO_SEI_MD;
   return v ? v.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => "- " + l).join("\n") : "- " + P;
 };
 
 // Escreve o CEREBRO.md no formato da skill do Shepherd (7 seções), com PREENCHER onde faltar.
 export function cerebroMd(d, versao = 1, data = new Date()) {
-  const v = (id) => val(d, id) || P;
+  const v = (id) => (val(d, id) === NAO_SEI ? NAO_SEI_MD : val(d, id) || P);
   const hoje = data.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
   return `# CEREBRO.md · ${v("empresa")}
-Versão v${versao} · ${hoje} · montado na Inicialização do portal do rebanho
+Versão v${versao} · ${hoje} · montado em Minha empresa, no portal do rebanho
 
 ## 1. Quem somos
 - **O que fazemos:** ${v("o_que_fazemos")}
@@ -327,7 +346,8 @@ ${lista(d, "so_dono")}
 
 ## 7. Regras gerais
 As regras do rebanho (§8 da skill do Shepherd): uma ovelha por vez, com permissão;
-nenhum número inventado (onde falta dado, PREENCHER e pergunta); o dono aprova
+nenhum número inventado (onde falta dado, PREENCHER e pergunta; onde está
+NÃO SEI AINDA, ajuda o dono a definir antes de usar); o dono aprova
 cada entrega antes de seguir; a entrega de uma ovelha é a entrada da próxima.
 `;
 }
