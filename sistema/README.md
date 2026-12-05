@@ -165,7 +165,15 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `SUPORTE` | e-mail mostrado em "Esqueceu sua senha?" |
 | `ANTHROPIC_API_KEY` | liga as entregas da rodada e a aba Conversar. Sem ela, a rodada fecha guardando as respostas |
 | `CLAUDE_MODEL` | modelo da conversa (padrão `claude-opus-5-5`) |
-| `LIMITE_MENSAGENS_MES` | mensagens por licença por mês na aba Conversar (padrão 300) |
+| `MENSAGENS_POR_CONVERSA` | mensagens do dono que cabem numa conversa com a ovelha (padrão 10). No limite, o portal oferece abrir uma nova conversa que continua de onde parou |
+| `ASAAS_PLANOS` | qual link de pagamento é qual plano: `lnk_a:essencial,lnk_b:crescimento,lnk_c:rede`. A venda por esses links já cria a licença com o plano |
+| `ASAAS_PACOTE` | id do link de pagamento do pacote de +10 conversas (R$ 19). O pagamento soma 10 conversas no mês da licença com o mesmo cliente ou e-mail |
+| `PACOTE_URL` | o endereço desse mesmo link, para o botão "Comprar +10 conversas" que o cliente vê quando a franquia acaba |
+| `DOLAR` | cotação usada na coluna "Custo de IA no mês" do admin (padrão 5.5) |
+| `SITE_LINK_ESSENCIAL`, `SITE_LINK_CRESCIMENTO` | links de pagamento do Asaas dos botões "Começar no…" do site (mensal) |
+| `SITE_LINK_ESSENCIAL_ANUAL`, `SITE_LINK_CRESCIMENTO_ANUAL` | os mesmos botões quando o visitante escolhe "Anual". Vazio: usa o link mensal |
+| `SITE_CONTATO` | "Falar com Vendas" e "Falar sobre a Rede" (ex.: `https://wa.me/55...`). Também é o destino dos botões de plano sem link |
+| `SITE_LIVRO`, `SITE_METODO` | links do topo do site "Ler o livro" e "Conhecer o Método" (padrão: cloone.app) |
 | `ASAAS_WEBHOOK_TOKEN` | liga a venda pelo Asaas: o mesmo token que você põe no webhook do Asaas |
 | `ASAAS_API_KEY` | chave da API do Asaas (o portal lê o e-mail e o nome do cliente) |
 | `ASAAS_API_URL` | padrão `https://api.asaas.com/v3`; no teste, `https://api-sandbox.asaas.com/v3` |
@@ -185,11 +193,18 @@ agente entrega os arquivos em blocos para copiar e manda o dono abrir a próxima
 ovelha no portal). A resposta chega em streaming. A skill e o cérebro vão com
 cache de prompt, o que barateia as mensagens seguintes da mesma conversa.
 
+**Site:** quem abre o endereço do portal sem estar logado vê o site de vendas
+(`site.html`, também em `/site`); quem já entrou vai direto para o painel.
+
 **Custo:** quem paga a API é o dono do portal, não o cliente. A skill com o
 exemplo tem de 30 a 50 mil caracteres por agente; com o cache, a primeira
-mensagem de uma conversa custa mais e as seguintes bem menos. O limite mensal
-por licença (`LIMITE_MENSAGENS_MES`) segura o custo; acompanhe o gasto no
-console da Anthropic antes de abrir para muitos clientes. Sem a chave, o
+mensagem de uma conversa custa mais e as seguintes bem menos. A franquia do plano
+segura o custo: Essencial 20, Crescimento 50 e Rede 100 conversas por mês (licença
+sem plano: 50), com até `MENSAGENS_POR_CONVERSA` mensagens cada, e o plano pode ser
+montado de novo 3, 5 ou 9 vezes no mês. O Começar, a primeira montagem do plano e a
+rodada não contam. Na tela de Licenças, a coluna "Custo de IA no mês" mostra o gasto
+de cada cliente (um teto, pelo preço cheio) e fica vermelha acima de 20% do plano;
+confira também o console da Anthropic. Sem a chave, o
 portal funciona, mas as ovelhas não fazem as entregas da rodada.
 
 ## Hospedar no Replit

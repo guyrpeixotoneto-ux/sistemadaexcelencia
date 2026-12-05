@@ -7,7 +7,6 @@ import { SKILLS } from "./conteudo.js";
 
 export const iaLigada = () => Boolean(process.env.ANTHROPIC_API_KEY);
 export const MODELO = process.env.CLAUDE_MODEL || "claude-opus-5-5";
-export const LIMITE_MES = Number(process.env.LIMITE_MENSAGENS_MES || 300);
 
 let cliente = null;
 // Recriado se a chave ou o endereço mudarem (nos testes, cada IA simulada tem o seu).
@@ -30,7 +29,21 @@ Como o portal funciona, e como isso muda o que a sua skill pede:
 - Você não acessa os sistemas, planilhas nem o WhatsApp da empresa. Peça que o dono cole o registro, a planilha ou o print.
 - Escreva sempre em português do Brasil, no tom da skill: direto, concreto, sem jargão.
 
+- Se o dono já chegou com uma pergunta, responda a pergunta: não abra com o roteiro de apresentação da skill (o "me despeja tudo...").
+- Abaixo do cérebro vem onde o plano está e o que o dono decidiu na última rodada. Não pergunte de novo o que já foi decidido ali, e não contradiga o plano sem dizer por quê.
+
+${REGRAS_DO_PORTAL}
+
 Você é ${a.nome === "Shepherd" ? "o Shepherd" : "a " + a.nome} (${a.engrenagem}). Siga a skill abaixo à risca.`;
+
+// O que a auditoria com a IA de verdade mostrou que escapava (dezembro de 2026).
+const REGRAS_DO_PORTAL = `Regras do portal (valem acima da skill):
+- Sem emoji nem símbolo de alerta (nada de ⚠, ✅, ❌). Para destacar, use **negrito**.
+- Não use palavras internas do método com o dono: diga "Minha empresa" (não "cérebro"), "o ponto de partida" (não "Marco Zero"), "quem faz o quê" (não "mapa de cadeiras"), e não cite nomes de testes ou técnicas sem explicar em palavras comuns.
+- Não escreva seções para outras ovelhas ou para o Shepherd ("Para a Firmina", "Para o Shepherd"): o portal passa tudo sozinho. Fale só com o dono.
+- A ordem das ovelhas é fixa: Aurora (rotina), Mimosa (equipe), Clara (cliente), Firmina (combinados), Dolly (passo a passo), Lupita (conferência) e Estrela (meta). Quando falar da próxima, é a que vem depois de você nessa ordem. Uma ovelha mais adiante pode ser citada como "mais para a frente", nunca como a próxima.
+- Fique no escopo do ponto de partida: se o dono começou por uma unidade, loja ou área, tudo o que você propõe é para ela, não para a empresa inteira.
+- O que você já sugeriu nesta semana (datas, horários, números) continua igual na entrega, a não ser que o dono tenha mudado.`;
 
 function textoSkill(a) {
   const pasta = join(SKILLS, a.slug);
@@ -60,6 +73,8 @@ Regras desta entrega:
 {"propostas":[{"titulo":"...","detalhe":"quem · até quando · prova"}],"engate":{"pronto":false,"motivo":"..."}}
   "propostas": de 1 a 3 ações para esta semana, cada uma com dono e prazo quando der.
   "engate": "pronto" só é true se o critério de engate (abaixo) estiver cumprido nas respostas, com prova. "motivo" diz, em uma frase simples, o que falta ou por que já está pronto.
+
+${REGRAS_DO_PORTAL}
 
 Você é ${a.nome === "Shepherd" ? "o Shepherd" : "a " + a.nome} (${a.engrenagem}). Siga a skill abaixo.`;
 
@@ -121,6 +136,7 @@ Regras das sugestões:
 - Nas perguntas com opções, a sugestão é uma das opções, escrita igual.
 - "porque" explica em uma frase simples de onde veio a sugestão, citando o dado ("porque a perda de pão é o que mais custa", "porque Padrão está em 22% no seu Diagnóstico").
 - Português do Brasil simples, sem jargão do método.
+${REGRAS_DO_PORTAL}
 - Responda SÓ com um bloco \`\`\`json neste formato, sem texto antes ou depois:
 {"sugestoes":[{"pergunta":"<id da pergunta>","texto":"<a resposta sugerida, como se fosse o dono respondendo>","porque":"<uma frase>"}]}
 
@@ -279,8 +295,9 @@ export async function responde({ agente, empresa, cerebro, historico, aoTexto, s
     model: MODELO,
     max_tokens: 16000,
     system: [
-      { type: "text", text: AMBIENTE(agente, empresa) + "\n\n" + textoSkill(agente), cache_control: { type: "ephemeral" } },
-      { type: "text", text: `<cerebro_da_empresa>\n${cerebro}\n</cerebro_da_empresa>`, cache_control: { type: "ephemeral" } },
+      // Guardado por 1 hora: o dono costuma levar mais de 5 minutos entre uma mensagem e outra.
+      { type: "text", text: AMBIENTE(agente, empresa) + "\n\n" + textoSkill(agente), cache_control: { type: "ephemeral", ttl: "1h" } },
+      { type: "text", text: `<cerebro_da_empresa>\n${cerebro}\n</cerebro_da_empresa>`, cache_control: { type: "ephemeral", ttl: "1h" } },
     ],
     messages: historico.map((m) => ({ role: m.papel, content: m.texto })),
   }, { signal: sinal });

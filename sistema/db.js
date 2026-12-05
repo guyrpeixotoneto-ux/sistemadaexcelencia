@@ -197,6 +197,25 @@ export async function criaSchema() {
       criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS ciclos_licenca ON ciclos(licenca_id, criado_em DESC);
+    -- Os planos de assinatura (assinatura.js): o plano da licença, o que conta na franquia e os pacotes extras.
+    ALTER TABLE licencas ADD COLUMN IF NOT EXISTS plano TEXT;
+    ALTER TABLE conversas ADD COLUMN IF NOT EXISTS contexto TEXT;
+    CREATE TABLE IF NOT EXISTS usos (
+      id          SERIAL PRIMARY KEY,
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      tipo        TEXT NOT NULL,
+      em          TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS usos_licenca ON usos(licenca_id, tipo, em);
+    CREATE TABLE IF NOT EXISTS extras (
+      id          SERIAL PRIMARY KEY,
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      mes         DATE NOT NULL,
+      conversas   INTEGER NOT NULL,
+      origem      TEXT NOT NULL DEFAULT '',
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS extras_licenca ON extras(licenca_id, mes);
     CREATE TABLE IF NOT EXISTS lembretes (
       licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
       tipo        TEXT NOT NULL,

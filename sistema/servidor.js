@@ -13,15 +13,17 @@ import {
 import {
   carregaTudo, CEREBRO_BLOCOS, CAMPOS, MINIMO, NAO_SEI, cerebroMd, pendentes, etapas, variavel, MATERIAIS, PACOTE, VERSAO,
 } from "./conteudo.js";
-import { iaLigada, responde, LIMITE_MES, MODELO } from "./ia.js";
+import { iaLigada, responde, MODELO } from "./ia.js";
+import { franquia, acabou, registraUso, mensagensPorConversa, somaExtras, custoDoMes, planoDe, planoValido, PLANOS, PACOTE_CONVERSAS, planosDosLinks, linkDoPacote } from "./assinatura.js";
 import {
   asaasLigado, emailLigado, asaas, enviaEmail, emailDoCodigo, validadeDoPagamento, linksDoRebanho, RECEBIDO, ESTORNO, ESTORNO_DESFEITO,
 } from "./vendas.js";
 import { timingSafeEqual } from "node:crypto";
-import { rotasDoMotor, ovelhaAtiva, mandaLembretes, marcoMd } from "./motor.js";
+import { rotasDoMotor, ovelhaAtiva, mandaLembretes, marcoMd, contextoDaConversa } from "./motor.js";
 import { rotasDaEntrevista } from "./entrevista.js";
 import { rotasDoPlano } from "./plano.js";
 import { rotasDosCiclos } from "./ciclos.js";
+import { rotasDoSite } from "./site.js";
 import { jornadaDe, funil } from "./jornada.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -326,23 +328,22 @@ app.get("/baixar/pacote", exige, (_req, res) => envia(res, join(dirname(PACOTE),
 app.get("/baixar/guia", exige, (req, res) => envia(res, join(PACOTE, "LEIA-ME.pdf"), "Rebanho do Shepherd · Guia de instalação.pdf", req.query.ver === "1"));
 
 // ---------- Conversar com os agentes ----------
-async function usoDoMes(licencaId) {
-  const { rows } = await q(`SELECT count(*)::int AS n FROM mensagens m JOIN conversas c ON c.id = m.conversa_id
-    WHERE c.licenca_id = $1 AND m.papel = 'user' AND m.criado_em >= date_trunc('month', now())`, [licencaId]);
-  return rows[0].n;
-}
+// A franquia (assinatura.js): cada conversa nova conta 1 no mês, e uma conversa tem até N mensagens do dono.
+// No limite, o portal oferece o Claude do cliente (sem custo para nós) ou o pacote de +10 conversas.
+const LIMITE_CONVERSA = (n) => `Esta conversa chegou ao limite de ${n} mensagens. Abra uma nova (ela já leva o que vocês falaram) ou continue no seu Claude, sem limite.`;
+const LIMITE_MES = (f) => `Você usou as ${f.limite} conversas deste mês. Elas voltam no dia 1º. Continue no seu Claude, sem custo extra${f.pacote.url ? `, ou compre +${PACOTE_CONVERSAS.conversas} conversas por R$ ${PACOTE_CONVERSAS.preco}` : ""}. A rodada da semana continua funcionando normalmente.`;
 
 app.get("/api/agentes/:slug/conversas", exige, assincrono(async (req, res) => {
-  const { rows } = await q("SELECT id, titulo, atualizado_em FROM conversas WHERE licenca_id=$1 AND agente=$2 ORDER BY atualizado_em DESC LIMIT 50",
-    [req.licenca.id, req.params.slug]);
-  res.json({ conversas: rows, ia: iaLigada(), modelo: MODELO, uso: await usoDoMes(req.licenca.id), limite: LIMITE_MES });
+  const { rows } = await q(`SELECT c.id, c.titulo, c.atualizado_em, (SELECT count(*)::int FROM mensagens m WHERE m.conversa_id = c.id AND m.papel = 'user') AS mensagens
+    FROM conversas c WHERE c.licenca_id=$1 AND c.agente=$2 ORDER BY c.atualizado_em DESC LIMIT 50`, [req.licenca.id, req.params.slug]);
+  res.json({ conversas: rows, ia: iaLigada(), modelo: MODELO, franquia: await franquia(req.licenca) });
 }));
 
 app.get("/api/conversas/:id", exige, assincrono(async (req, res) => {
   const { rows: c } = await q("SELECT id, agente, titulo FROM conversas WHERE id=$1 AND licenca_id=$2", [Number(req.params.id) || 0, req.licenca.id]);
   if (!c[0]) return res.status(404).json({ erro: "Conversa não encontrada." });
   const { rows } = await q("SELECT id, papel, texto, criado_em FROM mensagens WHERE conversa_id=$1 ORDER BY id", [c[0].id]);
-  res.json({ ...c[0], mensagens: rows.map((m) => ({ ...m, html: m.papel === "assistant" ? md(m.texto) : null })) });
+  res.json({ ...c[0], mensagens: rows.map((m) => ({ ...m, html: m.papel === "assistant" ? md(m.texto) : null })), por_conversa: mensagensPorConversa() });
 }));
 
 app.delete("/api/conversas/:id", exige, assincrono(async (req, res) => {
@@ -358,25 +359,41 @@ app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
   if (!(await liberado(req.licenca, a.slug))) return res.status(403).json({ erro: TRAVADO });
   const texto = String(req.body?.texto || "").trim().slice(0, 30000);
   if (!texto) return res.status(400).json({ erro: "Escreva a mensagem." });
-  if ((await usoDoMes(req.licenca.id)) >= LIMITE_MES)
-    return res.status(429).json({ erro: `O limite de ${LIMITE_MES} mensagens deste mês foi atingido. A rodada da semana continua funcionando; para conversar mais, use a ovelha no seu Claude (aba Instalar no Claude).` });
   if (limita(`conversar:${req.licenca.id}`, 20, 60e3)) return res.status(429).json({ erro: "Calma: espere um minuto antes da próxima mensagem." });
 
   let conversaId = Number(req.body?.conversa) || 0;
+  let contexto = null;
+  const porConversa = mensagensPorConversa();
   if (conversaId) {
-    const { rows } = await q("SELECT id FROM conversas WHERE id=$1 AND licenca_id=$2 AND agente=$3", [conversaId, req.licenca.id, a.slug]);
+    const { rows } = await q(`SELECT c.id, c.contexto, (SELECT count(*)::int FROM mensagens m WHERE m.conversa_id = c.id AND m.papel = 'user') AS n
+      FROM conversas c WHERE c.id=$1 AND c.licenca_id=$2 AND c.agente=$3`, [conversaId, req.licenca.id, a.slug]);
     if (!rows[0]) return res.status(404).json({ erro: "Conversa não encontrada." });
+    if (!req.licenca.admin && rows[0].n >= porConversa) return res.status(429).json({ erro: LIMITE_CONVERSA(porConversa), franquia: "conversa" });
+    contexto = rows[0].contexto;
   } else {
-    const { rows } = await q("INSERT INTO conversas (licenca_id, agente, titulo) VALUES ($1,$2,$3) RETURNING id",
-      [req.licenca.id, a.slug, texto.replace(/\s+/g, " ").slice(0, 70)]);
+    const f = await franquia(req.licenca);
+    if (acabou(f)) return res.status(429).json({ erro: LIMITE_MES(f), franquia: "mes", pacote: f.pacote });
+    // "Abrir uma nova" a partir de uma conversa que chegou ao limite: a nova leva o fim da anterior.
+    const de = Number(req.body?.continua) || 0;
+    if (de) {
+      const { rows: ant } = await q(`SELECT m.papel, m.texto FROM mensagens m JOIN conversas c ON c.id = m.conversa_id
+        WHERE c.id = $1 AND c.licenca_id = $2 AND c.agente = $3 ORDER BY m.id DESC LIMIT 4`, [de, req.licenca.id, a.slug]);
+      if (ant.length) contexto = ant.reverse().map((m) => `${m.papel === "user" ? "Dono" : a.nome}: ${m.texto.slice(0, 4000)}`).join("\n\n");
+    }
+    const { rows } = await q("INSERT INTO conversas (licenca_id, agente, titulo, contexto) VALUES ($1,$2,$3,$4) RETURNING id",
+      [req.licenca.id, a.slug, texto.replace(/\s+/g, " ").slice(0, 70), contexto]);
     conversaId = rows[0].id;
+    await registraUso(req.licenca.id, "conversa");
   }
   await q("INSERT INTO mensagens (conversa_id, papel, texto) VALUES ($1,'user',$2)", [conversaId, texto]);
   const { rows: hist } = await q("SELECT papel, texto FROM (SELECT id, papel, texto FROM mensagens WHERE conversa_id=$1 ORDER BY id DESC LIMIT 40) t ORDER BY id", [conversaId]);
   while (hist.length && hist[0].papel !== "user") hist.shift();
+  if (contexto && hist[0]) hist[0] = { ...hist[0], texto: `(Continuação de uma conversa anterior com você. O fim dela foi:\n\n${contexto}\n\nAgora, a mensagem nova do dono.)\n\n${hist[0].texto}` };
   const cer = await leCerebro(req.licenca);
-  // O ponto de partida (com o Diagnóstico, digitado ou importado) vai junto do cérebro.
+  // O ponto de partida (com o Diagnóstico, digitado ou importado) vai junto do cérebro,
+  // e também onde o plano está e o que o dono decidiu na última rodada.
   const { rows: [mz] } = await q("SELECT dados FROM marco_zero WHERE licenca_id = $1", [req.licenca.id]);
+  const doPlano = await contextoDaConversa(req.licenca.id);
 
   res.set({ "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
   res.flushHeaders();
@@ -386,7 +403,7 @@ app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
   res.on("close", () => { if (!res.writableFinished) corte.abort(); });
   try {
     const r = await responde({
-      agente: a, empresa: cer.dados.empresa || req.licenca.empresa, cerebro: cerebroMd(cer.dados, cer.versao) + (mz ? "\n\n" + marcoMd(mz.dados) : ""),
+      agente: a, empresa: cer.dados.empresa || req.licenca.empresa, cerebro: cerebroMd(cer.dados, cer.versao) + (mz ? "\n\n" + marcoMd(mz.dados) : "") + (doPlano ? "\n\n" + doPlano : ""),
       historico: hist, aoTexto: (t) => evento("texto", { t }), sinal: corte.signal,
     });
     await q("INSERT INTO mensagens (conversa_id, papel, texto, tokens_entrada, tokens_saida) VALUES ($1,'assistant',$2,$3,$4)",
@@ -405,7 +422,7 @@ app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
 // ---------- Admin de licenças ----------
 const VALIDADE_CODIGO = "14 days";
 app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) => {
-  const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa, l.ativa, l.validade, l.criado_em, l.ultimo_acesso, (l.asaas_cliente IS NOT NULL) AS asaas,
+  const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa, l.ativa, l.validade, l.plano AS assinatura, l.criado_em, l.ultimo_acesso, (l.asaas_cliente IS NOT NULL) AS asaas,
       (l.senha_hash IS NOT NULL) AS ativada, (l.codigo_hash IS NOT NULL AND l.codigo_expira > now()) AS codigo_pendente,
       (SELECT count(*)::int FROM etapas e WHERE e.licenca_id = l.id) AS etapas,
       (SELECT feito_em FROM marco_zero m WHERE m.licenca_id = l.id) AS comecar_em,
@@ -414,14 +431,20 @@ app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) =
       (SELECT count(*)::int FROM rodadas r WHERE r.licenca_id = l.id AND r.estado = 'fechada') AS rodadas,
       (SELECT max(fechada_em) FROM rodadas r WHERE r.licenca_id = l.id AND r.estado = 'fechada') AS ultima_rodada
     FROM licencas l ORDER BY l.criado_em DESC`);
-  for (const l of rows) l.jornada = jornadaDe(l);
+  for (const l of rows) {
+    l.jornada = jornadaDe(l);
+    l.franquia = await franquia({ id: l.id, plano: l.assinatura, admin: false });
+    l.custo_mes = await custoDoMes(l.id);
+    const preco = planoDe({ plano: l.assinatura }).preco;
+    l.custo_pct = preco ? Math.round((l.custo_mes / preco) * 100) : null;
+  }
   const { rows: eventos } = await q(`SELECT e.evento, e.resultado, e.criado_em, l.email FROM asaas_eventos e
     LEFT JOIN licencas l ON l.id = e.licenca_id ORDER BY e.criado_em DESC LIMIT 15`);
   res.json({ licencas: rows, funil: funil(rows.filter((l) => l.ativa && !ehAdmin(l.email)).map((l) => l.jornada)), total_etapas: C.agentes.reduce((s, a) => s + etapas(a).length, 0),
-    vendas: { asaas: asaasLigado(), email: emailLigado(), eventos } });
+    vendas: { asaas: asaasLigado(), email: emailLigado(), eventos }, planos: PLANOS, pacote: PACOTE_CONVERSAS });
 }));
 
-export async function criaLicenca({ email, nome = "", empresa = "", validade = null }) {
+export async function criaLicenca({ email, nome = "", empresa = "", validade = null, plano = null }) {
   email = normalizaEmail(email);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw Object.assign(new Error("E-mail inválido."), { status: 400 });
   const codigo = novoCodigo();
@@ -431,6 +454,7 @@ export async function criaLicenca({ email, nome = "", empresa = "", validade = n
        validade = COALESCE($4, licencas.validade), codigo_hash = $5, codigo_expira = now() + $6::interval, ativa = TRUE
      RETURNING id, email`,
     [email, String(nome).slice(0, 120), String(empresa).slice(0, 120), validade || null, sha(normalizaCodigo(codigo)), VALIDADE_CODIGO]);
+  if (plano && planoValido(plano)) await q("UPDATE licencas SET plano = $1 WHERE id = $2", [plano, rows[0].id]);
   return { ...rows[0], codigo };
 }
 
@@ -460,6 +484,18 @@ app.patch("/api/admin/licencas/:id", exige, exigeAdmin, assincrono(async (req, r
   for (const campo of ["nome", "empresa"])
     if (typeof req.body?.[campo] === "string") await q(`UPDATE licencas SET ${campo}=$1 WHERE id=$2`, [req.body[campo].trim().slice(0, 120), id]);
   if ("validade" in (req.body || {})) await q("UPDATE licencas SET validade=$1 WHERE id=$2", [req.body.validade || null, id]);
+  if ("plano" in (req.body || {})) {
+    if (!planoValido(req.body.plano)) return res.status(400).json({ erro: "Plano inválido." });
+    await q("UPDATE licencas SET plano=$1 WHERE id=$2", [req.body.plano || null, id]);
+  }
+  res.json({ ok: true });
+}));
+
+// +10 conversas neste mês: cortesia, ou uma venda feita por fora do Asaas.
+app.post("/api/admin/licencas/:id/extras", exige, exigeAdmin, assincrono(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  if (!(await q("SELECT 1 FROM licencas WHERE id = $1", [id])).rows[0]) return res.status(404).json({ erro: "Licença não encontrada." });
+  await somaExtras(id, PACOTE_CONVERSAS.conversas, `admin: ${req.licenca.email}`);
   res.json({ ok: true });
 }));
 
@@ -514,7 +550,20 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
       await registraEvento(ev, "pagamento já tratado");
       return res.json({ ok: true });
     }
-    const links = linksDoRebanho();
+    // O pacote de +10 conversas: soma no mês de quem comprou (o cliente do Asaas, ou o e-mail dele).
+    if (linkDoPacote() && p.paymentLink === linkDoPacote()) {
+      let { rows: [l] } = await q("SELECT id FROM licencas WHERE asaas_cliente = $1 ORDER BY id DESC LIMIT 1", [p.customer]);
+      if (!l) {
+        const cli = await asaas(`/customers/${encodeURIComponent(p.customer)}`);
+        ({ rows: [l] } = await q("SELECT id FROM licencas WHERE email = $1", [normalizaEmail(cli.email)]));
+      }
+      if (!l) { await registraEvento(ev, "pacote pago, mas não achei a licença deste cliente: some à mão em Licenças"); return res.json({ ok: true }); }
+      await somaExtras(l.id, PACOTE_CONVERSAS.conversas, `Asaas ${p.id}`);
+      await registraEvento(ev, `+${PACOTE_CONVERSAS.conversas} conversas neste mês`, l.id);
+      return res.json({ ok: true });
+    }
+    const planoDoLink = planosDosLinks()[p.paymentLink] || null;
+    const links = [...linksDoRebanho(), ...Object.keys(planosDosLinks())];
     const renovacao = p.subscription && (await q("SELECT 1 FROM licencas WHERE asaas_assinatura = $1", [p.subscription])).rows[0];
     if (links.length && !links.includes(p.paymentLink) && !renovacao) {
       await registraEvento(ev, "ignorado: venda de outro produto");
@@ -530,8 +579,9 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
     const v = validadeDoPagamento(p, assinatura);
     const validade = v ? (await q("SELECT ($1::date + $2::interval + $3::interval)::date::text AS d", [v.base, v.mais, v.tolerancia])).rows[0].d : null;
     const l = await liberaPelaVenda({ email, nome: cliente.name, empresa: cliente.company, cliente: p.customer, assinatura: p.subscription || null, validade });
+    if (planoDoLink) await q("UPDATE licencas SET plano = $1 WHERE id = $2", [planoDoLink, l.id]);
     const envio = l.codigo ? await mandaCodigo(l, l.codigo, portalDe(req), "compra") : "acesso renovado";
-    await registraEvento(ev, `${l.nova ? "licença criada" : "licença atualizada"}${validade ? " até " + validade.split("-").reverse().join("/") : ""}; ${envio}`, l.id);
+    await registraEvento(ev, `${l.nova ? "licença criada" : "licença atualizada"}${planoDoLink ? ` no plano ${PLANOS[planoDoLink].nome}` : ""}${validade ? " até " + validade.split("-").reverse().join("/") : ""}; ${envio}`, l.id);
     return res.json({ ok: true });
   }
 
@@ -556,6 +606,7 @@ rotasDosCiclos(app, { assincrono });
 // ---------- Páginas ----------
 app.use(express.static(join(AQUI, "public"), { index: false, maxAge: PRODUCAO ? "1h" : 0 }));
 app.get("/saude", (_req, res) => res.json({ ok: true }));
+rotasDoSite(app);
 app.use("/api", (_req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
 app.get(/^\/(?!baixar\/).*/, (_req, res) => res.sendFile(join(AQUI, "public", "index.html")));
 

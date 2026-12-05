@@ -323,6 +323,7 @@ async function telaPainel() {
     <p class="saudacao">${saud}${primeiro ? ", " + esc(primeiro) : ""}.${eu.empresa ? ` <span>${esc(eu.empresa)}</span>` : ""}</p>
     ${cartaoMotor(m)}
     ${cartaoSemana(m)}
+    ${cartaoPlanoOvelhas(m)}
     ${cartaoProxima(m)}
     ${cartaoDiagnostico(m)}
     ${pastoTimeHtml(m, r, eu.empresa)}
@@ -804,7 +805,24 @@ function abaResultado(a, el) {
 }
 
 // ---------- Conversar ----------
-async function abaConversar(a, el, conversaId = null) {
+// A franquia do mês na conversa: quantas conversas foram abertas, o aviso aos 80% e, no limite,
+// os dois caminhos (o Claude do cliente, sem custo, ou o pacote de +10 conversas).
+const usoTexto = (f) => (f.limite === null ? `${f.usadas} conversas este mês · sem limite` : `${f.usadas} de ${f.limite} conversas este mês`);
+const noClaude = (a) => `<button type="button" class="btn peq" data-no-claude>Continuar no seu Claude ${I.seta}</button>`;
+function avisoFranquia(a, f) {
+  if (f.limite === null || f.usadas < Math.ceil(f.limite * 0.8)) return "";
+  const fim = f.usadas >= f.limite;
+  return `<div class="franq-aviso${fim ? " fim" : ""}"><p>${fim ? `<b>Você usou as ${f.limite} conversas deste mês.</b> Elas voltam no dia 1º. Aqui você ainda continua as conversas abertas.` : `<b>Você usou ${f.usadas} de ${f.limite} conversas este mês.</b> Para conversar sem limite, use ${oA(a)} no seu Claude.`}</p>
+    <div>${noClaude(a)}${fim && f.pacote.url ? ` <a class="btn sec peq" href="${esc(f.pacote.url)}" target="_blank" rel="noopener">Comprar +${f.pacote.conversas} conversas por R$ ${f.pacote.preco}</a>` : ""}</div></div>`;
+}
+function cartaoLimite(a, j) {
+  const f = j.pacote ? { pacote: j.pacote } : null;
+  return `<div class="franq-limite"><p>${esc(j.erro)}</p><div>
+    ${j.franquia === "conversa" ? `<button type="button" class="btn peq" data-continua>Abrir uma nova conversa</button> ` : ""}${noClaude(a)}
+    ${j.franquia === "mes" && f?.pacote?.url ? ` <a class="btn sec peq" href="${esc(f.pacote.url)}" target="_blank" rel="noopener">Comprar +${f.pacote.conversas} conversas por R$ ${f.pacote.preco}</a>` : ""}</div></div>`;
+}
+
+async function abaConversar(a, el, conversaId = null, opcoes = {}) {
   const info = await api(`/api/agentes/${a.slug}/conversas`);
   if (!info.ia) {
     el.innerHTML = `<div class="cartao chat-off"><span class="kick">Conversar</span><h3 style="font-size:24px">Use ${a.slug === "shepherd" ? "o Shepherd" : "a " + esc(a.nome)} no seu Claude.</h3>
@@ -816,11 +834,19 @@ async function abaConversar(a, el, conversaId = null) {
   el.innerHTML = `<div class="chat">
     <div class="chat-lista"><button class="btn peq" id="nova" style="background:var(--cor);justify-content:center">+ Nova conversa</button>
       ${info.conversas.map((c) => `<a href="#" data-c="${c.id}" class="${c.id === conversaId ? "ativo" : ""}" title="${esc(c.titulo)}">${esc(c.titulo)}</a>`).join("") || `<p class="vazio" style="padding:6px">Nenhuma conversa ainda.</p>`}
-      <div class="uso">${info.uso} de ${info.limite} mensagens este mês</div></div>
-    <div class="chat-janela"><div class="chat-msgs" id="msgs"></div>
+      <div class="uso">${usoTexto(info.franquia)}</div></div>
+    <div class="chat-janela">${avisoFranquia(a, info.franquia)}<div class="chat-msgs" id="msgs"></div>
       <form class="chat-entrada" id="fe"><textarea id="txt" rows="1" placeholder="Escreva para ${esc(a.nome)}… (Enter envia, Shift+Enter quebra a linha)"></textarea>
-      <button class="btn" type="submit" aria-label="Enviar">${I.enviar}</button></form></div></div>`;
+      <button class="btn" type="submit" aria-label="Enviar">${I.enviar}</button></form><div class="msgs-conta" id="msgs-conta"></div></div></div>`;
   const msgs = $("#msgs"), txt = $("#txt");
+  const porConversa = info.franquia.por_conversa;
+  let continua = opcoes.continua || null;
+  const contaMsgs = (n) => { const c = $("#msgs-conta"); if (c) c.textContent = conversaId && info.franquia.limite !== null ? `${n} de ${porConversa} mensagens nesta conversa` : continua ? "Nova conversa: ela leva o fim da anterior." : ""; };
+  const ligaFranquia = (raiz) => {
+    $$("[data-no-claude]", raiz).forEach((b) => (b.onclick = () => mostraAba(a, "instalar")));
+    $$("[data-continua]", raiz).forEach((b) => (b.onclick = () => abaConversar(a, el, null, { continua: conversaId })));
+  };
+  ligaFranquia(el);
   const avatar = `/img/${a.imagem}`;
   const bolha = (m) => m.papel === "user"
     ? `<div class="msg user"><div class="bolha">${esc(m.texto)}</div></div>`
@@ -842,7 +868,8 @@ async function abaConversar(a, el, conversaId = null) {
     msgs.innerHTML = c.mensagens.map(bolha).join("");
     ligaCopiar();
     msgs.scrollTop = msgs.scrollHeight;
-  } else vazio();
+    contaMsgs(c.mensagens.filter((m) => m.papel === "user").length);
+  } else { vazio(); contaMsgs(0); }
   const rascunho = sessionStorage.getItem("rascunho:" + a.slug);
   if (rascunho) { txt.value = rascunho; sessionStorage.removeItem("rascunho:" + a.slug); ajusta(); }
   // A conversa fica logo abaixo das abas (na página antiga do agente, #abas; na página da ovelha, #ov-abas).
@@ -867,8 +894,22 @@ async function abaConversar(a, el, conversaId = null) {
     const alvo = $("#resp-txt");
     let acumulado = "";
     try {
-      const r = await fetch(`/api/agentes/${a.slug}/conversar`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, conversa: conversaId }) });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || "Não consegui enviar.");
+      const r = await fetch(`/api/agentes/${a.slug}/conversar`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, conversa: conversaId, continua: conversaId ? null : continua }) });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        if (j.franquia) {
+          // No limite: a mensagem volta para a caixa (para mandar na conversa nova ou no Claude) e aparecem os caminhos.
+          sessionStorage.setItem("rascunho:" + a.slug, texto);
+          $("#resp").closest(".msg").previousElementSibling?.remove();
+          alvo.innerHTML = cartaoLimite(a, j);
+          ligaFranquia(alvo);
+          $("#resp").removeAttribute("id"); alvo.removeAttribute("id");
+          txt.value = texto; ajusta();
+          enviando = false;
+          return;
+        }
+        throw new Error(j.erro || "Não consegui enviar.");
+      }
       const leitor = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
       for (;;) {
         const { value, done } = await leitor.read();
@@ -892,7 +933,9 @@ async function abaConversar(a, el, conversaId = null) {
       const l = $(".chat-lista", el);
       l.querySelectorAll("a, p.vazio").forEach((x) => x.remove());
       $("#nova").insertAdjacentHTML("afterend", lista.conversas.map((c) => `<a href="#" data-c="${c.id}" class="${c.id === conversaId ? "ativo" : ""}" title="${esc(c.titulo)}">${esc(c.titulo)}</a>`).join(""));
-      $(".uso", l).textContent = `${lista.uso} de ${lista.limite} mensagens este mês`;
+      $(".uso", l).textContent = usoTexto(lista.franquia);
+      continua = null;
+      contaMsgs(lista.conversas.find((c) => c.id === conversaId)?.mensagens || 0);
       $$("[data-c]", el).forEach((x) => x.onclick = (ev) => { ev.preventDefault(); abaConversar(a, el, Number(x.dataset.c)); });
     } catch (err) {
       alvo.innerHTML = `<div class="erro" style="margin:0">${esc(err.message)}</div>`;
@@ -926,13 +969,18 @@ async function telaAdmin() {
         <label class="campo"><span>Nome</span><input name="nome"></label>
         <label class="campo"><span>Empresa</span><input name="empresa"></label>
         <label class="campo"><span>Válida até</span><input name="validade" type="date"></label>
+        <label class="campo"><span>Plano</span><select name="plano"><option value="">Sem plano</option>${Object.entries(d.planos).map(([k, p]) => `<option value="${k}">${esc(p.nome)} · R$ ${p.preco}</option>`).join("")}</select></label>
         <button class="btn" type="submit">Criar</button>
       </div><div id="codigo-novo"></div></form>
     ${funilHtml(d)}
-    <div class="cartao" style="overflow-x:auto"><table class="tabela"><thead><tr><th>Cliente</th><th>Empresa</th><th>Situação</th><th>Onde está</th><th>Validade</th><th>Último acesso</th><th></th></tr></thead><tbody>
+    <div class="cartao" style="overflow-x:auto"><table class="tabela"><thead><tr><th>Cliente</th><th>Empresa</th><th>Situação</th><th>Onde está</th><th>Plano e uso no mês</th><th>Custo de IA no mês</th><th>Validade</th><th>Último acesso</th><th></th></tr></thead><tbody>
     ${d.licencas.map((l) => `<tr><td><b>${esc(l.nome || "—")}</b><br><small>${esc(l.email)}</small></td><td>${esc(l.empresa || "—")}</td>
       <td>${l.asaas ? '<small>Asaas</small><br>' : ""}${!l.ativa ? '<span class="selo cinza">Suspensa</span>' : l.ativada ? '<span class="selo verde">Ativa</span>' : '<span class="selo ambar">Aguardando ativação</span>'}${l.codigo_pendente ? '<br><small>código pendente</small>' : ""}</td>
-      <td class="adm-onde"><span>${esc(l.jornada.texto)}</span>${l.jornada.parado ? `<span class="selo vermelho">${esc(l.jornada.parado)}</span>` : ""}${l.etapas ? `<small>Claude: ${l.etapas}/${d.total_etapas} etapas</small>` : ""}</td><td>${data(l.validade)}</td><td>${data(l.ultimo_acesso)}</td>
+      <td class="adm-onde"><span>${esc(l.jornada.texto)}</span>${l.jornada.parado ? `<span class="selo vermelho">${esc(l.jornada.parado)}</span>` : ""}${l.etapas ? `<small>Claude: ${l.etapas}/${d.total_etapas} etapas</small>` : ""}</td>
+      <td class="adm-plano"><select data-plano="${l.id}"><option value="">Sem plano</option>${Object.entries(d.planos).map(([k, p]) => `<option value="${k}" ${l.assinatura === k ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>
+        <small>${l.franquia.usadas} de ${l.franquia.limite} conversas${l.franquia.extras ? ` (${l.franquia.extras} extras)` : ""} · plano refeito ${l.franquia.refeitos}/${l.franquia.refazer}</small>
+        <button class="btn fantasma peq" data-extras="${l.id}">+${d.pacote.conversas} conversas</button></td>
+      <td><span class="adm-custo${l.custo_pct !== null && l.custo_pct > 20 ? " alto" : ""}">R$ ${l.custo_mes.toFixed(2).replace(".", ",")}</span>${l.custo_pct !== null ? `<small>${l.custo_pct}% do plano</small>` : ""}</td><td>${data(l.validade)}</td><td>${data(l.ultimo_acesso)}</td>
       <td style="white-space:nowrap"><button class="btn fantasma peq" data-editar="${l.id}" data-nome="${esc(l.nome)}" data-empresa="${esc(l.empresa)}">Editar</button> <button class="btn sec peq" data-cod="${l.id}">Novo código</button> <button class="btn fantasma peq" data-ativa="${l.id}" data-v="${l.ativa ? "0" : "1"}">${l.ativa ? "Suspender" : "Reativar"}</button> <button class="btn fantasma peq" data-recomeca="${l.id}" data-email="${esc(l.email)}">Recomeçar</button></td></tr>`).join("")}
     </tbody></table></div>
     ${d.vendas.asaas || d.vendas.eventos.length ? `<div class="cartao" style="margin-top:18px;overflow-x:auto"><span class="kick">Últimos avisos do Asaas</span>
@@ -953,6 +1001,11 @@ async function telaAdmin() {
     const nome = prompt("Nome do cliente:", b.dataset.nome); if (nome === null) return;
     const empresa = prompt("Empresa:", b.dataset.empresa); if (empresa === null) return;
     await api(`/api/admin/licencas/${b.dataset.editar}`, { method: "PATCH", body: { nome, empresa } }); telaAdmin();
+  });
+  $$("[data-plano]").forEach((s) => s.onchange = async () => { await api(`/api/admin/licencas/${s.dataset.plano}`, { method: "PATCH", body: { plano: s.value || null } }); aviso("Plano trocado."); telaAdmin(); });
+  $$("[data-extras]").forEach((b) => b.onclick = async () => {
+    if (!confirm(`Somar +${d.pacote.conversas} conversas neste mês para este cliente?`)) return;
+    await api(`/api/admin/licencas/${b.dataset.extras}/extras`, { method: "POST" }); aviso(`+${d.pacote.conversas} conversas somadas.`); telaAdmin();
   });
   $$("[data-ativa]").forEach((b) => b.onclick = async () => { await api(`/api/admin/licencas/${b.dataset.ativa}`, { method: "PATCH", body: { ativa: b.dataset.v === "1" } }); telaAdmin(); });
   // Recomeçar uma conta (para testar do zero). O que foi feito fica guardado como ciclo anterior.
@@ -1046,6 +1099,31 @@ function contaAtrasadas(P) {
   const n = P.plano.semanas.flatMap((s) => s.acoes).filter((a) => ids.includes(a.id) && a.atrasada).length;
   el.classList.toggle("sd-ok", n === 0);
   el.textContent = n === 0 ? "Tudo o que tinha ficado para trás foi feito" : n === 1 ? "1 ação ficou para trás" : `${n} ações ficaram para trás`;
+}
+
+// O plano, ovelha por ovelha: as semanas de cada uma, quantas ações dela foram feitas e em que pé está.
+function cartaoPlanoOvelhas(m) {
+  const S = m.semana_plano;
+  if (!S || !m.marco.feito || m.plano !== "aprovado" || !S.por_ovelha?.length) return "";
+  const total = S.por_ovelha.reduce((n, o) => n + o.total, 0), feitas = S.por_ovelha.reduce((n, o) => n + o.feitas, 0);
+  const ddmm = (iso) => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "");
+  const linha = (o) => {
+    const t = ovelha(o.ovelha);
+    if (!t) return "";
+    const est = { pronta: ["pronta", "ok"], agora: ["agora", "agora"], em_dia: ["em dia", "agora"], atras: [o.atrasadas === 1 ? "1 para trás" : `${o.atrasadas} para trás`, "atr"], depois: [`sem. ${o.de}${o.inicio ? " · " + ddmm(o.inicio) : ""}`, "depois"] }[o.estado];
+    const pct = o.total ? Math.round((100 * o.feitas) / o.total) : 0;
+    return `<a class="po-linha${o.estado === "depois" ? " po-fut" : ""}" href="/time/${t.slug}" data-ir style="${corVars(t)}">
+      <span class="po-av"><img src="/img/${t.imagem}" alt=""></span>
+      <span class="po-nome"><b>${esc(t.nome)}</b><small>${esc(t.engrenagem)} · ${o.de === o.ate ? `semana ${o.de}` : `semanas ${o.de} ${o.ate - o.de === 1 ? "e" : "a"} ${o.ate}`}</small></span>
+      <span class="po-barra" role="img" aria-label="${o.feitas} de ${o.total} ações feitas"><i style="width:${pct}%"></i></span>
+      <span class="po-n">${o.feitas} de ${o.total}</span>
+      <span class="po-est po-${est[1]}">${esc(est[0])}</span></a>`;
+  };
+  return `<section class="cartao plano-ov">
+    <header><div><span class="kick">O plano, ovelha por ovelha</span><h3>${feitas} de ${total} ${total === 1 ? "ação feita" : "ações feitas"}</h3></div>
+      <a class="btn fantasma peq" href="/plano" data-ir>Ver o plano ${I.seta}</a></header>
+    <div class="po-lista">${S.por_ovelha.map(linha).join("")}</div>
+  </section>`;
 }
 
 function cartaoProxima(m) {

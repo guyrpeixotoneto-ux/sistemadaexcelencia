@@ -1,0 +1,1026 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rebanho do Shepherd · A sua empresa funcionando sem depender de você</title>
+<meta name="description" content="O Shepherd e sete ovelhas de IA instalam o Método da Excelência na sua empresa em 90 dias. Uma rodada de 15 minutos por semana.">
+<link rel="icon" href="/img/cloone-indigo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="Rebanho do Shepherd">
+<meta property="og:title" content="Rebanho do Shepherd · Sua empresa no ritmo, com ou sem você">
+<meta property="og:description" content="O Shepherd e sete ovelhas de IA instalam o Método da Excelência na sua empresa em 90 dias. Uma rodada de 15 minutos por semana. A partir de R$ 97 por mês.">
+<meta property="og:image" content="https://rebanho.cloone.app/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#221c63">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --indigo:#3b1fd9;--indigo-2:#2c14b8;--marinho:#211c63;--lilas:#8b82cc;--lavanda:#efedfb;--lavanda-2:#e6e1ff;
+  --texto:#1c1a3a;--suave:#56546f;--apagado:#8a88a3;--linha:#e6e4f2;--fundo:#f7f6fc;
+  --verde:#1f9d6b;--verde-bg:#e6f6ef;--ambar:#b7791f;--ambar-bg:#fdf3e1;--vermelho:#c2333f;
+  --raio:18px;--sombra:0 1px 2px rgba(33,28,99,.05),0 8px 24px -12px rgba(33,28,99,.12);
+  --sombra-g:0 2px 4px rgba(33,28,99,.04),0 30px 60px -30px rgba(33,28,99,.35);
+  --mono:'JetBrains Mono',ui-monospace,monospace;--serifa:'Fraunces',Georgia,serif;
+}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+html,body{overflow-x:hidden}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--texto);background:#fff;font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+img{max-width:100%;display:block}a{color:var(--indigo)}
+h1,h2,h3{color:var(--marinho);letter-spacing:-.03em;line-height:1.08;margin:0}
+.kick{font-family:var(--mono);font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--indigo);font-weight:500}
+.serifa{font-family:var(--serifa);font-style:italic;font-weight:400}
+.envolve{max-width:1180px;margin:0 auto;padding:0 28px}
+.btn{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:14px;padding:15px 24px;font-weight:600;font-size:16px;background:var(--indigo);color:#fff;text-decoration:none;transition:.15s;white-space:nowrap;box-shadow:0 10px 24px -12px rgba(59,31,217,.7)}
+.btn:hover{background:var(--indigo-2);transform:translateY(-1px)}
+.btn.sec{background:#fff;color:var(--marinho);box-shadow:inset 0 0 0 1px var(--linha)}
+.btn.sec:hover{box-shadow:inset 0 0 0 1px var(--lilas)}
+.btn svg{width:18px;height:18px}
+.selo{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;border-radius:999px;padding:5px 12px;background:#fff;color:var(--marinho);box-shadow:inset 0 0 0 1px var(--linha)}
+section{padding:110px 0}
+.titulo{max-width:760px;margin-bottom:56px}
+.titulo h2{font-size:48px;font-weight:800;margin:14px 0 16px}
+.titulo h2 span{color:var(--lilas)}
+.titulo p{font-size:18.5px;color:var(--suave);margin:0}
+.centro{text-align:center;margin-left:auto;margin-right:auto}
+
+/* Navegação */
+.nav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid transparent;transition:.2s}
+.nav .envolve{display:flex;align-items:center;justify-content:space-between;height:74px}
+.marca{display:flex;align-items:center;gap:10px;text-decoration:none}
+.marca img{width:34px;height:34px}
+.marca b{display:block;font-size:19px;color:var(--marinho);letter-spacing:-.02em;line-height:1}
+.marca small{display:block;font-size:11.5px;color:var(--apagado);margin-top:4px;line-height:1.2}
+.nav-links{display:flex;gap:30px}
+.nav-links a{color:var(--suave);text-decoration:none;font-weight:500;font-size:15px}
+.nav-links a:hover{color:var(--marinho)}
+.nav-acoes{display:flex;gap:10px;align-items:center}
+.nav-acoes .entrar{color:var(--marinho);text-decoration:none;font-weight:600;font-size:15px;padding:10px 14px}
+.nav .btn{padding:11px 18px;font-size:15px}
+
+/* Herói */
+.heroi{position:relative;padding:40px 0 0;overflow:hidden}
+.heroi-caixa{position:relative;border-radius:40px;background:linear-gradient(160deg,#f3f0ff 0%,#e7e1ff 100%);margin:0 16px;padding:84px 0 0;overflow:hidden}
+.heroi-caixa::before,.heroi-caixa::after{content:"";position:absolute;border:1.5px solid rgba(139,130,204,.33);border-radius:50%;pointer-events:none}
+.heroi-caixa::before{width:900px;height:900px;right:-380px;top:-420px}
+.heroi-caixa::after{width:560px;height:560px;left:-260px;bottom:-300px}
+.heroi-grade{position:relative;z-index:1;display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:end}
+.heroi h1{font-size:68px;font-weight:800;letter-spacing:-.045em;margin:20px 0 22px}
+.heroi h1 span{color:var(--lilas)}
+.heroi .lead{font-size:20px;color:var(--suave);max-width:560px;margin:0 0 34px}
+.heroi-ctas{display:flex;gap:12px;flex-wrap:wrap}
+.heroi-prova{display:flex;gap:22px;flex-wrap:wrap;margin:34px 0 84px;color:var(--suave);font-size:14.5px}
+.heroi-prova span{display:flex;align-items:center;gap:8px}
+.heroi-prova svg{width:18px;height:18px;color:var(--verde)}
+.heroi-visual{position:relative;height:560px}
+.heroi-visual .shepherd{position:absolute;right:-70px;bottom:-6px;width:250px;z-index:3;filter:drop-shadow(0 26px 36px rgba(33,28,99,.22))}
+.tela{position:absolute;background:#fff;border-radius:22px;box-shadow:var(--sombra-g);padding:22px 22px 20px}
+.tela .kick{font-size:10.5px}
+.tela h4{margin:6px 0 14px;font-size:18px;color:var(--marinho);letter-spacing:-.02em}
+.tela-semana{left:0;top:40px;width:400px;z-index:2;border-left:4px solid var(--indigo)}
+.prio{background:var(--lavanda);border-radius:12px;padding:10px 14px;margin-bottom:12px}
+.prio p{margin:2px 0 0;font-family:var(--serifa);font-size:16px;color:var(--marinho);line-height:1.35}
+.acao{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:13.5px;border-top:1px solid var(--linha)}
+.acao:first-of-type{border-top:0}
+.caixinha{flex:none;width:18px;height:18px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--lilas);margin-top:1px;display:grid;place-items:center}
+.caixinha.ok{background:var(--verde);box-shadow:none}
+.caixinha.ok svg{width:12px;height:12px;color:#fff}
+.acao s{color:var(--apagado)}
+.acao small{display:block;color:var(--apagado);font-size:12px}
+.tagov{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;border-radius:99px;padding:2px 8px 2px 3px;background:var(--t);color:var(--c);margin-top:4px}
+.tagov img{width:16px;height:16px;border-radius:50%;object-fit:cover;object-position:top;background:#fff}
+.atras{margin-top:10px;padding-top:10px;border-top:1px solid var(--linha);color:var(--vermelho);font-size:13px;font-weight:600}
+.tela-resumo{display:none}
+.tela-resumo .linha{display:flex;gap:10px;align-items:flex-start;font-size:13px;padding:6px 0}
+.ponto{flex:none;width:8px;height:8px;border-radius:50%;margin-top:7px}
+
+/* Dor */
+.dor{background:#fff}
+.dores{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.dor-c{border-radius:24px;padding:30px;background:var(--fundo);position:relative;overflow:hidden}
+.dor-c .num{font-family:var(--serifa);font-size:44px;color:var(--marinho);line-height:1;letter-spacing:-.02em}
+.dor-c .num small{font-size:16px;color:var(--suave);font-family:Inter,sans-serif;letter-spacing:0}
+.dor-c p{color:var(--suave);margin:12px 0 0;font-size:15.5px}
+.dor-c b{color:var(--marinho)}
+.dor-c .quem{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--apagado);margin-bottom:16px}
+.dor-frase{margin:64px auto 0;max-width:860px;text-align:center;font-family:var(--serifa);font-style:italic;font-size:34px;line-height:1.3;color:var(--marinho)}
+.dor-frase span{color:var(--indigo);font-style:normal;font-weight:600}
+.nota-peq{font-size:13px;color:var(--apagado);margin-top:18px}
+
+/* Como funciona */
+.como{background:var(--fundo)}
+.passos{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;counter-reset:p}
+.passo{background:#fff;border-radius:24px;padding:28px 26px 26px;box-shadow:var(--sombra);position:relative}
+.passo .n{font-family:var(--mono);font-size:12px;color:var(--indigo);font-weight:700;letter-spacing:.1em}
+.passo h3{font-size:22px;margin:12px 0 10px}
+.passo p{color:var(--suave);font-size:15px;margin:0 0 18px}
+.passo .tempo{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--marinho);background:var(--lavanda);border-radius:99px;padding:5px 12px}
+.passo .tempo svg{width:14px;height:14px}
+.mini{margin-top:20px;border-radius:14px;background:var(--fundo);padding:14px;font-size:13px}
+.bolha{background:#fff;border-radius:12px;padding:9px 12px;box-shadow:var(--sombra);margin-bottom:8px;line-height:1.4}
+.bolha.dono{background:var(--indigo);color:#fff;margin-left:26px}
+.bolha b{color:var(--marinho)}
+.semanas-mini{display:grid;grid-template-columns:repeat(13,1fr);gap:3px}
+.semanas-mini i{height:26px;border-radius:5px;background:var(--c)}
+.pergunta-mini b{display:block;color:var(--marinho);margin-bottom:8px;line-height:1.35}
+.opcoes{display:flex;gap:6px;flex-wrap:wrap}
+.opcoes span{background:#fff;border-radius:99px;padding:4px 10px;box-shadow:inset 0 0 0 1px var(--linha);font-weight:600;font-size:12px}
+.opcoes span.on{background:var(--verde);color:#fff;box-shadow:none}
+
+/* O time */
+.time-grade{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.ov{border-radius:24px;background:var(--t);padding:22px 22px 0;position:relative;overflow:hidden;min-height:340px;display:flex;flex-direction:column}
+.ov .sem{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--c);font-weight:700}
+.ov h3{font-size:26px;margin:6px 0 2px}
+.ov .eng{font-weight:600;color:var(--c);font-size:14px}
+.ov p{color:var(--suave);font-size:14.5px;margin:10px 0 0;position:relative;z-index:1}
+.ov img{width:150px;margin:auto -6px 0 auto;filter:drop-shadow(0 14px 18px rgba(33,28,99,.16))}
+.ov.shep{grid-column:1/-1;min-height:0;background:linear-gradient(150deg,#211c63,#3b1fd9);color:#fff;flex-direction:row;align-items:flex-end;gap:10px;padding:30px 30px 0}
+.ov.shep h3{color:#fff;font-size:34px}
+.ov.shep .sem,.ov.shep .eng{color:#c9c2ff}
+.ov.shep p{color:#dcd8ff;font-size:16px;max-width:380px}
+.ov.shep img{width:190px;margin:0 40px 0 auto}
+.ov.larga{grid-column:span 2;flex-direction:row;align-items:flex-start;gap:10px}.ov.larga img{align-self:flex-end}.ov.larga>div{padding-bottom:24px;max-width:300px}.ov.larga img{width:200px;margin:0 0 0 auto}
+.ov.shep>div{padding-bottom:30px}
+
+/* 90 dias */
+.noventa{background:var(--marinho);color:#fff;position:relative;overflow:hidden}
+.noventa::before{content:"";position:absolute;width:900px;height:900px;border-radius:50%;border:1.5px solid rgba(201,194,255,.15);right:-300px;top:-400px}
+.noventa .titulo h2{color:#fff}.noventa .titulo h2 span{color:#a99fff}.noventa .titulo p{color:#c9c5ea}.noventa .kick{color:#a99fff}
+.fases{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;position:relative}
+.fase{background:rgba(255,255,255,.06);border-radius:20px;padding:20px 20px 18px;border-top:4px solid var(--c);display:flex;flex-direction:column;gap:14px}
+.fase-topo{display:flex;align-items:center;gap:12px}
+.fase-topo img{width:52px;height:52px;object-fit:contain;flex:none;background:rgba(255,255,255,.08);border-radius:14px;padding:4px}
+.fase .n{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#a9a4d6;margin-bottom:4px}
+.fase-topo b{font-size:17px;color:#fff;line-height:1.2}
+.fase ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.fase li{display:flex;gap:12px;align-items:flex-start;padding-top:10px;border-top:1px solid rgba(255,255,255,.09)}
+.fase li span{flex:none;font-family:var(--mono);font-size:11px;font-weight:700;color:var(--c);background:#fff;border-radius:7px;padding:3px 0;width:34px;text-align:center;margin-top:1px}
+.fase li b{display:block;font-size:14.5px;color:#fff;line-height:1.3}
+.fase li small{display:block;font-size:13px;color:#bdb8e6;line-height:1.4}
+.fase.fim{background:linear-gradient(140deg,rgba(169,159,255,.22),rgba(169,159,255,.08));border-top-color:#a99fff;justify-content:center}
+.fase.fim b{font-size:20px;color:#fff;line-height:1.2}
+.fase.fim p{margin:0;color:#c9c5ea;font-size:14px;line-height:1.5}
+.engate{margin-top:40px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+.engate div{background:rgba(255,255,255,.06);border-radius:20px;padding:24px}
+.engate h3{color:#fff;font-size:19px;margin:0 0 8px}
+.engate p{color:#c9c5ea;font-size:15px;margin:0}
+
+/* Diferenças */
+.dif-grade{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+.dif-lista{display:flex;flex-direction:column;gap:22px}
+.dif{display:flex;gap:16px}
+.dif .ic{flex:none;width:46px;height:46px;border-radius:14px;background:var(--lavanda);display:grid;place-items:center;color:var(--indigo)}
+.dif .ic svg{width:22px;height:22px}
+.dif h3{font-size:19px;margin:2px 0 4px}
+.dif p{margin:0;color:var(--suave);font-size:15.5px}
+.exemplo{background:var(--fundo);border-radius:28px;padding:30px;position:relative}
+.exemplo .cab{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.exemplo .cab img{width:52px;height:52px;border-radius:50%;object-fit:cover;object-position:top;background:var(--lavanda)}
+.exemplo .cab b{display:block;color:var(--marinho)}
+.exemplo .cab small{color:var(--apagado);font-size:13px}
+.exemplo blockquote{margin:0 0 14px;background:#fff;border-radius:16px;padding:16px 18px;box-shadow:var(--sombra);font-size:15px;line-height:1.55}
+.exemplo blockquote b{color:var(--marinho)}
+.exemplo .rot{font-size:12.5px;color:var(--apagado);margin-top:6px}
+
+/* Planos */
+.planos{background:var(--fundo)}
+.alterna{display:inline-flex;background:#fff;border-radius:99px;padding:5px;box-shadow:inset 0 0 0 1px var(--linha);margin-top:26px}
+.alterna button{border:0;background:transparent;font:inherit;font-weight:600;font-size:14.5px;padding:9px 20px;border-radius:99px;color:var(--suave);cursor:pointer}
+.alterna button.on{background:var(--marinho);color:#fff}
+.alterna em{font-style:normal;color:var(--verde);font-size:12.5px;margin-left:6px}
+.alterna button.on em{color:#9ff0cd}
+.planos-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;align-items:stretch;margin-top:44px}
+.plano{background:#fff;border-radius:28px;padding:34px 30px;box-shadow:var(--sombra);display:flex;flex-direction:column;position:relative}
+.plano.destaque{background:var(--marinho);color:#fff;box-shadow:var(--sombra-g);transform:translateY(-12px)}
+.plano.destaque h3,.plano.destaque .preco b{color:#fff}
+.plano.destaque .para,.plano.destaque li{color:#d3cff2}
+.plano.destaque li svg{color:#9ff0cd}
+.plano .fita{position:absolute;top:-13px;left:30px;background:var(--indigo);color:#fff;font-size:12px;font-weight:700;border-radius:99px;padding:5px 12px;letter-spacing:.02em}
+.plano h3{font-size:26px}
+.plano .para{color:var(--suave);font-size:14.5px;margin:6px 0 22px;min-height:46px}
+.preco{display:flex;align-items:baseline;gap:6px}
+.preco small{font-size:16px;font-weight:600;color:var(--apagado)}
+.preco b{font-size:52px;font-weight:800;letter-spacing:-.04em;color:var(--marinho);line-height:1}
+.preco span{color:var(--apagado);font-size:15px}
+.plano .anual{font-size:13.5px;color:var(--apagado);margin:8px 0 24px;min-height:20px}
+.plano.destaque .anual{color:#a9a4d6}
+.plano ul{list-style:none;margin:0 0 28px;padding:0;display:flex;flex-direction:column;gap:11px;font-size:15px;color:var(--suave)}
+.plano li{display:flex;gap:10px;align-items:flex-start}
+.plano li svg{flex:none;width:18px;height:18px;color:var(--verde);margin-top:3px}
+.plano li b{color:inherit;font-weight:700}
+.plano.destaque li b{color:#fff}
+.plano .btn{margin-top:auto;justify-content:center}
+.plano.destaque .btn{background:#fff;color:var(--marinho)}
+.extras{margin-top:34px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.extra{background:#fff;border-radius:20px;padding:20px 22px;display:flex;gap:14px;align-items:flex-start;box-shadow:inset 0 0 0 1px var(--linha)}
+.extra .ic{flex:none;width:40px;height:40px;border-radius:12px;background:var(--lavanda);display:grid;place-items:center;color:var(--indigo)}
+.extra .ic svg{width:20px;height:20px}
+.extra b{color:var(--marinho);display:block;font-size:15px}
+.extra span{color:var(--suave);font-size:14px}
+.fundador{margin-top:22px;border-radius:20px;background:linear-gradient(120deg,#fff4e0,#fdecd0);padding:18px 24px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.fundador b{color:#7a4a0c}
+.fundador span{color:#8a5a1a;font-size:15px}
+
+/* Autor */
+.autor{background:#fff}
+.autor-caixa{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px;align-items:center;background:linear-gradient(160deg,#f3f0ff,#e9e4ff);border-radius:36px;padding:56px}
+.capa{border-radius:18px;box-shadow:var(--sombra-g);transform:rotate(-2deg);max-width:360px;margin:0 auto}
+.autor h2{font-size:40px;margin:14px 0 16px}
+.autor h2 span{color:var(--lilas)}
+.autor p{color:var(--suave);font-size:17px}
+.assin{font-family:var(--serifa);font-style:italic;font-size:22px;color:var(--marinho);margin-top:20px}
+
+/* FAQ */
+.faq-grade{display:grid;grid-template-columns:.8fr 1.2fr;gap:56px}
+details{border-bottom:1px solid var(--linha);padding:20px 0}
+summary{list-style:none;cursor:pointer;font-weight:600;font-size:17.5px;color:var(--marinho);display:flex;justify-content:space-between;gap:20px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-weight:400;font-size:24px;line-height:1;color:var(--indigo)}
+details[open] summary::after{content:"–"}
+details p{color:var(--suave);margin:12px 0 0;font-size:15.5px;max-width:640px}
+
+/* CTA final */
+.final{padding:0 0 110px}
+.final-caixa{position:relative;border-radius:40px;background:linear-gradient(150deg,#211c63,#3b1fd9);padding:80px 64px;overflow:hidden;color:#fff}
+.final-caixa::before{content:"";position:absolute;width:700px;height:700px;border-radius:50%;border:1.5px solid rgba(255,255,255,.14);right:-200px;top:-300px}
+.final-caixa h2{color:#fff;font-size:54px;max-width:640px;position:relative;z-index:1}
+.final-caixa h2 span{color:#b3aaff}
+.final-caixa p{color:#d3cff2;font-size:18.5px;max-width:520px;margin:18px 0 32px;position:relative;z-index:1}
+.final-caixa .btn{background:#fff;color:var(--marinho);position:relative;z-index:1}
+.final-caixa img{position:absolute;right:70px;bottom:0;width:250px}
+footer{border-top:1px solid var(--linha);padding:36px 0;color:var(--apagado);font-size:14px}
+footer .envolve{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
+footer a{color:var(--suave);text-decoration:none;margin-left:22px}
+
+/* Celular */
+@media (max-width:980px){
+  section{padding:76px 0}
+  .envolve{padding:0 20px}
+  .nav-links{display:none}
+  .nav-acoes .entrar{display:none}
+  .heroi-caixa{margin:0 10px;border-radius:30px;padding-top:48px}
+  .heroi-grade{grid-template-columns:1fr;gap:0}
+  .heroi h1{font-size:44px}
+  .heroi .lead{font-size:17.5px}
+  .heroi-prova{margin:26px 0 30px}
+  .heroi-visual{height:auto;padding-bottom:28px}
+  .tela-semana{position:relative;width:100%;top:0}
+  .marca small{display:none}
+  .tela-resumo{display:none}
+  .heroi-visual .shepherd{display:none}
+  .titulo h2{font-size:34px}
+  .titulo p{font-size:16.5px}
+  .dores,.passos,.planos-grade,.extras,.engate,.dif-grade,.faq-grade,.autor-caixa{grid-template-columns:1fr}
+  .dor-frase{font-size:25px}
+  .time-grade{grid-template-columns:1fr 1fr}
+  .ov.shep{grid-column:1/-1;padding:24px 22px 0;min-height:0}
+  .ov.larga{grid-column:1/-1;min-height:0;padding-top:22px}.ov.larga img{width:130px}
+  .autor-caixa>*{min-width:0}.capa{max-width:78%}
+  .ov.shep h3{font-size:28px}
+  .ov.shep img{width:140px}
+  .ov{min-height:300px;padding:18px 16px 0}
+  .ov h3{font-size:22px}.ov p{font-size:13.5px}.ov img{width:110px}
+  .fases{grid-template-columns:repeat(2,1fr)}
+  .plano.destaque{transform:none}
+  .autor-caixa{padding:32px 24px;gap:30px}
+  .autor h2{font-size:30px}
+  .final-caixa{padding:48px 26px 250px;border-radius:30px}
+  .final-caixa h2{font-size:36px}
+  .final-caixa img{width:160px;right:50%;transform:translateX(50%)}
+  footer a{margin:0 16px 0 0}
+}
+
+/* Topo no estilo do site da Cloone */
+.aviso{background:var(--marinho);color:#fff;font-size:13.5px;font-weight:600}
+.aviso .envolve{display:flex;justify-content:space-between;align-items:center;height:40px;gap:16px;max-width:1400px}
+.aviso span{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.aviso em{font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.14em;background:#22c58b;color:#0b3a2a;border-radius:999px;padding:3px 9px}
+.aviso svg{width:14px;height:14px}
+.aviso a{color:#fff;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.aviso-dir{gap:26px!important}
+.aviso .pill{border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:4px 14px}
+.nav .envolve{height:88px;max-width:1400px}
+.marca img{width:44px;height:44px}.marca b{font-size:26px}.marca small{font-size:12.5px;margin-top:5px}
+.nav-links{gap:28px}.nav-links a{display:inline-flex;align-items:center;gap:4px;font-size:16px;color:#3d3b58}
+.nav-links svg{width:15px;height:15px}
+.nav-acoes{gap:22px}.nav-acoes .entrar{font-weight:500;font-size:16px;color:#3d3b58}
+.btn.pilula{border-radius:999px;padding:14px 22px;font-size:16px;box-shadow:0 12px 26px -10px rgba(59,31,217,.75)}
+.heroi{padding:0}
+.heroi-caixa{border-radius:34px;margin:0 10px;padding:70px 0 70px;background:linear-gradient(135deg,#f4f1ff 0%,#ebe5ff 55%,#e3dbff 100%)}
+.heroi-caixa::before{width:1100px;height:1100px;right:-520px;top:-600px}
+.heroi-caixa::after{width:700px;height:700px;left:-480px;bottom:-560px}
+.heroi-grade{max-width:1400px;grid-template-columns:.95fr 1.05fr;align-items:center;gap:30px}
+.heroi-texto{padding-left:72px}
+.heroi h1{font-size:56px;letter-spacing:-.05em;line-height:1.04;margin:22px 0 26px;white-space:nowrap}
+.heroi h1 span{color:#9a90d6}
+.heroi .lead{font-size:19px;line-height:1.6;color:var(--suave);margin-bottom:32px}
+.heroi .lead b{color:var(--texto);font-weight:600}
+.heroi .btn{border-radius:12px;padding:16px 24px;font-size:17px}
+.heroi .btn.sec{box-shadow:none}
+.nota{display:inline-block;margin-top:14px;background:#fff;border-radius:12px;padding:11px 16px;font-size:15.5px;color:var(--suave)}
+.nota b{color:var(--marinho);font-weight:700}
+.heroi-visual{height:auto;padding:10px 0 0 30px}
+.app{position:relative;display:flex;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.9);border-radius:28px;padding:12px;box-shadow:0 40px 80px -40px rgba(59,31,217,.45);backdrop-filter:blur(6px);max-width:600px}
+.app-lado{width:54px;display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:14px}
+.app-lado img{width:26px;height:26px;margin-bottom:12px}
+.app-lado span{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;color:#7b789a}
+.app-lado span.on{background:#ece8ff;color:var(--indigo)}
+.app-lado svg{width:18px;height:18px}
+.app-corpo{flex:1;background:#fff;border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(33,28,99,.06)}
+.app-topo{display:flex;align-items:center;gap:12px}
+.app-topo b{display:block;font-size:20px;color:var(--marinho);letter-spacing:-.02em;line-height:1.1}
+.app-topo small{font-size:12px;color:var(--apagado)}
+.ic{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#efedfb;color:var(--indigo)}
+.ic svg{width:18px;height:18px}.ic.verde{background:#1f9d6b;color:#fff;border-radius:10px}
+.sel{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--suave);border:1px solid var(--linha);border-radius:10px;padding:7px 10px;white-space:nowrap}
+.sel svg{width:14px;height:14px}
+.card{border:1px solid var(--linha);border-radius:16px;padding:14px;background:#fff}
+.card small{display:block;font-size:12px;color:var(--suave);line-height:1.35}
+.app-l1{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}
+.nums{display:flex;align-items:center;gap:10px;margin:10px 0}
+.nums span{border-radius:12px;padding:6px 12px;text-align:center;background:#f4f3fa}
+.nums b{display:block;font-size:20px;color:var(--marinho);letter-spacing:-.02em;line-height:1.2}
+.nums i{font-style:normal;font-size:11px;color:var(--suave)}
+.nums .n1{background:var(--indigo);box-shadow:0 12px 24px -10px rgba(59,31,217,.8)}
+.nums .n1 b,.nums .n1 i{color:#fff}
+.nums .seta{width:18px;height:18px;color:var(--indigo)}
+.sobe{display:inline-flex;align-items:center;gap:6px;background:var(--verde-bg);color:var(--verde);font-size:11.5px;font-weight:700;border-radius:8px;padding:4px 8px}
+.sobe svg{width:13px;height:13px}
+.card.verde{background:var(--verde-bg);border-color:#cdebdc;display:flex;align-items:center;gap:10px;position:relative}
+.card.verde .tr{width:22px;height:22px;color:var(--verde);flex:none}
+.card.verde b{font-size:22px;color:var(--verde);letter-spacing:-.02em}
+.card.verde .ok{position:absolute;right:10px;bottom:10px;width:22px;height:22px;border-radius:50%;background:var(--verde);color:#fff;display:grid;place-items:center}
+.card.verde .ok svg{width:13px;height:13px}
+.app-l2{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+.engs .cab{margin-bottom:8px}
+.eng{display:grid;grid-template-columns:8px 1fr 52px 44px;align-items:center;gap:8px;font-size:12px;padding:5px 0;white-space:nowrap}
+.eng i{width:8px;height:8px;border-radius:50%}
+.eng em{font-style:normal;color:var(--apagado)}
+.eng b{height:6px;border-radius:9px;background:#f0eef8;overflow:hidden}
+.eng u{display:block;height:100%;border-radius:9px;text-decoration:none}
+.eng small{font-size:11px;text-align:right;font-weight:600;color:var(--marinho)}
+.pilha{display:flex;flex-direction:column;gap:10px}
+.item{display:flex;gap:10px;align-items:flex-start;padding:12px}
+.item .ic{width:32px;height:32px}
+.item b{display:block;font-size:13.5px;color:var(--marinho);line-height:1.3;margin-top:3px}
+.item p{margin:3px 0 0;font-size:13px;color:var(--texto);line-height:1.3}
+.item.suave{background:#f8f7fd}
+.heroi-visual .shepherd{left:-50px;right:auto;bottom:-56px;width:162px;z-index:3}
+.flut{position:absolute;right:-6px;top:-8px;z-index:4;display:flex;align-items:center;gap:8px;background:#fff;border-radius:999px;padding:9px 14px;font-size:13px;font-weight:600;color:var(--marinho);box-shadow:var(--sombra-g)}
+.flut svg{width:16px;height:16px;color:#fff;background:var(--verde);border-radius:50%;padding:2px}
+@media (max-width:1240px){.heroi-texto{padding-left:28px}.heroi h1{font-size:46px}}
+@media (max-width:980px){
+  .aviso .aviso-dir{display:none}.aviso span{font-size:12px;white-space:normal}
+  .nav .envolve{height:72px}.marca b{font-size:21px}.marca small{display:none}
+  .btn.pilula{padding:11px 16px;font-size:14px}
+  .heroi-caixa{padding:44px 0 34px}
+  .heroi-grade{grid-template-columns:1fr}
+  .heroi-texto{padding-left:0}
+  .nota{font-size:14px}
+  .heroi h1{font-size:38px;white-space:normal}
+  .heroi-visual{padding:34px 0 0}
+  .app{padding:8px}.app-lado{display:none}
+  .app-l1,.app-l2{grid-template-columns:1fr}
+  .heroi-visual .shepherd{display:none}
+  .flut{right:6px;top:14px}
+}
+
+/* Herói: telas reais do portal */
+.app2{position:relative;background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.95);border-radius:26px;padding:10px;box-shadow:0 40px 80px -40px rgba(59,31,217,.45);backdrop-filter:blur(6px);max-width:640px}
+.a2-topo{display:flex;align-items:center;gap:14px;padding:6px 10px 12px}
+.a2-marca{display:flex;align-items:center;gap:8px}.a2-marca img{width:24px;height:24px}.a2-marca b{font-size:16px;color:var(--marinho)}
+.a2-pag{font-size:13px;font-weight:600;color:var(--indigo);background:#ece8ff;border-radius:999px;padding:4px 12px}
+.a2-user{margin-left:auto;display:flex;align-items:center;gap:8px}.a2-user img{width:28px;height:28px;border-radius:50%}
+.a2-user b{display:block;font-size:12.5px;color:var(--marinho);line-height:1.1}.a2-user small{display:block;font-size:11px;color:var(--apagado);line-height:1.2;margin-top:2px}
+.a2-grade{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mc{background:#fff;border-radius:18px;padding:16px;box-shadow:0 1px 2px rgba(33,28,99,.06)}
+.mc-sem{border-left:4px solid var(--indigo)}
+.mk{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--indigo)}
+.mc h4{margin:4px 0 10px;font-size:16px;color:var(--marinho);letter-spacing:-.02em;line-height:1.25}
+.mprio{background:var(--lavanda);border-radius:12px;padding:9px 12px;margin-bottom:8px}
+.mprio .mk{font-size:8.5px}.mprio p{margin:3px 0 0;font-family:var(--serifa);font-style:italic;font-size:14px;line-height:1.3;color:var(--marinho)}
+.mac{display:flex;gap:8px;align-items:flex-start;padding:7px 0;font-size:12.5px;line-height:1.3;color:var(--texto)}
+.mac small{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11px;color:var(--suave)}
+.mac s{color:var(--apagado)}
+.bo{flex:none;width:16px;height:16px;border-radius:50%;border:2px solid var(--lilas);display:grid;place-items:center;color:transparent;margin-top:1px}
+.bo svg{width:9px;height:9px}
+.mac.feito .bo{background:var(--verde);border-color:var(--verde);color:#fff}
+.mac.atr .bo{border-color:var(--vermelho)}.mac.atr>div{color:var(--vermelho)}
+.tg{display:inline-flex;align-items:center;gap:4px;background:var(--t);border-radius:999px;padding:1px 7px 1px 2px;font-weight:600;color:var(--marinho)}
+.tg img{width:14px;height:14px;border-radius:50%;background:#fff}
+.matr{margin-top:6px;padding-top:8px;border-top:1px solid var(--linha);font-size:12px;font-weight:700;color:var(--vermelho)}
+.mo{display:grid;grid-template-columns:24px 52px 1fr auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--linha);font-size:12.5px}
+.mc-ov h4+.mo{border-top:0}
+.mo .av{width:24px;height:24px;border-radius:50%;background:var(--t);display:grid;place-items:center;overflow:hidden}.mo .av img{width:23px;height:23px;object-fit:contain}
+.mo b{color:var(--marinho);font-weight:600}
+.mo .br{height:6px;border-radius:9px;background:#f0eef8;overflow:hidden}.mo .br i{display:block;height:100%;background:var(--c);border-radius:9px}
+.mo em{font-style:normal;font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;white-space:nowrap}
+.e-ok{background:var(--verde-bg);color:var(--verde)}.e-agora{background:var(--lavanda);color:var(--indigo)}.e-atr{background:#fbe9eb;color:var(--vermelho)}.e-dep{color:var(--suave);padding-right:0!important}
+.mo.fut .av{filter:grayscale(.6);opacity:.7}.mo.fut b{color:var(--suave)}
+.a2-nota{margin:12px 6px 0 0;font-size:13px;color:var(--suave);text-align:right}
+@media (max-width:980px){.a2-grade{grid-template-columns:1fr}.a2-user span{display:none}}
+
+.dor-c{display:flex;flex-direction:column}
+.dor-c .fala{font-family:var(--serifa);font-style:italic;font-size:30px;line-height:1.15;color:var(--marinho);letter-spacing:-.01em}
+.dor-c p{flex:1}
+.resolve{display:flex;align-items:center;gap:10px;margin-top:22px;padding-top:16px;border-top:1px solid var(--linha);font-size:14px;color:var(--suave)}
+.resolve img{width:34px;height:34px;border-radius:50%;background:var(--t);object-fit:contain}
+.resolve b{color:var(--marinho)}
+
+.dor-c .num{margin-bottom:4px}
+.dor-c .num small{display:block;margin-top:6px}
+.dor-c .conta{margin-top:14px;font-size:12.5px;color:var(--apagado);background:#fff;border-radius:10px;padding:8px 12px;line-height:1.45}
+.calc{margin-top:0;display:grid;grid-template-columns:1.2fr 1fr;gap:0;border-radius:28px;overflow:hidden;box-shadow:var(--sombra-g);border:1px solid var(--linha)}
+.calc-t{padding:34px 36px;background:#fff;display:flex;flex-direction:column;justify-content:center}
+.calc-t h3{font-size:26px;margin:8px 0 22px}
+.calc label{display:block;font-size:14.5px;font-weight:600;color:var(--texto);margin-bottom:18px}
+.calc label span{float:right;color:var(--indigo)}
+.calc input{display:block;width:100%;margin-top:10px;accent-color:var(--indigo)}
+.calc-r{background:linear-gradient(150deg,#211c63,#3b1fd9);color:#fff;padding:34px 36px;display:flex;flex-direction:column;justify-content:center}
+.calc-r>small{color:#c9c2ff;font-size:14px}
+.calc-r>b{font-family:var(--serifa);font-size:58px;line-height:1.05;letter-spacing:-.02em;margin:4px 0 18px}
+.calc-vs{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid rgba(255,255,255,.2);padding-top:16px;font-size:14px;color:#dcd8ff}
+.calc-vs strong{color:#fff;font-size:17px;white-space:nowrap}
+.calc-r p{margin:10px 0 22px;color:#b3aaff;font-weight:600}
+.calc-r .btn{background:#fff;color:var(--marinho);align-self:flex-start}
+@media (max-width:980px){.calc{grid-template-columns:1fr}.calc-t,.calc-r{padding:26px 22px}.calc-r>b{font-size:46px}.calc-t h3{font-size:22px}}
+@media (max-width:620px){.fases{grid-template-columns:1fr}}
+
+/* DEMO: uma segunda-feira simulada */
+.demo{background:linear-gradient(180deg,#fff 0,var(--fundo) 100%)}
+.demo .titulo{margin-left:auto;margin-right:auto;text-align:center}
+.demo-caixa{display:grid;grid-template-columns:320px 1fr;gap:28px;align-items:start}
+.demo-passos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.demo-passos button{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:14px 16px 14px 18px;border-radius:16px;position:relative;transition:background .2s}
+.demo-passos button:hover{background:rgba(59,31,217,.05)}
+.demo-passos .q{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--apagado)}
+.demo-passos b{display:block;font-size:16px;color:var(--marinho);margin-top:2px;line-height:1.3}
+.demo-passos small{display:block;font-size:13.5px;color:var(--suave);margin-top:2px}
+.demo-passos .barra{position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:3px;background:var(--linha);overflow:hidden}
+.demo-passos .barra i{position:absolute;left:0;right:0;top:0;height:0;background:var(--indigo)}
+.demo-passos .on button{background:#fff;box-shadow:var(--sombra)}
+.demo-passos .on .q{color:var(--indigo)}
+.demo-passos .feito .barra i{height:100%}
+.demo-tela{background:#fff;border-radius:24px;box-shadow:var(--sombra-g);border:1px solid var(--linha);overflow:hidden}
+.dt-topo{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--linha);background:#fcfbff}
+.dt-topo .m{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--marinho);font-size:15px}
+.dt-topo .m img{width:22px;height:22px}
+.dt-topo .pg{font-size:12.5px;font-weight:600;color:var(--indigo);background:var(--lavanda);border-radius:99px;padding:3px 11px}
+.dt-topo .u{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--apagado)}
+.dt-topo .u img{width:26px;height:26px;border-radius:50%}
+.dt-topo .u b{display:block;color:var(--marinho);font-size:12.5px;line-height:1.15}
+.dt-corpo{position:relative;height:452px;padding:24px 26px;overflow:hidden}
+.cena{position:absolute;inset:24px 26px;opacity:0;visibility:hidden;transition:opacity .35s}
+.cena.on{opacity:1;visibility:visible}
+.ap{opacity:0;transform:translateY(8px);transition:opacity .45s,transform .45s}
+.ap.vis{opacity:1;transform:none}
+.dt-rodape{display:flex;align-items:center;gap:12px;padding:12px 18px;border-top:1px solid var(--linha);font-size:12.5px;color:var(--apagado)}
+.dt-rodape button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--marinho);border-radius:99px;padding:5px 12px;box-shadow:inset 0 0 0 1px var(--linha)}
+.dt-rodape button svg{width:14px;height:14px}
+.dt-rodape span{margin-left:auto}
+/* peças das cenas */
+.mail{border:1px solid var(--linha);border-radius:16px;overflow:hidden}
+.mail-cab{padding:14px 18px;background:var(--fundo);font-size:13px;color:var(--suave);display:grid;gap:2px}
+.mail-cab b{color:var(--marinho)}
+.mail-corpo{padding:18px;font-size:14.5px;color:var(--texto);display:flex;flex-direction:column;gap:12px}
+.mail-corpo p{margin:0}
+.atras{border-left:3px solid var(--vermelho);background:#fdf0f1;border-radius:10px;padding:10px 14px;font-size:13.5px}
+.atras b{display:block;color:var(--vermelho);font-size:11px;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:2px}
+.btn-mini{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;background:var(--indigo);color:#fff;border-radius:11px;padding:10px 16px;font-weight:600;font-size:14px;position:relative}
+.btn-mini svg{width:15px;height:15px}
+.btn-mini.clica::after{content:"";position:absolute;inset:-6px;border-radius:15px;border:2px solid var(--indigo);animation:pulso 1.2s ease-out 2}
+@keyframes pulso{from{opacity:.9;transform:scale(.92)}to{opacity:0;transform:scale(1.12)}}
+.perg{border:1px solid var(--linha);border-radius:16px;padding:16px 18px;margin-bottom:14px}
+.perg-cab{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--apagado);margin-bottom:6px}
+.perg-cab img{width:30px;height:30px;border-radius:10px;background:var(--lavanda);object-fit:contain}
+.perg-cab b{color:var(--marinho);font-size:13.5px}
+.perg h4{margin:0 0 10px;font-size:16px;color:var(--marinho);line-height:1.35}
+.sug{display:flex;gap:10px;align-items:flex-start;background:var(--lavanda);border-radius:12px;padding:10px 12px;font-size:13.5px;color:var(--texto)}
+.sug em{font-style:normal;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--indigo);display:block}
+.sug .conf{margin-left:auto;flex:none;align-self:center;display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;border-radius:9px;padding:6px 11px;background:#fff;color:var(--marinho);box-shadow:inset 0 0 0 1px var(--linha);transition:.3s}
+.sug .conf svg{width:14px;height:14px}
+.sug .conf.sim{background:var(--verde);color:#fff;box-shadow:none}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips span{font-size:13px;font-weight:600;border-radius:99px;padding:6px 14px;box-shadow:inset 0 0 0 1px var(--linha);color:var(--suave);transition:.3s}
+.chips span.sim{background:var(--ambar-bg);color:var(--ambar);box-shadow:inset 0 0 0 1px #f0d9a8}
+.digitado{margin-top:10px;border:1px solid var(--lilas);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--texto);min-height:42px}
+.digitado::after{content:"";display:inline-block;width:2px;height:16px;background:var(--indigo);vertical-align:-3px;margin-left:2px;animation:pisca 1s steps(1) infinite}
+@keyframes pisca{50%{opacity:0}}
+.shep-fala{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px}
+.shep-fala img{width:44px;height:44px;border-radius:14px;background:var(--lavanda);object-fit:contain;flex:none}
+.shep-fala div{background:var(--fundo);border-radius:4px 16px 16px 16px;padding:12px 14px;font-size:14.5px}
+.shep-fala p{margin:0}.shep-fala p+p{margin-top:6px}
+.and{color:var(--verde);font-weight:700}.trav{color:var(--vermelho);font-weight:700}
+.escolhas{display:grid;gap:10px}
+.escolha{display:flex;align-items:center;gap:12px;border-radius:14px;padding:13px 16px;box-shadow:inset 0 0 0 1px var(--linha);font-size:14.5px;color:var(--texto);transition:.35s}
+.escolha i{flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--linha);transition:.35s}
+.escolha small{margin-left:auto;font-size:12px;color:var(--apagado);white-space:nowrap}
+.escolha.sim{box-shadow:inset 0 0 0 2px var(--indigo);background:#f6f4ff}
+.escolha.sim i{box-shadow:inset 0 0 0 5px var(--indigo)}
+.entregas{display:grid;grid-template-columns:1.15fr 1fr;gap:14px}
+.entrega{border:1px solid var(--linha);border-radius:16px;padding:16px 18px;border-top:4px solid var(--c)}
+.entrega .perg-cab{margin-bottom:10px}
+.entrega h4{margin:0 0 10px;font-size:15.5px;color:var(--marinho)}
+.entrega ol{margin:0;padding-left:20px;font-size:13.5px;color:var(--texto);display:grid;gap:6px}
+.campo{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:8px 0;border-top:1px solid var(--linha)}
+.campo span{color:var(--apagado)}.campo b{color:var(--marinho);text-align:right}
+.preparando{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--apagado)}
+.preparando i{width:6px;height:6px;border-radius:50%;background:var(--lilas);animation:sobe 1s infinite}
+.preparando i:nth-child(2){animation-delay:.15s}.preparando i:nth-child(3){animation-delay:.3s}
+@keyframes sobe{50%{transform:translateY(-4px);opacity:.5}}
+.selo-zap{display:inline-flex;align-items:center;gap:6px;margin-top:12px;font-size:12.5px;font-weight:600;color:var(--verde);background:var(--verde-bg);border-radius:99px;padding:5px 11px}
+.selo-zap svg{width:14px;height:14px}
+.painel-d{display:grid;grid-template-columns:1.25fr 1fr;gap:14px}
+.pd-caixa{border:1px solid var(--linha);border-radius:16px;padding:16px 18px}
+.pd-caixa .q{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--indigo)}
+.pd-caixa h4{margin:4px 0 12px;font-size:16px;color:var(--marinho)}
+.ovl{display:grid;grid-template-columns:26px 70px 1fr auto;align-items:center;gap:10px;padding:6px 0;font-size:13.5px;color:var(--marinho);font-weight:600}
+.ovl img{width:26px;height:26px;border-radius:8px;background:var(--lavanda);object-fit:contain}
+.ovl .tr{height:6px;border-radius:6px;background:var(--linha);overflow:hidden}
+.ovl .tr i{display:block;height:100%;width:0;border-radius:6px;background:var(--c);transition:width 1.4s cubic-bezier(.2,.7,.2,1)}
+.ovl .st{font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 9px}
+.st.pronta{background:var(--verde-bg);color:var(--verde)}.st.atras{background:#fdf0f1;color:var(--vermelho);border:0;padding:2px 9px;margin:0}.st.agora{background:var(--lavanda);color:var(--indigo)}.st.depois{color:var(--apagado);font-weight:500}
+.grande{font-size:44px;font-weight:800;color:var(--marinho);letter-spacing:-.03em;line-height:1}
+.grande small{font-size:16px;color:var(--apagado);font-weight:600;letter-spacing:0}
+.feitas{display:grid;gap:8px;margin-top:14px;font-size:13.5px}
+.feitas div{display:flex;gap:8px;align-items:center}
+.feitas svg{width:16px;height:16px;color:var(--verde);flex:none}
+.prox{margin-top:14px;font-size:13px;color:var(--suave);background:var(--fundo);border-radius:10px;padding:9px 12px}
+.dt-cursor{position:absolute;left:0;top:0;width:24px;height:24px;z-index:6;pointer-events:none;opacity:0;transform:translate(60%,90%);transition:transform .75s cubic-bezier(.3,.8,.3,1),opacity .3s;filter:drop-shadow(0 3px 4px rgba(33,28,99,.3))}
+.dt-cursor.vis{opacity:1}
+.dt-toque{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:rgba(59,31,217,.25);z-index:5;pointer-events:none;opacity:0}
+.dt-toque.on{animation:toque .5s ease-out}
+@keyframes toque{from{opacity:1;transform:scale(.3)}to{opacity:0;transform:scale(1.4)}}
+.zap{margin-top:14px;background:#e9f7ef;border-radius:14px;padding:12px 16px}
+.zap-cab{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--verde);font-family:var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.zap-cab svg{width:15px;height:15px}
+.zap .digitado{border:0;margin:6px 0 0;padding:0;min-height:0;font-size:14px;color:#1d3b2c}
+.digitado.sem-cursor::after{display:none}
+.ritmo{margin-top:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-radius:14px;background:var(--marinho);color:#fff;overflow:hidden}
+.ritmo div{padding:12px 16px;border-left:1px solid rgba(255,255,255,.12)}
+.ritmo div:first-child{border-left:0}
+.ritmo b{display:block;font-size:13.5px}
+.ritmo span{font-size:12.5px;color:#c9c5ea}
+.demo-cta{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:36px}
+.demo-cta span{font-size:15px;color:var(--suave)}
+.demo-nota{text-align:center;font-size:13.5px;color:var(--apagado);margin-top:22px}
+@media (max-width:980px){
+  .demo-caixa{grid-template-columns:1fr}
+  .demo-passos{flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:4px}
+  .demo-passos li{flex:1 0 120px}
+  .demo-passos small{display:none}
+  .demo-passos b{font-size:13.5px}
+  .demo-passos button{padding:10px 12px 12px}
+  .demo-passos .barra{left:12px;right:12px;top:auto;bottom:4px;width:auto;height:3px}
+  .demo-passos .barra i{height:100%;width:0;bottom:0}
+  .demo-passos .feito .barra i{width:100%}
+  .dt-corpo{height:640px;padding:18px}
+  .cena{inset:18px}
+  .entregas,.painel-d{grid-template-columns:1fr}
+  .dt-topo .u span{display:none}
+}
+@media (max-width:620px){.dt-corpo{height:790px}.ritmo div{padding:10px}.ritmo b{font-size:12px}.ritmo span{font-size:11.5px;display:block;line-height:1.35}.feitas{margin-top:10px}.escolha small{display:none}.sug{flex-wrap:wrap}.sug .conf{margin-left:0}}
+@media (prefers-reduced-motion:reduce){.ap{opacity:1;transform:none;transition:none}.ovl .tr i{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="seta" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="escudo" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="alvo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="foto" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 6l1.5-2h5L16 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="cadeado" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="balao" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="loja" viewBox="0 0 24 24"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="claude" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="diag" viewBox="0 0 24 24"><path d="M8 16L16 8M9 8h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="baixo" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="entrar" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 16l4-4-4-4M14 12H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="casa" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1v-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="barras" viewBox="0 0 24 24"><path d="M6 20v-6M12 20V8M18 20V4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="camadas" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5 9-5zM3 14l9 5 9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="pessoas" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 010 7M18 14c2 .7 3 2.8 3 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="aviso"><div class="envolve">
+  <span><em>NOVO</em>Lançamento do Rebanho: preço travado por 12 meses para os primeiros clientes <svg><use href="#diag"/></svg></span>
+  <span class="aviso-dir"><a href="{{LIVRO}}" target="_blank" rel="noopener">Ler o livro <svg><use href="#diag"/></svg></a><a href="{{METODO}}" target="_blank" rel="noopener">Conhecer o Método <svg><use href="#diag"/></svg></a><a class="pill" href="/entrar"><svg><use href="#entrar"/></svg>Área do cliente</a></span>
+</div></div>
+<nav class="nav"><div class="envolve">
+  <a class="marca" href="/"><img src="/img/cloone-indigo.svg" alt=""><span><b>Cloone</b><small>A excelência merece ser replicada.</small></span></a>
+  <div class="nav-links"><a href="#como">Como funciona</a><a href="#time">O Rebanho</a><a href="#noventa">Os 90 dias</a><a href="#conta">Faça a conta</a><a href="#planos">Planos</a><a href="#perguntas">Perguntas</a></div>
+  <div class="nav-acoes"><a class="entrar" href="/entrar">Acessar Cloone</a><a class="btn pilula" href="{{CONTATO}}">Falar com Vendas</a></div>
+</div></nav>
+
+<!-- HERÓI -->
+<header class="heroi"><div class="heroi-caixa"><div class="envolve heroi-grade">
+  <div class="heroi-texto">
+    <span class="kick">O produto · Rebanho do Shepherd</span>
+    <h1>Sua empresa no ritmo.<br><span>Com ou sem você.</span></h1>
+    <p class="lead"><b>O Shepherd e sete ovelhas de IA instalam o Método da Excelência na sua empresa em 90 dias</b> — rotina, equipe, cliente, combinados, padrão, conferência e meta. Você só faz uma rodada de 15 minutos toda segunda.</p>
+    <div class="heroi-ctas"><a class="btn" href="#planos">Começar agora</a><a class="btn sec" href="#demo">Ver funcionando</a></div>
+    <div class="nota"><b>A partir de R$ 97 por mês</b> · 7 dias de garantia · cancele quando quiser</div>
+  </div>
+  <div class="heroi-visual">
+    <div class="app2">
+      <div class="a2-topo"><span class="a2-marca"><img src="/img/cloone-indigo.svg" alt=""><b>Rebanho</b></span><span class="a2-pag">Painel</span><span class="a2-user"><img src="/img/avatar.webp" alt=""><span><b>Rui</b><small>Padaria de exemplo</small></span></span></div>
+      <div class="a2-grade">
+        <div class="mc mc-sem">
+          <span class="mk">A sua semana · semana 6 de 13</span>
+          <h4>Ouvir o cliente toda semana</h4>
+          <div class="mprio"><span class="mk">A coisa mais importante</span><p>Perguntar a 10 clientes por dia o que faltou no balcão.</p></div>
+          <div class="mac feito"><span class="bo"><svg><use href="#ok"/></svg></span><div><s>Colar o QR da pesquisa no caixa</s><small><span class="tg" style="--t:#fdecee"><img src="/img/clara-cliente.webp" alt="">Clara</span>Rui · até 01/12</small></div></div>
+          <div class="mac"><span class="bo"><svg><use href="#ok"/></svg></span><div>Ler as respostas na reunião de segunda<small><span class="tg" style="--t:#fdecee"><img src="/img/clara-cliente.webp" alt="">Clara</span>Você · até 05/12</small></div></div>
+          <div class="matr">1 ação ficou para trás</div>
+          <div class="mac atr"><span class="bo"><svg><use href="#ok"/></svg></span><div>Treinar a Joana no fechamento do caixa<small><span class="tg" style="--t:#e8f0fd"><img src="/img/mimosa-equipe.webp" alt="">Mimosa</span>Rui · até 28/11</small></div></div>
+        </div>
+        <div class="mc mc-ov">
+          <span class="mk">O plano, ovelha por ovelha</span>
+          <h4>8 de 26 ações feitas</h4>
+          <div class="mo" style="--c:#6d4bd8;--t:#efeafd"><span class="av"><img src="/img/aurora-rotina.webp" alt=""></span><b>Aurora</b><span class="br"><i style="width:100%"></i></span><em class="e-ok">pronta</em></div><div class="mo" style="--c:#2f6fe0;--t:#e8f0fd"><span class="av"><img src="/img/mimosa-equipe.webp" alt=""></span><b>Mimosa</b><span class="br"><i style="width:75%"></i></span><em class="e-atr">1 para trás</em></div><div class="mo" style="--c:#d9434f;--t:#fdecee"><span class="av"><img src="/img/clara-cliente.webp" alt=""></span><b>Clara</b><span class="br"><i style="width:33%"></i></span><em class="e-agora">agora</em></div><div class="mo fut" style="--c:#e07a1f;--t:#fdf1e6"><span class="av"><img src="/img/firmina-acoes.webp" alt=""></span><b>Firmina</b><span class="br"><i style="width:0%"></i></span><em class="e-dep">07/12</em></div><div class="mo fut" style="--c:#1f9d6b;--t:#e6f6ef"><span class="av"><img src="/img/dolly-padrao.webp" alt=""></span><b>Dolly</b><span class="br"><i style="width:0%"></i></span><em class="e-dep">21/12</em></div><div class="mo fut" style="--c:#11838f;--t:#e4f4f5"><span class="av"><img src="/img/lupita-auditoria.webp" alt=""></span><b>Lupita</b><span class="br"><i style="width:0%"></i></span><em class="e-dep">04/01</em></div><div class="mo fut" style="--c:#c23a8f;--t:#fbe9f4"><span class="av"><img src="/img/estrela-meta.webp" alt=""></span><b>Estrela</b><span class="br"><i style="width:0%"></i></span><em class="e-dep">18/01</em></div>
+        </div>
+      </div>
+    </div>
+    <p class="a2-nota">Tela do portal, com uma empresa de exemplo.</p>
+    <img class="shepherd" src="/img/shepherd.webp" alt="O Shepherd, a ovelha de óculos roxos">
+  </div>
+</div></div></header>
+
+<!-- DOR -->
+<section class="dor"><div class="envolve">
+  <div class="titulo centro"><span class="kick">O problema</span><h2>Você vive lembrando a equipe <span>do que já foi combinado.</span></h2>
+    <p>Tudo depende de você ou de uma pessoa-chave. Quando ela falta, o padrão some. E o dinheiro vai embora sem ninguém medir.</p></div>
+  <div class="dores">
+    <div class="dor-c"><div class="quem">Quando você tira folga</div><div class="num">R$ 2.640 <small>por mês</small></div><p>“Me liga se precisar.” Você para <b>2 horas por dia</b> para resolver o que deveria rodar sem você.</p><div class="conta">Conta de exemplo: 2 h por dia × 22 dias × R$ 60, a sua hora</div>
+      <div class="resolve" style="--t:#efeafd"><img src="/img/aurora-rotina.webp" alt=""><span>A <b>Aurora</b> põe a rotina no papel</span></div></div>
+    <div class="dor-c"><div class="quem">Quando entra alguém novo</div><div class="num">R$ 3.000 <small>a cada contratação</small></div><p>“Aprende olhando o fulano.” Sem o jeito certo escrito, <b>o novato leva dois meses rendendo a metade.</b></p><div class="conta">Conta de exemplo: metade de 2 meses de um salário de R$ 3.000 com encargos</div>
+      <div class="resolve" style="--t:#e6f6ef"><img src="/img/dolly-padrao.webp" alt=""><span>A <b>Dolly</b> escreve o jeito certo</span></div></div>
+    <div class="dor-c"><div class="quem">Depois da reunião</div><div class="num">R$ 2.080 <small>por mês</small></div><p>“Ficou combinado, né?” Sem dono e prazo, o combinado vira <b>sobra, pedido errado e retrabalho.</b></p><div class="conta">Conta de exemplo: R$ 80 por dia de perda × 26 dias</div>
+      <div class="resolve" style="--t:#fdf1e6"><img src="/img/firmina-acoes.webp" alt=""><span>A <b>Firmina</b> dá dono e prazo</span></div></div>
+  </div>
+  <p class="dor-frase">O problema não é a equipe. É que o combinado <span>mora na memória</span> de alguém.</p>
+</div></section>
+
+<!-- COMO FUNCIONA -->
+<section class="como" id="como"><div class="envolve">
+  <div class="titulo"><span class="kick">Como funciona</span><h2>Quatro passos. <span>Um ritmo toda semana.</span></h2>
+    <p>Não é mais um sistema para alimentar. É um time que pergunta, decide com você e devolve tudo pronto para mandar no WhatsApp.</p></div>
+  <div class="passos">
+    <div class="passo"><span class="n">01 · COMEÇAR</span><h3>Uma conversa com o Shepherd</h3><p>Ele entende a empresa, o problema que mais custa e por onde começar.</p><span class="tempo"><svg><use href="#relogio"/></svg>10 minutos</span>
+      <div class="mini"><div class="bolha"><b>Shepherd:</b> Quanto sobra de pão, mais ou menos?</div><div class="bolha dono">Uns R$ 1.800 por mês.</div></div></div>
+    <div class="passo"><span class="n">02 · PLANO</span><h3>O plano de 90 dias</h3><p>As sete ovelhas montam o caminho, semana a semana, com quem faz, até quando e a prova.</p><span class="tempo"><svg><use href="#relogio"/></svg>pronto em minutos</span>
+      <div class="mini"><div class="semanas-mini">
+        <i style="--c:#6d4bd8"></i><i style="--c:#6d4bd8"></i><i style="--c:#2f6fe0"></i><i style="--c:#2f6fe0"></i><i style="--c:#d9434f"></i><i style="--c:#d9434f"></i><i style="--c:#e07a1f"></i><i style="--c:#e07a1f"></i><i style="--c:#1f9d6b"></i><i style="--c:#1f9d6b"></i><i style="--c:#11838f"></i><i style="--c:#11838f"></i><i style="--c:#c23a8f"></i></div>
+        <div style="margin-top:10px;color:var(--suave)">13 semanas · 7 ovelhas · uma de cada vez</div></div></div>
+    <div class="passo"><span class="n">03 · RODADA</span><h3>A rodada de segunda</h3><p>Cada ovelha pergunta. Muitas respostas já vêm sugeridas: é só confirmar.</p><span class="tempo"><svg><use href="#relogio"/></svg>15 minutos</span>
+      <div class="mini pergunta-mini"><b>A foto do pão das 6h saiu todo dia?</b><div class="opcoes"><span>Feito</span><span class="on">Em parte</span><span>Não feito</span></div></div></div>
+    <div class="passo"><span class="n">04 · RESUMO</span><h3>O que fazer nesta semana</h3><p>O Shepherd junta tudo: o que andou, o que travou e as decisões que só você pode tomar.</p><span class="tempo"><svg><use href="#relogio"/></svg>2 minutos de leitura</span>
+      <div class="mini"><div class="bolha" style="margin:0"><b>A coisa mais importante da semana:</b> fazer acontecer a reunião de segunda às 8h.</div></div></div>
+  </div>
+</div></section>
+
+<!-- VEJA FUNCIONANDO -->
+<section class="demo" id="demo"><div class="envolve">
+  <div class="titulo"><span class="kick">Veja funcionando</span><h2>Uma semana do rebanho <span>numa distribuidora.</span></h2>
+    <p>Do e-mail de segunda ao painel atualizado. Veja o que o dono faz, o que as ovelhas fazem por ele e o que a equipe entrega, com prova.</p></div>
+  <div class="demo-caixa">
+    <ol class="demo-passos">
+      <li><button data-ir="0"><span class="barra"><i></i></span><span class="q">Segunda, 7h</span><b>O resumo chega</b><small>O que ficou para trás, no seu e-mail.</small></button></li>
+      <li><button data-ir="1"><span class="barra"><i></i></span><span class="q">A rodada</span><b>As ovelhas perguntam</b><small>Muitas respostas já vêm sugeridas.</small></button></li>
+      <li><button data-ir="2"><span class="barra"><i></i></span><span class="q">A decisão</span><b>Você escolhe o principal</b><small>Só o que precisa de você.</small></button></li>
+      <li><button data-ir="3"><span class="barra"><i></i></span><span class="q">As entregas</span><b>As ovelhas preparam</b><small>Com dono, prazo e prova.</small></button></li>
+      <li><button data-ir="4"><span class="barra"><i></i></span><span class="q">A semana</span><b>O painel anda</b><small>Você vê o que pegou, sem cobrar ninguém.</small></button></li>
+    </ol>
+    <div class="demo-tela" aria-live="polite">
+      <div class="dt-topo"><span class="m"><img src="/img/cloone-indigo.svg" alt="">Rebanho</span><span class="pg" id="dt-pg">E-mail</span><span class="u"><img src="/img/avatar.webp" alt=""><span><b>Marcos</b>Distribuidora de exemplo</span></span></div>
+      <div class="dt-corpo"><svg class="dt-cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8.2-6.3 1.4L9.6 19z" fill="#211c63" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="dt-toque"></span>
+        <div class="cena" data-pg="E-mail">
+          <div class="mail ap" data-t="100">
+            <div class="mail-cab"><span><b>Shepherd</b> · Rebanho do Shepherd</span><span>Assunto: <b>Bom dia, Marcos. Semana 6 de 13.</b></span></div>
+            <div class="mail-corpo">
+              <p class="ap" data-t="700">Na semana passada, a equipe fez <b>9 de 28 ações</b> do plano. A conferência da carga na saída do caminhão pegou.</p>
+              <div class="atras ap" data-t="1500"><b>Ficou para trás</b>Definir quem confere a carga de cada rota · Mimosa · era até 28/11</div>
+              <p class="ap" data-t="2300">A rodada de hoje leva uns 15 minutos.</p>
+              <span class="btn-mini ap" data-t="3000" data-clica="4200" data-aponta="4200">Abrir a rodada <svg><use href="#seta"/></svg></span>
+            </div>
+          </div>
+        </div>
+        <div class="cena" data-pg="Rodada da semana">
+          <div class="perg ap" data-t="100">
+            <div class="perg-cab"><img src="/img/clara-cliente.webp" alt=""><span><b>Clara</b> · Cliente</span></div>
+            <h4>Quantos clientes responderam a pesquisa depois da entrega?</h4>
+            <div class="sug"><div><em>Sugestão da Clara</em>38 de 120 clientes, nota média 7,9. Cinco reclamaram de pedido chegando com item faltando.</div><span class="conf" data-sim="1800" data-aponta="1800"><svg><use href="#ok"/></svg>Confirmar</span></div>
+          </div>
+          <div class="perg ap" data-t="2600">
+            <div class="perg-cab"><img src="/img/aurora-rotina.webp" alt=""><span><b>Aurora</b> · Rotina</span></div>
+            <h4>A conferência da carga saiu em todas as rotas?</h4>
+            <div class="chips"><span>Feito</span><span data-sim="3600" data-aponta="3600">Em parte</span><span>Não feito</span></div>
+            <div class="digitado" data-digita="4300" data-aponta="4250">Na rota 3 o caminhão saiu às 5h40, antes de o conferente chegar.</div>
+          </div>
+        </div>
+        <div class="cena" data-pg="Rodada da semana">
+          <div class="shep-fala ap" data-t="100"><img src="/img/shepherd.webp" alt=""><div>
+            <p><span class="and">Andou:</span> a pesquisa depois da entrega pegou, 38 respostas.</p>
+            <p><span class="trav">Travou:</span> pedido chegando incompleto, e a rota 3 sai antes da conferência.</p>
+            <p class="ap" data-t="1200"><b>Qual é a coisa mais importante desta semana?</b></p></div></div>
+          <div class="escolhas">
+            <div class="escolha ap" data-t="1900" data-aponta="3600"><i></i>Ligar para os 5 clientes que receberam pedido incompleto<small>Clara</small></div>
+            <div class="escolha ap" data-t="2200"><i></i>Conferente chegando às 5h15, antes da rota 3<small>Aurora</small></div>
+            <div class="escolha ap" data-t="2500"><i></i>Definir quem confere a carga de cada rota<small>Mimosa</small></div>
+          </div>
+          <div class="shep-fala ap" data-t="4600" style="margin-top:14px"><img src="/img/shepherd.webp" alt=""><div><p>Combinado. A Clara e a Firmina já estão preparando.</p></div></div>
+        </div>
+        <div class="cena" data-pg="Entregas">
+          <div class="entregas">
+            <div class="entrega ap" data-t="100" style="--c:#d9434f">
+              <div class="perg-cab"><img src="/img/clara-cliente.webp" alt=""><span><b>Clara</b> · Cliente</span></div>
+              <div class="preparando" data-some="1700"><i></i><i></i><i></i>Preparando a entrega...</div>
+              <div class="ap" data-t="1800"><h4>Roteiro da ligação: 3 passos</h4>
+                <ol><li class="ap" data-t="2200">Pedir desculpa e dizer o que faltou no pedido.</li><li class="ap" data-t="2700">Combinar a reposição na próxima entrega.</li><li class="ap" data-t="3200">Perguntar: de 0 a 10, quanto recomenda a distribuidora?</li></ol>
+                <span class="selo-zap ap" data-t="3800"><svg><use href="#ok"/></svg>Pronto para mandar no WhatsApp</span></div>
+            </div>
+            <div class="entrega ap" data-t="900" style="--c:#e07a1f">
+              <div class="perg-cab"><img src="/img/firmina-acoes.webp" alt=""><span><b>Firmina</b> · Ações</span></div>
+              <h4>Ligar para os 5 clientes</h4>
+              <div class="campo ap" data-t="2400"><span>Quem faz</span><b>Bruna, do comercial</b></div>
+              <div class="campo ap" data-t="2900"><span>Até quando</span><b>Quarta, 10/12</b></div>
+              <div class="campo ap" data-t="3400"><span>Prova</span><b>O que cada cliente disse</b></div>
+            </div>
+          </div>
+          <div class="zap ap" data-t="4300"><span class="zap-cab"><svg><use href="#balao"/></svg>Mensagem pronta para a Bruna</span>
+            <p class="digitado sem-cursor" data-digita="4700" data-vel="14">Bruna, nesta semana: ligar para os 5 clientes que receberam pedido incompleto, até quarta. O roteiro está abaixo. Depois me conta o que cada um disse.</p></div>
+        </div>
+        <div class="cena" data-pg="Painel">
+          <div class="painel-d">
+            <div class="pd-caixa ap" data-t="100"><span class="q">O plano, ovelha por ovelha</span><h4>Semana 6 de 13</h4>
+              <div class="ovl"><img src="/img/aurora-rotina.webp" alt="">Aurora<span class="tr" style="--c:#6d4bd8"><i data-w="100"></i></span><span class="st pronta">pronta</span></div>
+              <div class="ovl"><img src="/img/mimosa-equipe.webp" alt="">Mimosa<span class="tr" style="--c:#2f6fe0"><i data-w="75"></i></span><span class="st pronta" data-troca="2600">em dia</span></div>
+              <div class="ovl"><img src="/img/clara-cliente.webp" alt="">Clara<span class="tr" style="--c:#d9434f"><i data-w="70"></i></span><span class="st agora">agora</span></div>
+              <div class="ovl"><img src="/img/firmina-acoes.webp" alt="">Firmina<span class="tr" style="--c:#e07a1f"><i data-w="15"></i></span><span class="st depois">15/12</span></div>
+              <div class="ovl"><img src="/img/dolly-padrao.webp" alt="">Dolly<span class="tr" style="--c:#1f9d6b"><i data-w="0"></i></span><span class="st depois">29/12</span></div>
+            </div>
+            <div class="pd-caixa ap" data-t="600"><span class="q">Ações feitas</span>
+              <div class="grande" style="margin-top:8px"><span data-conta="9:13" data-t="900">9</span> <small>de 28</small></div>
+              <div class="feitas">
+                <div class="ap" data-t="1500"><svg><use href="#ok"/></svg>5 clientes ligados · 4 repuseram o pedido</div>
+                <div class="ap" data-t="2100"><svg><use href="#ok"/></svg>Conferente às 5h15 em todas as rotas</div>
+                <div class="ap" data-t="2700"><svg><use href="#ok"/></svg>Um conferente definido para cada rota</div>
+              </div>
+              <div class="prox ap" data-t="3400">Próxima rodada: segunda, 15/12.</div>
+            </div>
+          </div>
+          <div class="ritmo ap" data-t="3900">
+            <div><b>Segunda</b><span>Marcos faz a rodada</span></div>
+            <div><b>Terça a sexta</b><span>A equipe faz, com prova</span></div>
+            <div><b>Segunda seguinte</b><span>As ovelhas conferem a prova</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="dt-rodape"><button id="dt-play" type="button"><svg viewBox="0 0 24 24"><path id="dt-ic" d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor"/></svg><span id="dt-lbl">Pausar</span></button><span>Simulação com uma empresa de exemplo</span></div>
+    </div>
+  </div>
+  <div class="demo-cta"><a class="btn" href="#planos">Quero isso na minha empresa <svg><use href="#seta"/></svg></a><span>A partir de R$ 97 por mês · 7 dias de garantia</span></div>
+  <p class="demo-nota">Simulação: os nomes, números e datas são de uma distribuidora de exemplo. No seu portal, tudo sai do que você contar ao Shepherd.</p>
+</div></section>
+
+<!-- O TIME -->
+<section id="time"><div class="envolve">
+  <div class="titulo"><span class="kick">O time</span><h2>Oito agentes de IA. <span>Um para cada engrenagem.</span></h2>
+    <p>Cada ovelha cuida de uma parte do Método da Excelência e só passa a vez quando a sua parte pegou de verdade, com prova.</p></div>
+  <div class="time-grade">
+    <div class="ov shep"><div><span class="sem">Semana 0 · o orquestrador</span><h3>Shepherd</h3><span class="eng">Conduz o time</span><p>Faz o Começar, monta o plano com as ovelhas, fecha a rodada e diz o que mais importa na semana.</p></div><img src="/img/shepherd.webp" alt=""></div>
+    <div class="ov" style="--c:#6d4bd8;--t:#efeafd"><span class="sem">Semanas 1 e 2</span><h3>Aurora</h3><span class="eng">Rotina</span><p>Tira da memória o que precisa ser feito todo dia e põe na parede, com hora e prova.</p><img src="/img/aurora-rotina.webp" alt=""></div>
+    <div class="ov" style="--c:#2f6fe0;--t:#e8f0fd"><span class="sem">Semanas 3 e 4</span><h3>Mimosa</h3><span class="eng">Equipe</span><p>Dá um dono a cada tarefa e ouve a equipe antes que o problema estoure.</p><img src="/img/mimosa-equipe.webp" alt=""></div>
+    <div class="ov" style="--c:#d9434f;--t:#fdecee"><span class="sem">Semanas 5 e 6</span><h3>Clara</h3><span class="eng">Cliente</span><p>Pergunta ao cliente, conta as reclamações e garante resposta a quem reclamou.</p><img src="/img/clara-cliente.webp" alt=""></div>
+    <div class="ov" style="--c:#e07a1f;--t:#fdf1e6"><span class="sem">Semanas 7 e 8</span><h3>Firmina</h3><span class="eng">Ações</span><p>Junta todo problema numa lista só e cobra até fechar, só com prova.</p><img src="/img/firmina-acoes.webp" alt=""></div>
+    <div class="ov" style="--c:#1f9d6b;--t:#e6f6ef"><span class="sem">Semanas 9 e 10</span><h3>Dolly</h3><span class="eng">Padrão</span><p>Tira o jeito de quem faz melhor da cabeça e põe no papel, para qualquer um repetir.</p><img src="/img/dolly-padrao.webp" alt=""></div>
+    <div class="ov" style="--c:#11838f;--t:#e4f4f5"><span class="sem">Semanas 11 e 12</span><h3>Lupita</h3><span class="eng">Auditoria</span><p>Confere o que foi feito, com nota e foto, e transforma cada falha em ação.</p><img src="/img/lupita-auditoria.webp" alt=""></div>
+    <div class="ov larga" style="--c:#c23a8f;--t:#fbe9f4"><div><span class="sem">Semana 13 · por último, de propósito</span><h3>Estrela</h3><span class="eng">Meta</span><p>Só quando a empresa já roda, a meta vira número de verdade: a Estrela mostra, todo dia, se o mês vai bater.</p></div><img src="/img/estrela-meta.webp" alt=""></div>
+  </div>
+</div></section>
+
+<!-- 90 DIAS -->
+<section class="noventa" id="noventa"><div class="envolve">
+  <div class="titulo"><span class="kick">Os 90 dias</span><h2>Uma engrenagem de cada vez. <span>Na ordem do livro.</span></h2>
+    <p>Mexer em tudo ao mesmo tempo é o jeito mais rápido de nada pegar. O rebanho segue a ordem que funciona: primeiro a rotina, por último a meta.</p></div>
+  <div class="fases">
+    <div class="fase" style="--c:#6d4bd8"><div class="fase-topo"><img src="/img/aurora-rotina.webp" alt=""><div><span class="n">Semanas 1 e 2</span><b>Aurora · Rotina</b></div></div>
+      <ul><li><span>S1</span><div><b>Medir</b><small>Começar a anotar</small></div></li><li><span>S2</span><div><b>Rotina</b><small>Na parede, com prova</small></div></li></ul></div>
+    <div class="fase" style="--c:#2f6fe0"><div class="fase-topo"><img src="/img/mimosa-equipe.webp" alt=""><div><span class="n">Semanas 3 e 4</span><b>Mimosa · Equipe</b></div></div>
+      <ul><li><span>S3</span><div><b>Donos</b><small>Quem faz o quê</small></div></li><li><span>S4</span><div><b>Escuta</b><small>Ouvir a equipe</small></div></li></ul></div>
+    <div class="fase" style="--c:#d9434f"><div class="fase-topo"><img src="/img/clara-cliente.webp" alt=""><div><span class="n">Semanas 5 e 6</span><b>Clara · Cliente</b></div></div>
+      <ul><li><span>S5</span><div><b>Cliente</b><small>Pesquisa no caixa</small></div></li><li><span>S6</span><div><b>Nota</b><small>Responder quem reclamou</small></div></li></ul></div>
+    <div class="fase" style="--c:#e07a1f"><div class="fase-topo"><img src="/img/firmina-acoes.webp" alt=""><div><span class="n">Semanas 7 e 8</span><b>Firmina · Ações</b></div></div>
+      <ul><li><span>S7</span><div><b>Lista única</b><small>Tudo com dono e prazo</small></div></li><li><span>S8</span><div><b>Cobrança</b><small>Fechar só com prova</small></div></li></ul></div>
+    <div class="fase" style="--c:#1f9d6b"><div class="fase-topo"><img src="/img/dolly-padrao.webp" alt=""><div><span class="n">Semanas 9 e 10</span><b>Dolly · Padrão</b></div></div>
+      <ul><li><span>S9</span><div><b>Gravar</b><small>Quem faz melhor</small></div></li><li><span>S10</span><div><b>Padrão</b><small>Testar com alguém novo</small></div></li></ul></div>
+    <div class="fase" style="--c:#11838f"><div class="fase-topo"><img src="/img/lupita-auditoria.webp" alt=""><div><span class="n">Semanas 11 e 12</span><b>Lupita · Auditoria</b></div></div>
+      <ul><li><span>S11</span><div><b>Conferir</b><small>Por quem não faz</small></div></li><li><span>S12</span><div><b>Corrigir</b><small>Falha vira ação</small></div></li></ul></div>
+    <div class="fase" style="--c:#c23a8f"><div class="fase-topo"><img src="/img/estrela-meta.webp" alt=""><div><span class="n">Semana 13</span><b>Estrela · Meta</b></div></div>
+      <ul><li><span>S13</span><div><b>Meta</b><small>A conta de todo dia</small></div></li></ul></div>
+    <div class="fase fim"><span class="n">13 semanas</span><b>Uma rodada por semana</b><p>Toda segunda, uns 15 minutos: o que andou, o que travou e a coisa mais importante da semana.</p></div>
+  </div>
+  <div class="engate">
+    <div><h3>Começa pequeno</h3><p>Uma loja, uma unidade ou uma área. O que provar resultado ali vai depois para as outras.</p></div>
+    <div><h3>Só avança com prova</h3><p>Marcar "feito" não basta. A próxima ovelha só entra quando a parte anterior pegou, sem você precisar lembrar ninguém.</p></div>
+    <div><h3>Se adapta à sua semana</h3><p>Férias, fim de ano, mês cheio: você conta ao Shepherd e ele ajusta o plano, sem perder o método.</p></div>
+  </div>
+</div></section>
+
+<!-- DIFERENÇAS -->
+<section><div class="envolve dif-grade">
+  <div>
+    <div class="titulo" style="margin-bottom:36px"><span class="kick">Por que funciona</span><h2>IA que não inventa. <span>Método que não pula etapa.</span></h2></div>
+    <div class="dif-lista">
+      <div class="dif"><span class="ic"><svg><use href="#escudo"/></svg></span><div><h3>Não inventa número</h3><p>Só usa o que você contou. Onde falta dado, escreve "a preencher" e diz a quem perguntar.</p></div></div>
+      <div class="dif"><span class="ic"><svg><use href="#foto"/></svg></span><div><h3>Toda ação tem prova</h3><p>Quem faz, até quando e como você sabe que foi feito: uma foto, uma marcação, uma planilha.</p></div></div>
+      <div class="dif"><span class="ic"><svg><use href="#alvo"/></svg></span><div><h3>Ataca onde você mais perde</h3><p>Usa o seu Diagnóstico da Excelência para começar pela parte mais fraca da empresa.</p></div></div>
+      <div class="dif"><span class="ic"><svg><use href="#balao"/></svg></span><div><h3>Fala a língua do dono</h3><p>Sem jargão. E a mensagem para a equipe já vem pronta para colar no WhatsApp.</p></div></div>
+    </div>
+  </div>
+  <div class="exemplo">
+    <div class="cab"><img src="/img/shepherd.webp" alt=""><div><b>Resumo do Shepherd</b><small>Padaria Trigo Bom · semana 2</small></div></div>
+    <blockquote><b>Travou:</b> a reunião de segunda às 8h não aconteceu, então "combinar na reunião" não saiu como o plano pedia. E ninguém contou as fotos.</blockquote>
+    <blockquote>A reunião de segunda é o lugar onde alguém olha. Sem ela, <b>"feito" vira palavra, não prova.</b></blockquote>
+    <blockquote style="margin:0"><b>Mensagem para Rui e Marina:</b> a partir desta segunda, toda segunda às 8h, 20 minutos comigo na loja. Tragam o caderno.</blockquote>
+    <p class="rot">Trecho real do Shepherd, num teste com uma empresa de exemplo.</p>
+  </div>
+</div></section>
+
+<!-- A CONTA -->
+<section class="conta" id="conta"><div class="envolve">
+  <div class="titulo centro"><span class="kick">Faça a conta da sua empresa</span><h2>Quanto custa a empresa <span>depender de você?</span></h2>
+    <p>Mexa nos números com a realidade da sua operação e compare com a mensalidade.</p></div>
+  <div class="calc">
+    <div class="calc-t">
+      <label>Quanto vale uma hora sua<span><b id="v-hora">R$ 60</b></span><input type="range" id="c-hora" min="20" max="300" step="10" value="60"></label>
+      <label>Horas por dia apagando incêndio<span><b id="v-horas">2 h</b></span><input type="range" id="c-horas" min="0" max="6" step="0.5" value="2"></label>
+      <label>Perda por dia (sobra, erro, retrabalho)<span><b id="v-perda">R$ 80</b></span><input type="range" id="c-perda" min="0" max="1000" step="10" value="80"></label>
+    </div>
+    <div class="calc-r"><small>A sua empresa perde, por mês</small><b id="c-total">R$ 4.720</b>
+      <div class="calc-vs"><span>O Rebanho, plano Essencial</span><strong>R$ 97 por mês</strong></div>
+      <p id="c-frase">Cerca de 4% do que vai embora todo mês.</p>
+      <a class="btn" href="#planos">Ver os planos <svg><use href="#seta"/></svg></a></div>
+  </div>
+</div></section>
+
+<!-- PLANOS -->
+<section class="planos" id="planos"><div class="envolve">
+  <div class="titulo centro" style="margin-bottom:0"><span class="kick">Planos</span><h2>Do tamanho da sua empresa. <span>Com o time inteiro.</span></h2>
+    <p>Todos os planos têm o Shepherd, as sete ovelhas e o método completo. Muda só o tamanho da operação.</p>
+    <div class="alterna" role="tablist"><button class="on" data-p="mes">Mensal</button><button data-p="ano">Anual <em>2 meses grátis</em></button></div></div>
+  <div class="planos-grade">
+    <div class="plano"><h3>Essencial</h3><p class="para">Uma unidade, até ~25 pessoas. Padaria, clínica, loja, escritório.</p>
+      <div class="preco"><small>R$</small><b data-mes="97" data-ano="81">97</b><span>/mês</span></div><p class="anual" data-mes="ou R$ 970 no plano anual" data-ano="R$ 970 por ano, à vista ou parcelado">ou R$ 970 no plano anual</p>
+      <ul><li><svg><use href="#ok"/></svg>Começar, plano de 90 dias e rodada semanal</li><li><svg><use href="#ok"/></svg>O Shepherd e as 7 ovelhas</li><li><svg><use href="#ok"/></svg>Pesquisas com a equipe e com o cliente</li><li><svg><use href="#ok"/></svg>E-mail de segunda com o que ficou para trás</li><li><svg><use href="#ok"/></svg><span><b>20 conversas</b> por mês com as ovelhas</span></li><li><svg><use href="#ok"/></svg>Plano remontado até 3 vezes no mês</li></ul>
+      <a class="btn sec" href="{{ESSENCIAL}}" data-href-mes="{{ESSENCIAL}}" data-href-ano="{{ESSENCIAL_ANUAL}}">Começar no Essencial <svg><use href="#seta"/></svg></a></div>
+    <div class="plano destaque"><span class="fita">Mais escolhido</span><h3>Crescimento</h3><p class="para">De 2 a 5 unidades, até ~100 pessoas. Começa por uma, leva para as outras.</p>
+      <div class="preco"><small>R$</small><b data-mes="197" data-ano="164">197</b><span>/mês</span></div><p class="anual" data-mes="ou R$ 1.970 no plano anual" data-ano="R$ 1.970 por ano, à vista ou parcelado">ou R$ 1.970 no plano anual</p>
+      <ul><li><svg><use href="#ok"/></svg>Tudo do Essencial</li><li><svg><use href="#ok"/></svg><span><b>50 conversas</b> por mês com as ovelhas</span></li><li><svg><use href="#ok"/></svg>Plano remontado até 5 vezes no mês</li><li><svg><use href="#ok"/></svg>Implantação guiada por R$ 497 (opcional)</li></ul>
+      <a class="btn" href="{{CRESCIMENTO}}" data-href-mes="{{CRESCIMENTO}}" data-href-ano="{{CRESCIMENTO_ANUAL}}">Começar no Crescimento <svg><use href="#seta"/></svg></a></div>
+    <div class="plano"><h3>Rede</h3><p class="para">6 unidades ou mais, ou mais de 100 pessoas. Piloto primeiro, depois loja a loja.</p>
+      <div class="preco"><small>R$</small><b data-mes="497" data-ano="414">497</b><span>/mês</span></div><p class="anual" data-mes="ou R$ 4.970 no plano anual" data-ano="R$ 4.970 por ano, à vista ou parcelado">ou R$ 4.970 no plano anual</p>
+      <ul><li><svg><use href="#ok"/></svg>Tudo do Crescimento</li><li><svg><use href="#ok"/></svg><span><b>100 conversas</b> por mês com as ovelhas</span></li><li><svg><use href="#ok"/></svg>Plano remontado até 9 vezes no mês</li><li><svg><use href="#ok"/></svg>Implantação guiada incluída</li><li><svg><use href="#ok"/></svg>Um encontro por mês com um especialista do método</li></ul>
+      <a class="btn sec" href="{{CONTATO}}">Falar sobre a Rede <svg><use href="#seta"/></svg></a></div>
+  </div>
+  <div class="extras">
+    <div class="extra"><span class="ic"><svg><use href="#balao"/></svg></span><div><b>+10 conversas por R$ 19</b><span>Se a franquia do mês acabar. Cada conversa vale até 10 mensagens, e a rodada de segunda nunca para.</span></div></div>
+    <div class="extra"><span class="ic"><svg><use href="#claude"/></svg></span><div><b>Use também no seu Claude</b><span>As ovelhas funcionam no seu Claude, para conversar à vontade, sem custo extra.</span></div></div>
+    <div class="extra"><span class="ic"><svg><use href="#loja"/></svg></span><div><b>Implantação guiada por R$ 497</b><span>Um especialista monta o plano com você e acompanha as primeiras rodadas. Incluída na Rede.</span></div></div>
+  </div>
+  <div class="fundador"><span><b>Garantia de 7 dias:</b> se não fizer sentido, devolvemos o valor. Primeiros clientes: preço travado por 12 meses.</span><a class="btn" href="#planos" style="padding:11px 18px;font-size:15px">Escolher o meu plano</a></div>
+</div></section>
+
+<!-- AUTOR -->
+<section class="autor"><div class="envolve"><div class="autor-caixa">
+  <img class="capa" src="/img/material-06-motor-90-dias.webp" alt="O Motor da Excelência em 90 dias">
+  <div><span class="kick">De onde vem o método</span><h2>Do livro para dentro <span>da sua empresa.</span></h2>
+    <p>O Rebanho do Shepherd põe para rodar o Método da Excelência, do livro <i>No Ritmo da Excelência</i>. São as mesmas sete engrenagens, na mesma ordem e com os mesmos critérios para avançar.</p>
+    <p>A diferença é que agora você não precisa ler, montar planilha e cobrar sozinho: o rebanho faz isso com você, toda semana.</p>
+    <p class="assin">Guy Peixoto</p></div>
+</div></div></section>
+
+<!-- PERGUNTAS -->
+<section id="perguntas" style="padding-top:0"><div class="envolve faq-grade">
+  <div class="titulo"><span class="kick">Perguntas</span><h2>O que os donos <span>perguntam antes.</span></h2></div>
+  <div>
+    <details><summary>Preciso instalar alguma coisa?</summary><p>Não. Tudo funciona no portal, pelo navegador do computador ou do celular. Se você já usa o Claude, também pode levar as ovelhas para lá.</p></details>
+    <details><summary>Quanto tempo vou gastar por semana?</summary><p>A rodada de segunda leva uns 15 minutos. Muitas respostas já vêm sugeridas pela ovelha: você só confirma ou ajusta. O resto é executar o que a sua equipe já faz, agora com dono e prova.</p></details>
+    <details><summary>Funciona para o meu tipo de empresa?</summary><p>O método vale para qualquer operação que se repete: padaria, oficina, clínica, supermercado, escritório, indústria. Nos nossos testes, o mesmo rebanho atendeu uma padaria de uma loja e uma rede de oito supermercados.</p></details>
+    <details><summary>A IA pode inventar coisas sobre a minha empresa?</summary><p>As ovelhas são instruídas a usar só o que você contou. Onde falta um dado, elas escrevem "a preencher" e dizem a quem perguntar. Nos nossos testes com três empresas, não encontramos nenhum número inventado.</p></details>
+    <details><summary>O que conta como uma conversa?</summary><p>Cada vez que você abre uma conversa com uma ovelha para pedir algo fora da rodada: uma lista de tarefas, um roteiro, uma mensagem para a equipe. Uma conversa vale até 10 mensagens suas; no fim, você abre outra que continua de onde parou. O Começar, a primeira montagem do plano e a rodada de segunda não contam.</p></details>
+    <details><summary>E se as conversas do mês acabarem?</summary><p>A rodada de segunda, o plano e o resumo continuam funcionando. Para conversar mais, você pode usar as ovelhas no seu Claude sem custo extra, ou comprar mais 10 conversas por R$ 19, que valem até o fim do mês.</p></details>
+    <details><summary>Os dados da minha empresa ficam seguros?</summary><p>Cada empresa entra com o próprio e-mail e senha e só vê os próprios dados. Para responder, as ovelhas usam a IA da Anthropic (o Claude) pela API, que não usa esses dados para treinar os modelos dela. Se quiser sair, você pede e apagamos os dados da sua empresa.</p></details>
+    <details><summary>Como eu pago?</summary><p>Pelo Asaas, com Pix, boleto ou cartão de crédito. No mensal, a cobrança se repete todo mês; no anual, você paga o ano à vista ou parcelado no cartão. O acesso chega no seu e-mail assim que o pagamento é confirmado.</p></details>
+    <details><summary>Posso cancelar?</summary><p>No plano mensal, sim, quando quiser. No anual, você paga o ano com 2 meses de desconto. E nos primeiros 7 dias, se não fizer sentido, devolvemos o valor.</p></details>
+  </div>
+</div></section>
+
+<!-- CTA FINAL -->
+<section class="final"><div class="envolve"><div class="final-caixa">
+  <h2>Comece segunda. <span>Em 90 dias, a empresa roda no ritmo.</span></h2>
+  <p>Uma conversa com o Shepherd e o seu plano de 90 dias fica pronto. A primeira rodada pode ser já na próxima segunda.</p>
+  <a class="btn" href="#planos">Escolher o meu plano <svg><use href="#seta"/></svg></a>
+  <img src="/img/shepherd.webp" alt="">
+</div></div></section>
+
+<footer><div class="envolve">
+  <a class="marca" href="/"><img src="/img/cloone-indigo.svg" alt=""><span><b>Cloone</b><small>Rebanho do Shepherd · Método da Excelência</small></span></a>
+  <div><a href="/entrar">Área do cliente</a><a href="#planos">Planos</a><a href="#perguntas">Perguntas</a></div>
+</div></footer>
+
+<script>
+document.querySelectorAll(".alterna button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".alterna button").forEach((x) => x.classList.toggle("on", x === b));
+  const p = b.dataset.p;
+  document.querySelectorAll("[data-mes]").forEach((el) => { el.textContent = el.dataset[p]; });
+  document.querySelectorAll("[data-href-mes]").forEach((el) => { el.href = el.dataset[p === "mes" ? "hrefMes" : "hrefAno"]; });
+});
+</script>
+<script>
+(function(){
+  const $=(i)=>document.getElementById(i), brl=(n)=>"R$ "+Math.round(n).toLocaleString("pt-BR");
+  function conta(){
+    const h=+$("c-hora").value, hs=+$("c-horas").value, pe=+$("c-perda").value;
+    const tot=hs*22*h+pe*26;
+    $("v-hora").textContent=brl(h); $("v-horas").textContent=String(hs).replace(".",",")+" h"; $("v-perda").textContent=brl(pe);
+    $("c-total").textContent=brl(tot);
+    const pct=tot?97/tot*100:0;
+    $("c-frase").textContent=!tot?"Mexa nos números para ver a sua conta.":pct<1?"Menos de 1% do que vai embora todo mês.":pct<100?"Cerca de "+Math.max(1,Math.round(pct))+"% do que vai embora todo mês.":"Mesmo assim, o seu tempo vale mais do que isso.";
+  }
+  ["c-hora","c-horas","c-perda"].forEach((i)=>$(i).addEventListener("input",conta)); conta();
+})();
+</script>
+<script>
+(function(){
+  const sec=document.getElementById("demo"); if(!sec) return;
+  const cenas=[...sec.querySelectorAll(".cena")], passos=[...sec.querySelectorAll(".demo-passos li")];
+  const pg=document.getElementById("dt-pg"), btn=document.getElementById("dt-play"), lbl=document.getElementById("dt-lbl"), ic=document.getElementById("dt-ic");
+  const DUR=[6200,7800,7000,8600,7200];
+  const calmo=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let atual=0, timers=[], rodando=!calmo, visivel=false, t0=0, raf=0;
+  const limpa=()=>{timers.forEach(clearTimeout);timers=[];cancelAnimationFrame(raf)};
+  const depois=(ms,f)=>timers.push(setTimeout(f,calmo?0:ms));
+  function reseta(c){
+    c.querySelectorAll(".ap").forEach(e=>e.classList.remove("vis"));
+    c.querySelectorAll("[data-sim]").forEach(e=>e.classList.remove("sim"));
+    c.querySelectorAll(".escolha").forEach(e=>e.classList.remove("sim"));
+    c.querySelectorAll("[data-digita]").forEach(e=>{e.dataset.txt=e.dataset.txt||e.textContent;e.textContent=""});
+    c.querySelectorAll("[data-some]").forEach(e=>e.style.display="");
+    c.querySelectorAll("[data-w]").forEach(e=>e.style.width="0");
+    c.querySelectorAll("[data-conta]").forEach(e=>e.textContent=e.dataset.conta.split(":")[0]);
+    c.querySelectorAll("[data-clica]").forEach(e=>e.classList.remove("clica"));
+    c.querySelectorAll("[data-troca]").forEach(e=>{e.className="st atras";e.textContent="1 para trás"});
+    sec.querySelector(".dt-cursor").classList.remove("vis");
+  }
+  function toca(c){
+    c.querySelectorAll(".ap").forEach(e=>depois(+e.dataset.t||0,()=>e.classList.add("vis")));
+    c.querySelectorAll("[data-sim]").forEach(e=>depois(+e.dataset.sim,()=>e.classList.add("sim")));
+    c.querySelectorAll("[data-clica]").forEach(e=>depois(+e.dataset.clica,()=>e.classList.add("clica")));
+    c.querySelectorAll("[data-some]").forEach(e=>depois(+e.dataset.some,()=>e.style.display="none"));
+    c.querySelectorAll("[data-troca]").forEach(e=>depois(+e.dataset.troca,()=>{e.className="st pronta";e.textContent="em dia"}));
+    c.querySelectorAll("[data-w]").forEach(e=>depois(500,()=>e.style.width=e.dataset.w+"%"));
+    c.querySelectorAll("[data-digita]").forEach(e=>{const t=e.dataset.txt;if(calmo){e.textContent=t;return}
+      const v=+e.dataset.vel||38; for(let i=1;i<=t.length;i++) depois(+e.dataset.digita+i*v,()=>e.textContent=t.slice(0,i));});
+    c.querySelectorAll("[data-conta]").forEach(e=>{const [a,b]=e.dataset.conta.split(":").map(Number);
+      for(let n=a+1;n<=b;n++) depois(1500+(n-a-1)*600,()=>e.textContent=n);});
+    const corpo=sec.querySelector(".dt-corpo"), cur=corpo.querySelector(".dt-cursor"), toq=corpo.querySelector(".dt-toque");
+    if(!calmo) [...c.querySelectorAll("[data-aponta]")].forEach(e=>{const ms=+e.dataset.aponta;
+      const pos=()=>{const r=e.getBoundingClientRect(),k=corpo.getBoundingClientRect();return [r.left-k.left+Math.min(r.width*.5,90),r.top-k.top+r.height*.55]};
+      depois(Math.max(0,ms-800),()=>{const [x,y]=pos();cur.classList.add("vis");cur.style.transform="translate("+x+"px,"+y+"px)"});
+      depois(ms,()=>{const [x,y]=pos();toq.style.left=x+"px";toq.style.top=y+"px";toq.classList.remove("on");void toq.offsetWidth;toq.classList.add("on")});
+    });
+    const esc=c.querySelectorAll(".escolha"); if(esc.length) depois(3600,()=>esc[0].classList.add("sim"));
+  }
+  function barra(){
+    const i=passos[atual].querySelector(".barra i"), p=Math.min(1,(performance.now()-t0)/DUR[atual]);
+    const larga=getComputedStyle(passos[atual].querySelector(".barra")).height==="3px";
+    i.style[larga?"width":"height"]=(p*100)+"%"; i.style[larga?"height":"width"]="";
+    if(p>=1){ vai((atual+1)%cenas.length); return }
+    raf=requestAnimationFrame(barra);
+  }
+  function vai(n){
+    limpa(); atual=n;
+    cenas.forEach((c,i)=>{c.classList.toggle("on",i===n); if(i===n){reseta(c);toca(c)}});
+    passos.forEach((p,i)=>{p.classList.toggle("on",i===n);p.classList.toggle("feito",i<n);const b=p.querySelector(".barra i");b.style.height="";b.style.width=""});
+    pg.textContent=cenas[n].dataset.pg;
+    t0=performance.now(); if(rodando&&visivel) raf=requestAnimationFrame(barra);
+  }
+  function estado(){ lbl.textContent=rodando?"Pausar":"Continuar"; ic.setAttribute("d",rodando?"M8 5h3v14H8zM13 5h3v14h-3z":"M8 5l11 7-11 7z") }
+  btn.addEventListener("click",()=>{rodando=!rodando;estado(); if(rodando){t0=performance.now()-0;vai(atual)} else cancelAnimationFrame(raf)});
+  passos.forEach((p,i)=>p.querySelector("button").addEventListener("click",()=>vai(i)));
+  new IntersectionObserver((es)=>{const v=es[0].isIntersecting; if(v&&!visivel){visivel=true;vai(atual)} else if(!v&&visivel){visivel=false;limpa()}},{threshold:.35}).observe(sec.querySelector(".demo-caixa"));
+  estado();
+})();
+</script>
+</body>
+</html>

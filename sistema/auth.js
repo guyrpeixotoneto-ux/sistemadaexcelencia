@@ -63,7 +63,7 @@ export async function sessao(req, _res, next) {
   const token = lerCookie(req, COOKIE);
   if (token) {
     const { rows } = await q(
-      `SELECT l.id, l.email, l.nome, l.empresa, l.validade FROM sessoes s JOIN licencas l ON l.id = s.licenca_id
+      `SELECT l.id, l.email, l.nome, l.empresa, l.validade, l.plano FROM sessoes s JOIN licencas l ON l.id = s.licenca_id
         WHERE s.token_hash = $1 AND s.expira > now() AND l.ativa AND (l.validade IS NULL OR l.validade >= current_date)`,
       [sha(token)]);
     if (rows[0]) req.licenca = { ...rows[0], admin: ehAdmin(rows[0].email) };
