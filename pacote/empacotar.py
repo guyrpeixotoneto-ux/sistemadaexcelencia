@@ -5,7 +5,7 @@ Uso: python3 pacote/empacotar.py <pasta-de-saida> [versao]
 Gera, dentro da pasta de saída:
   rebanho-shepherd-<versao>/
     LEIA-ME.pdf                guia de instalação de uma página
-    claude-ai/<skill>.zip      um zip por skill, para enviar em Configurações › Capacidades
+    claude-ai/<skill>.zip      um zip por skill, para enviar em Plugins › Adicionar
     claude-code/skills/<skill> as pastas, para copiar em ~/.claude/skills/
     modelos/                   planilhas em branco, mapa do circuito e cartaz do padrão
   rebanho-shepherd-<versao>.zip o pacote inteiro, para mandar ao cliente

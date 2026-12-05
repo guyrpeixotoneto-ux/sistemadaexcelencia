@@ -32,7 +32,7 @@ o quê:
 | A perda: existe só o lançamento de "perda" no caixa, feito quando alguém lembra | O número de hoje da dor sai com a ressalva |
 | Os outros 3 campos (faturamento por loja, data da última preventiva do forno, a lista de estoque mínimo) | Nada agora |
 
-**O Marco Zero.** Roberto já fez o Diagnóstico da Excelência em cloone.app.
+**O Marco Zero.** Roberto já fez o Diagnóstico da Excelência em https://cloone.app/diagnostico-da-excelencia/pesquisa.
 Escopo: **a Loja Centro** (a Loja Bairro entra depois).
 
 | Engrenagem | Rotina | Equipe | Cliente | Ações | Padrão | Auditoria | Meta | Geral |
@@ -221,8 +221,8 @@ entra no painel: **quarta 30/6, 14h**.
 ## Dia 90 · O segundo retrato
 
 > **Shepherd:** Os 90 dias estão montados (em 15 semanas, e o plano previa que
-> isso podia acontecer). **Pode refazer o Diagnóstico em cloone.app, com o
-> mesmo escopo, a Loja Centro?** Eu ponho os dois retratos lado a lado e
+> isso podia acontecer). **Pode refazer o Diagnóstico em
+> https://cloone.app/diagnostico-da-excelencia/pesquisa, com o mesmo escopo, a Loja Centro?** Eu ponho os dois retratos lado a lado e
 > confiro cada um com o painel.
 
 Roberto refaz no domingo 4/4.

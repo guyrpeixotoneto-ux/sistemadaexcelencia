@@ -13,7 +13,7 @@ Gera `rebanho-shepherd-<versao>.zip` com:
 | Pasta | Para quem | Como instala |
 |---|---|---|
 | `LEIA-ME.pdf` | todos | o guia (`guia-de-instalacao.html`), uma página A4 |
-| `claude-ai/` | quem usa o Claude no navegador ou no app | um `.zip` por skill, enviado em Configurações › Capacidades › Skills; o cérebro e as entregas ficam nos arquivos de um Projeto |
+| `claude-ai/` | quem usa o Claude no navegador ou no app | um `.zip` por skill, enviado no Claude em Plugins › Adicionar; o cérebro e as entregas ficam nos arquivos de um Projeto |
 | `claude-code/skills/` | quem usa o Claude Code | copiar as pastas para a pasta de skills do usuário e digitar `/shepherd`; o cérebro e as entregas ficam em `motor/` |
 | `modelos/` | todos | as planilhas de `../modelos/gerar_modelos.py`, o mapa do circuito e o cartaz do padrão |
 
