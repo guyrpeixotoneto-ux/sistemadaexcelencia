@@ -1,0 +1,15 @@
+# Portal do Rebanho do Shepherd no Replit. O app fica em sistema/.
+modules = ["nodejs-22", "postgresql-16"]
+run = "cd sistema && npm install && npm start"
+
+[nix]
+channel = "stable-24_05"
+
+[deployment]
+deploymentTarget = "autoscale"
+build = ["sh", "-c", "cd sistema && npm ci --omit=dev"]
+run = ["sh", "-c", "cd sistema && NODE_ENV=production npm start"]
+
+[[ports]]
+localPort = 3000
+externalPort = 80

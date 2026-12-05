@@ -87,14 +87,35 @@ por licença (`LIMITE_MENSAGENS_MES`) segura o custo; acompanhe o gasto no
 console da Anthropic antes de abrir para muitos clientes. Sem a chave, o
 portal funciona inteiro como portal de instalação.
 
-## Hospedar
+## Hospedar no Replit
 
-Qualquer serviço que rode Node 20+ com um Postgres serve (Render, Railway,
-Fly.io, Replit): comando de início `npm start`, pasta raiz `sistema`.
-O portal lê as skills de `../skills/`, então o deploy precisa do repositório
-inteiro (ou copie `skills` para junto e aponte `SKILLS_DIR`).
-Os arquivos para download já estão no repositório (`materiais/` e `arquivos/`),
-então o servidor não precisa de Python.
+O repositório já traz o `.replit` na raiz: o Replit instala e roda o portal de
+`sistema/` sozinho.
+
+1. **Banco:** no projeto do Replit, abra a ferramenta **Database** (ou
+   **PostgreSQL**) e crie o banco. O Replit cria a `DATABASE_URL` sozinho.
+2. **Secrets** (ícone do cadeado): crie `ADMIN_EMAILS` com o seu e-mail. Se
+   quiser, `SUPORTE` (o e-mail de "Esqueceu sua senha?") e `ANTHROPIC_API_KEY`
+   (liga a aba Conversar).
+3. **Run:** o portal sobe na aba Webview. O schema do banco é criado no boot.
+4. **Primeiro acesso do admin:** no **Shell** do Replit, rode
+   `cd sistema && npm run licenca -- seu@email.com "Seu nome" "Cloone"`.
+   Abra `/ativar` no portal, use o código que apareceu e crie a sua senha.
+   Daí em diante, as licenças dos clientes saem da tela **Licenças**.
+5. **Publicar:** em **Deploy**, escolha **Autoscale** (o build e o comando já
+   estão no `.replit`). Confira que os Secrets estão também no deploy. O
+   endereço `https://<nome>.replit.app` é o que vai para o cliente; um domínio
+   próprio (ex.: `rebanho.cloone.app`) entra em Deploy › Settings › domínios.
+
+Ao mudar o código no GitHub, puxe no Replit (aba Git › Pull) e publique de novo.
+
+### Outros serviços
+
+Qualquer serviço com Node 20+ e Postgres serve (Render, Railway, Fly.io):
+comando de início `npm start`, pasta raiz `sistema`. O portal lê as skills de
+`../skills/`, então o deploy precisa do repositório inteiro (ou copie `skills/`
+para junto e aponte `SKILLS_DIR`). Os arquivos para download já estão no
+repositório (`materiais/` e `arquivos/`), então o servidor não precisa de Python.
 
 ## Arquivos
 
