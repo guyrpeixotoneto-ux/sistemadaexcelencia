@@ -1,6 +1,6 @@
 // O pasto do rebanho: o módulo do Painel. O Shepherd no centro, as sete ovelhas
 // espalhadas pelo campo e a trilha do Motor ligando uma à outra, na ordem.
-// Instalada = no pasto (colorida); em instalação = chegando; o resto espera fora.
+// Ativa = no pasto (colorida); a próxima a entrar fica marcada; o resto espera fora.
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -92,26 +92,6 @@ function cenario(agentes) {
 </svg>`;
 }
 
-function figura(a, proximo, i) {
-  const p = POS[a.slug], st = estadoDe(a), prox = a.slug === proximo;
-  const pill = st === "no-pasto" ? `<em class="pl pl-ok">No pasto</em>`
-    : st === "chegando" ? `<em class="pl pl-vem">Chegando · ${a.progresso.pct}%</em>`
-    : prox ? `<em class="pl pl-prox">Próxima</em>` : `<em class="pl pl-fora">A instalar</em>`;
-  const dica = `${a.nome} · ${a.engrenagem}: ${a.progresso.status.toLowerCase()} (${a.progresso.n} de ${a.progresso.total} etapas). Clique para abrir.`;
-  return `<a class="pc-ov ${st}${prox ? " prox" : ""}${a.slug === "shepherd" ? " pastor" : ""}" href="/agentes/${a.slug}" data-ir title="${esc(dica)}"
-    style="left:${(p.x / L * 100).toFixed(2)}%;top:${(p.y / A * 100).toFixed(2)}%;--h:${(p.h / L * 100).toFixed(2)}cqw;z-index:${p.y};--atraso:${(-i * 0.7).toFixed(1)}s">
-    <span class="pc-sombra"></span>
-    <span class="pc-corpo"><img src="/img/${esc(a.imagem)}" alt="${esc(a.nome)}"></span>
-    <span class="pc-rotulo"><span><b>${esc(a.nome)}</b> <small>${esc(a.slug === "shepherd" ? "O pastor" : a.engrenagem)}</small></span>${pill}</span>
-  </a>`;
-}
-
-const quando = (iso) => {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }) + ", " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-};
-
 // O pasto do time: no pasto quem está ativa; "pegou" quando já pode liberar a próxima.
 function figuraTime(t, proxima, i) {
   const p = POS[t.slug], st = t.ativa ? "no-pasto" : "fora", prox = t.slug === proxima;
@@ -142,23 +122,3 @@ export function pastoTimeHtml(m, r, empresa) {
   </section>`;
 }
 
-export function pastoHtml(r, empresa) {
-  const ag = r.agentes;
-  const no = ag.filter((a) => estadoDe(a) === "no-pasto").length;
-  const vem = ag.filter((a) => estadoDe(a) === "chegando").length;
-  const feitas = ag.reduce((s, a) => s + a.progresso.n, 0), total = ag.reduce((s, a) => s + a.progresso.total, 0);
-  const pct = total ? Math.round(feitas / total * 100) : 0;
-  return `<section class="pasto">
-    <div class="pasto-cab"><h2>O pasto ${empresa ? "da " + esc(empresa) : "do rebanho"}</h2><p>O rebanho no Motor da Excelência</p></div>
-    <div class="pasto-num">
-      <div><span>No pasto</span><b>${no} <i>de ${ag.length}</i></b></div>
-      <div><span>Chegando</span><b>${vem}</b></div>
-      <div><span>Fora do pasto</span><b>${ag.length - no - vem}</b></div>
-      <div><span>Progresso geral</span><b>${pct}%</b></div>
-      <div><span>Minha empresa</span><b>${r.cerebro.total - r.cerebro.pendentes} <i>de ${r.cerebro.total}</i></b></div>
-      <div><span>Última atividade</span><b class="peq">${quando(r.ultima)}</b></div>
-    </div>
-    <div class="pasto-rolo"><div class="pasto-cena">${cenario(ag)}${ag.map((a, i) => figura(a, r.proximo, i)).join("")}</div></div>
-    <div class="pasto-leg"><span><i class="lg-ok"></i>No pasto (instalada)</span><span><i class="lg-vem"></i>Chegando (em instalação)</span><span><i class="lg-prox"></i>Próxima da fila</span><span><i class="lg-fora"></i>Fora do pasto</span><span class="dica">Clique em uma ovelha para abrir</span><span class="dica-toque">Arraste para ver o pasto inteiro · toque em uma ovelha para abrir</span></div>
-  </section>`;
-}

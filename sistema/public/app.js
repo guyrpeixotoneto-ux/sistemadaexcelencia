@@ -104,7 +104,7 @@ function telaLogin(p) {
     <div>
       <div class="kick">Método da Excelência · Rebanho do Shepherd</div>
       <h1 style="margin:14px 0 14px">Oito agentes.<br><span>Um Motor girando.</span></h1>
-      <p>O Shepherd e as sete ovelhas que tocam as engrenagens do Motor da Excelência, prontos para instalar no Claude da sua empresa e usar aqui mesmo.</p>
+      <p>O Shepherd e as sete ovelhas que tocam as engrenagens do Motor da Excelência, trabalhando aqui no portal, sem instalar nada. Toda segunda, uma rodada rápida da semana.</p>
       <div class="lista-ovelhas" style="margin-top:18px">${ovelhas.map((o) => `<span class="selo" style="background:#fff">${o}</span>`).join("")}</div>
     </div>
     <div class="kick apagado" style="position:relative;z-index:1">No Ritmo da Excelência · Guy Peixoto</div>
@@ -239,9 +239,11 @@ function indiceBusca() {
     { tipo: "Página", titulo: "Painel", href: "/" },
     { tipo: "Página", titulo: "Minha empresa (o cérebro dos agentes)", href: "/cerebro" },
     { tipo: "Página", titulo: "Materiais", href: "/materiais" },
+    estado.motor?.marco?.feito ? { tipo: "Página", titulo: "Rodada da semana", href: "/rodada" } : { tipo: "Página", titulo: "Começar", href: "/comecar" },
+    { tipo: "Página", titulo: "Usar no seu Claude (opcional)", href: "/rebanho", fraco: true },
   ];
   for (const a of r.agentes) {
-    itens.push({ tipo: "Agente", titulo: `${a.nome} · ${a.engrenagem}`, sub: a.pessoa, href: `/agentes/${a.slug}` });
+    itens.push({ tipo: "Agente", titulo: `${a.nome} · ${a.engrenagem}`, sub: a.pessoa, href: `/time/${a.slug}` });
     for (const [aba, nome] of ABAS) itens.push({ tipo: nome, titulo: `${a.nome} · ${nome}`, href: `/agentes/${a.slug}/${aba}`, fraco: true });
     for (const [sub, nome] of [...SUBS.usar, ...SUBS.entender]) itens.push({ tipo: nome, titulo: `${a.nome} · ${nome}`, href: `/agentes/${a.slug}/${SUBS.usar.some(([k]) => k === sub) ? "usar" : "entender"}/${sub}`, fraco: true });
     const det = estado.agentes[a.slug];
@@ -352,12 +354,12 @@ async function telaMateriais() {
   const porAgente = (slug) => r.agentes.find((a) => a.slug === slug);
   casca(`<section class="heroi"><div class="kick">Biblioteca do Método</div><h1>Materiais<br><span>e modelos em branco.</span></h1>
     <p>Os ${r.materiais.length} materiais do Método da Excelência, na versão em vigor, e os modelos que cada ovelha usa. Leia aqui ou baixe para a sua equipe.</p>
-    <div class="acoes"><a class="btn" href="/baixar/pacote">${I.baixar} Pacote completo (.zip)</a><a class="btn sec" href="/baixar/guia?ver=1" data-pdf="1" data-titulo="Guia de instalação">${I.olho} Guia de instalação</a></div></section>
+    <div class="acoes"><a class="btn" href="/baixar/pacote">${I.baixar} Pacote completo (.zip)</a></div></section>
     <div class="titulo-sec"><div><span class="kick">${r.materiais.length} PDFs</span><h2>Materiais</h2></div></div>
     <div class="mat-grade">${r.materiais.map((m) => cartaoMaterial(m).replace("</small>", ` · ${esc(porAgente(m.agente)?.nome || "")}</small>`)).join("")}</div>
     <div class="titulo-sec" id="modelos"><div><span class="kick">${r.modelos.length} arquivos</span><h2>Modelos em branco</h2></div></div>
     <div class="arq-grade">${r.modelos.map(cartaoModelo).join("")}</div>
-    <div class="titulo-sec"><div><span class="kick">Para instalar</span><h2>As skills</h2></div></div>
+    <div class="titulo-sec"><div><span class="kick">Opcional · para usar no seu Claude</span><h2>As skills</h2></div><a class="btn fantasma" href="/baixar/guia?ver=1" data-pdf="1" data-titulo="Guia de instalação">${I.olho} Guia de instalação</a></div>
     <div class="arq-grade">${r.agentes.map((a) => cartaoArquivo({ tipo: "zip", titulo: `${a.nome} · ${a.engrenagem}`, nome: `${a.numero}-${a.slug}.zip`, texto: "Envie no Claude em Plugins › Adicionar. Não descompacte.", href: `/baixar/skill/${a.slug}` })).join("")}</div>`, "materiais");
   ligaMateriais();
   if (location.hash) $(location.hash)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -540,8 +542,9 @@ async function telaCerebroGeral() {
 }
 
 // ---------- Página do agente ----------
-// Três abas: Instalar (um assistente, uma etapa por tela), Usar e Entender.
-const ABAS = [["instalar", "Instalar"], ["usar", "Usar"], ["entender", "Entender"]];
+// Página opcional, para quem quer as ovelhas também no próprio Claude.
+// Três abas: Instalar no Claude (um assistente, uma etapa por tela), Usar e Entender.
+const ABAS = [["instalar", "Instalar no Claude"],["usar", "Usar"], ["entender", "Entender"]];
 const SUBS = {
   usar: [["conversar", "Conversar"], ["primeiro-teste", "Primeiro teste"], ["exemplos", "Exemplos"]],
   entender: [["visao-geral", "Visão geral"], ["arquitetura", "Como trabalha"], ["templates", "Arquivos e modelos"], ["resultado-esperado", "Resultado esperado"]],
@@ -552,15 +555,13 @@ const ANTIGAS = { "como-instalar": "instalar", conversar: "usar", "primeiro-test
 const subsDe = (aba) => (SUBS[aba] || []).filter(([k]) => k !== "conversar" || estado.eu.ia);
 
 function cabAgente(a) {
-  const pr = a.progresso, inst = pr.status === "Instalado", dep = a.depende, o = a.slug === "shepherd" ? "o" : "a";
-  const kick = inst ? "instalad" + o : !a.liberado ? "bloqueado" : pr.n ? "em instalação" : "agora";
+  const pr = a.progresso, inst = pr.status === "Instalado", o = a.slug === "shepherd" ? "o" : "a";
   return `<section class="ag-cab ${a.liberado ? "" : "ag-trava"}"><div>
-    <div class="kick">Passo ${a.passo} de 9 · ${kick}</div>
+    <div class="kick">Opcional · no seu Claude</div>
     <h1>${esc(a.nome)} <span>· ${esc(a.engrenagem)}</span></h1>
     <p>${esc(subtitulo(a))}</p>
-    <div class="chips"><span class="chip">⏱ Leva 3 a 5 min</span>
-      ${dep.falta === 0 ? `<span class="chip verde">✓ ${esc(dep.nome)}: feito</span>` : `<span class="chip trava">${CAD} Vem depois ${esc(deX(dep))}</span>`}
-      <span class="chip ${inst ? "verde" : ""}">${inst ? "✓ Instalad" + o : pr.n ? `Etapa ${pr.n + 1} de ${pr.total}` : "Não instalad" + o}</span></div></div>
+    ${a.liberado ? `<div class="chips"><span class="chip verde">✓ No seu time</span>
+      <span class="chip ${inst ? "verde" : ""}">${inst ? "✓ No seu Claude" : pr.n ? `No Claude: etapa ${pr.n + 1} de ${pr.total}` : "⏱ No Claude em 3 a 5 min"}</span></div>` : ""}</div>
     <img src="/img/${a.imagem}" alt="${esc(a.nome)}"></section>`;
 }
 
@@ -716,12 +717,11 @@ function telaPronto(a, el) {
   const r = estado.rebanho;
   const prox = r.agentes.find((x) => x.slug === r.proximo);
   const o = a.slug === "shepherd" ? "o" : "a";
-  el.innerHTML = `<section class="pronto"><div class="grande-ok">✓</div><h1>${esc(a.nome)} instalad${o}!</h1>
-    <p>${a.slug === "shepherd" ? "O pastor já está no pasto. A partir de agora, chame só o Shepherd no seu Claude: ele sabe qual ovelha é a da vez."
-      : `A ${esc(a.nome)} já está no pasto, no mesmo projeto do Motor. O Shepherd chama a ${esc(a.nome)} na hora certa.`}</p>
-    ${prox ? `<a class="prox-mini" href="/agentes/${prox.slug}/instalar" data-ir><img src="/img/${prox.imagem}" alt=""><div><div class="kick">Próximo passo · ${prox.passo} de 9</div>
-      <h3>${esc(prox.nome)} · ${esc(prox.engrenagem)}</h3><p>Liberad${prox.slug === "shepherd" ? "o" : "a"} · leva 3 a 5 min</p></div><span class="btn">Instalar ${esc(oA(prox))} ${I.seta}</span></a>`
-      : !r.proximo ? `<div class="alerta verde pronto-fim"><div><b>O rebanho está completo.</b>Os oito agentes estão instalados.</div></div>` : ""}
+  el.innerHTML = `<section class="pronto"><div class="grande-ok">✓</div><h1>${esc(a.nome)} no seu Claude!</h1>
+    <p>${a.slug === "shepherd" ? "A partir de agora, além do portal, você pode chamar o Shepherd no seu Claude: ele sabe qual ovelha é a da vez."
+      : `A ${esc(a.nome)} já está no seu Claude, no mesmo projeto do Motor. A rodada da semana continua aqui no portal.`}</p>
+    ${prox?.liberado ? `<a class="prox-mini" href="/agentes/${prox.slug}/instalar" data-ir><img src="/img/${prox.imagem}" alt=""><div><div class="kick">Também no seu time</div>
+      <h3>${esc(prox.nome)} · ${esc(prox.engrenagem)}</h3><p>Leva 3 a 5 min no seu Claude</p></div><span class="btn">Instalar ${esc(oA(prox))} ${I.seta}</span></a>` : ""}
     <div class="pronto-acoes"><button class="btn sec" id="usar-agora">Usar ${esc(oA(a))} agora</button><button class="btn fantasma" id="rever">Rever as etapas</button></div></section>`;
   $("#usar-agora", el).onclick = () => mostraAba(a, "usar");
   $("#rever", el).onclick = () => abaInstalar(a, el, true);
@@ -758,7 +758,7 @@ function abaTemplates(a, el) {
     ...a.modelos.map(cartaoModelo),
   ];
   el.innerHTML = `<div class="cartao" style="margin-bottom:14px"><span class="kick">Templates do agente</span><h3 style="font-size:24px">Arquivos ${a.slug === "shepherd" ? "do Shepherd" : "da " + esc(a.nome)}</h3>
-    <p style="color:var(--suave);margin:0">A skill para instalar, o cérebro, os modelos em branco que ${a.slug === "shepherd" ? "ele usa" : "ela usa"} e os materiais do Método que contam a mesma história.</p></div>
+    <p style="color:var(--suave);margin:0">A skill (para usar no seu Claude, se quiser), o cérebro, os modelos em branco que ${a.slug === "shepherd" ? "ele usa" : "ela usa"} e os materiais do Método que contam a mesma história.</p></div>
     <div class="arq-grade">${cartoes.join("")}</div>
     ${a.materiais.length ? `<div class="titulo-sec"><div><span class="kick">Materiais do Método</span><h2>Para ler e para a equipe</h2></div></div><div class="mat-grade">${a.materiais.map(cartaoMaterial).join("")}</div>` : ""}`;
   ligaMateriais();
@@ -778,8 +778,8 @@ async function abaConversar(a, el, conversaId = null) {
   const info = await api(`/api/agentes/${a.slug}/conversas`);
   if (!info.ia) {
     el.innerHTML = `<div class="cartao chat-off"><span class="kick">Conversar</span><h3 style="font-size:24px">Use ${a.slug === "shepherd" ? "o Shepherd" : "a " + esc(a.nome)} no seu Claude.</h3>
-      <p>A conversa dentro do portal ainda não foi ligada nesta conta. ${a.slug === "shepherd" ? "O Shepherd" : "A " + esc(a.nome)} trabalha igual no Claude da sua empresa: instale em 3 a 5 minutos e cole o primeiro teste.</p>
-      <button class="btn" data-ir-aba="instalar">Instalar ${I.seta}</button></div>`;
+      <p>A conversa livre aqui no portal ainda não foi ligada nesta conta. A rodada da semana funciona normalmente. Se quiser conversar à vontade, ${a.slug === "shepherd" ? "o Shepherd" : "a " + esc(a.nome)} trabalha igual no seu Claude, em 3 a 5 minutos.</p>
+      <button class="btn" data-ir-aba="instalar">Instalar no Claude ${I.seta}</button></div>`;
     $("[data-ir-aba]", el).onclick = () => mostraAba(a, "instalar");
     return;
   }

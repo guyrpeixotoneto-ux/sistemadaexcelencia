@@ -123,17 +123,21 @@ comBanco("API", () => {
     assert.equal(r.corpo.agentes[0].liberado, false);
     assert.equal((await chama("c", "POST", "/api/agentes/shepherd/etapas/abrir", { feito: true })).status, 403);
     await chama("c", "PUT", "/api/cerebro", { dados: { empresa: "Padaria X", o_que_fazemos: "Pão", quem_servimos: "O bairro", promessa: "Pão quente", cadeiras: "Gerente · Ana · abrir" } });
+    // Só o básico da empresa ainda não põe ninguém no time.
     const r1 = await chama("c", "GET", "/api/rebanho");
     assert.equal(r1.corpo.proximo, "shepherd");
-    assert.equal(r1.corpo.agentes[0].liberado, true);
-    assert.equal(r1.corpo.agentes[1].liberado, false);
-    assert.equal((await chama("c", "POST", "/api/agentes/aurora-rotina/etapas/abrir", { feito: true })).status, 403);
+    assert.equal(r1.corpo.agentes[0].liberado, false);
+    assert.equal((await chama("c", "POST", "/api/agentes/shepherd/etapas/abrir", { feito: true })).status, 403);
+    // O ponto de partida põe o Shepherd e a Aurora no time; instalar no Claude não libera mais ninguém.
+    await chama("c", "PUT", "/api/marco-zero", { dados: { escopo: "Toda", dor: "Perda", dor_numero: "4%", processo: "Fornada", reuniao_dia: "Segunda", reuniao_hora: "8h" } });
     for (const e of ["abrir", "baixar", "enviar", "projeto", "cerebro", "testar"]) await chama("c", "POST", `/api/agentes/shepherd/etapas/${e}`, { feito: true });
     const r2 = await chama("c", "GET", "/api/rebanho");
     assert.equal(r2.corpo.instalados, 1);
     assert.equal(r2.corpo.proximo, "aurora-rotina");
+    assert.equal(r2.corpo.agentes[0].liberado, true);
     assert.equal(r2.corpo.agentes[1].liberado, true);
     assert.equal(r2.corpo.agentes[2].liberado, false);
+    assert.equal((await chama("c", "POST", "/api/agentes/mimosa-equipe/etapas/abrir", { feito: true })).status, 403);
     const ag = await chama("c", "GET", "/api/agentes/mimosa-equipe");
     assert.equal(ag.corpo.liberado, false);
     assert.equal(ag.corpo.passo, 4);

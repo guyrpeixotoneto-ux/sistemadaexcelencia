@@ -1,4 +1,5 @@
-// Portal do Rebanho do Shepherd: o cliente entra com a licença, instala e usa os agentes.
+// Portal do Rebanho do Shepherd: o cliente entra com a licença e usa os agentes aqui mesmo,
+// na rodada da semana. Instalar no próprio Claude é opcional.
 import express from "express";
 import { Marked } from "marked";
 import { existsSync } from "node:fs";
@@ -178,34 +179,31 @@ async function leCerebro(licenca) {
   return { dados, versao: rows[0]?.versao || 1, atualizado_em: rows[0]?.atualizado_em || null };
 }
 
-// A jornada: Minha empresa (o mínimo) libera o Shepherd; cada agente instalado libera o próximo.
-// Quem já começou um agente mantém o acesso a ele, mesmo que a regra mude depois.
-function jornada(p, dados) {
+// Liberado = a ovelha está ativa no time (o Motor decide quem entra, uma de cada vez).
+// Quem já tinha começado a instalar pela jornada antiga mantém o acesso àquele agente.
+function jornada(p, dados, ativas) {
   const minimo = MINIMO.map((id) => ({ id, rotulo: CAMPOS.find((c) => c.id === id).rotulo, feito: !!String(dados?.[id] || "").trim() && String(dados[id]).trim() !== NAO_SEI }));
   const empresaOk = minimo.every((m) => m.feito);
   const lib = {};
-  let livre = empresaOk;
   C.agentes.forEach((a, i) => {
     const antes = i ? C.agentes[i - 1] : null;
     lib[a.slug] = {
-      liberado: livre || p[a.slug].n > 0, passo: i + 2,
+      liberado: ativas.has(a.slug) || p[a.slug].n > 0, passo: i + 2,
       depende: antes
         ? { slug: antes.slug, nome: antes.nome, falta: p[antes.slug].total - p[antes.slug].n }
         : { slug: "minha-empresa", nome: "Minha empresa", falta: minimo.filter((m) => !m.feito).length },
     };
-    livre = livre && p[a.slug].status === "Instalado";
   });
   return { empresa: { ok: empresaOk, minimo }, lib };
 }
-// Agora as ovelhas trabalham no portal: conversar com uma ovelha pede que ela esteja ativa no time.
-// Quem já tinha começado a instalar pela jornada antiga mantém o acesso.
+const ativasDe = async (licencaId) =>
+  new Set((await q("SELECT agente FROM ativacoes WHERE licenca_id = $1", [licencaId])).rows.map((r) => r.agente));
 async function liberado(licenca, slug) {
   if (await ovelhaAtiva(licenca.id, slug)) return true;
   const p = await progresso(licenca.id);
-  const cer = await leCerebro(licenca);
-  return jornada(p, cer.dados).lib[slug]?.liberado;
+  return p[slug]?.n > 0;
 }
-const TRAVADO = "Esse passo ainda não foi liberado. Termine o passo anterior da jornada.";
+const TRAVADO = "Essa ovelha ainda não está no seu time. Ela entra pela página dela, em Seu time.";
 
 const resumo = (a, p, j) => ({
   slug: a.slug, numero: a.numero, nome: a.nome, engrenagem: a.engrenagem, cor: a.cor, tom: a.tom, imagem: a.imagem,
@@ -217,7 +215,7 @@ app.get("/api/rebanho", exige, assincrono(async (req, res) => {
   const p = await progresso(req.licenca.id);
   const cer = await leCerebro(req.licenca);
   const instalados = C.agentes.filter((a) => p[a.slug].status === "Instalado").length;
-  const j = jornada(p, cer.dados);
+  const j = jornada(p, cer.dados, await ativasDe(req.licenca.id));
   const proximo = j.empresa.ok ? C.agentes.find((a) => p[a.slug].status !== "Instalado") : { slug: "minha-empresa" };
   const { rows: [u] } = await q(
     `SELECT GREATEST((SELECT max(feito_em) FROM etapas WHERE licenca_id = $1),
@@ -238,7 +236,7 @@ app.get("/api/agentes/:slug", exige, assincrono(async (req, res) => {
   const i = C.agentes.indexOf(a);
   const proximo = C.agentes.slice(i + 1).find((x) => p[x.slug].status !== "Instalado") || C.agentes[i + 1] || null;
   const core = cerebroMd(cer.dados, cer.versao);
-  const j = jornada(p, cer.dados);
+  const j = jornada(p, cer.dados, await ativasDe(req.licenca.id));
   res.json({
     ...resumo(a, p, j), empresa: j.empresa,
     titulo: a.titulo, use_quando: a.use_quando, chame_quando: a.chame_quando, versao: a.versao,
@@ -350,12 +348,12 @@ app.delete("/api/conversas/:id", exige, assincrono(async (req, res) => {
 app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
   const a = agente(req.params.slug);
   if (!a) return res.status(404).json({ erro: "Agente não encontrado." });
-  if (!iaLigada()) return res.status(503).json({ erro: "A conversa no portal ainda não foi ligada. Use o agente no seu Claude (aba Instalar)." });
+  if (!iaLigada()) return res.status(503).json({ erro: "A conversa no portal ainda não foi ligada. A rodada da semana funciona normalmente; para conversar à vontade, use a ovelha no seu Claude (aba Instalar no Claude)." });
   if (!(await liberado(req.licenca, a.slug))) return res.status(403).json({ erro: TRAVADO });
   const texto = String(req.body?.texto || "").trim().slice(0, 30000);
   if (!texto) return res.status(400).json({ erro: "Escreva a mensagem." });
   if ((await usoDoMes(req.licenca.id)) >= LIMITE_MES)
-    return res.status(429).json({ erro: `O limite de ${LIMITE_MES} mensagens deste mês foi atingido. Continue no seu Claude (aba Instalar).` });
+    return res.status(429).json({ erro: `O limite de ${LIMITE_MES} mensagens deste mês foi atingido. A rodada da semana continua funcionando; para conversar mais, use a ovelha no seu Claude (aba Instalar no Claude).` });
   if (limita(`conversar:${req.licenca.id}`, 20, 60e3)) return res.status(429).json({ erro: "Calma: espere um minuto antes da próxima mensagem." });
 
   let conversaId = Number(req.body?.conversa) || 0;
