@@ -925,6 +925,14 @@ details.caixa-cc p{margin:10px 0 0}
 .en-prog i{display:block;height:100%;border-radius:9px;background:var(--indigo);transition:width .6s ease}
 .en-conta{font-size:12.5px;color:var(--suave);margin:6px 0 0}
 .en-form{display:block;margin-top:12px;font-size:13.5px;font-weight:600;color:var(--indigo);text-align:center}
+.en-atalhos{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.en-atalho{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px var(--linha);text-decoration:none;color:var(--marinho);transition:.15s}
+.en-atalho:hover{box-shadow:inset 0 0 0 1px var(--lilas);background:#fbfaff}
+.en-atalho .ic{flex:none;width:34px;height:34px;border-radius:10px;background:var(--lavanda);color:var(--indigo);display:grid;place-items:center}
+.en-atalho .ic svg{width:17px;height:17px}
+.en-atalho b{display:block;font-size:14px;line-height:1.3}
+.en-atalho small{display:block;font-size:12.5px;color:var(--suave);line-height:1.35}
+.en-atalho>svg{flex:none;width:16px;height:16px;margin-left:auto;color:var(--lilas)}
 .en-diag{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:var(--lavanda);border:1.5px dashed var(--lilas);border-radius:14px;padding:12px 14px;margin-bottom:12px}
 .en-diag div{flex:1;min-width:180px}
 .en-diag b{display:block;font-size:14.5px}
