@@ -53,6 +53,7 @@ const I = {
   recolher: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
   busca: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   seta: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  formulario: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
   plano: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>',
   pessoa: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
@@ -1478,8 +1479,10 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
       <div class="en-prog"><i style="width:${Math.round((feitos / obrig.length) * 100)}%"></i></div>
       <p class="en-conta">${feitos} de ${obrig.length} assuntos</p>
       <ul>${E.assuntos.map((a) => `<li class="${a.feito ? "ok" : ""}"><span class="en-ck">${a.feito ? I.check : ""}</span><div><b>${esc(a.titulo)}${a.opcional ? ' <i class="opc">opcional</i>' : ""}</b>${a.resumo ? `<small>${esc(a.resumo)}</small>` : ""}</div></li>`).join("")}</ul></div>
-    ${E.feito ? "" : `<a class="en-form" href="/comecar?formulario" data-ir>Prefiro preencher o formulário</a>`}
-    ${estado.cicloAnterior ? `<a class="en-form" href="/ciclos/${estado.cicloAnterior.id}" data-ir>Ver o ciclo anterior (até ${dataLonga(estado.cicloAnterior.guardado_em)})</a>` : ""}`;
+    ${E.feito && !estado.cicloAnterior ? "" : `<div class="en-atalhos">
+      ${E.feito ? "" : `<a class="en-atalho" href="/comecar?formulario" data-ir><span class="ic">${I.formulario}</span><span><b>Prefiro um formulário</b><small>As perguntas numa página só</small></span>${I.seta}</a>`}
+      ${estado.cicloAnterior ? `<a class="en-atalho" href="/ciclos/${estado.cicloAnterior.id}" data-ir><span class="ic">${I.relogio}</span><span><b>O ciclo anterior</b><small>Guardado até ${dataLonga(estado.cicloAnterior.guardado_em)}</small></span>${I.seta}</a>` : ""}
+    </div>`}`;
   // Ao redesenhar no meio da conversa, a página fica onde estava (sem voltar para o topo).
   const y = $("#msgs.en-msgs") ? window.scrollY : null;
   casca(`<section class="heroi rd-heroi en-heroi"><div class="kick">Começar · uma conversa com o Shepherd</div>
