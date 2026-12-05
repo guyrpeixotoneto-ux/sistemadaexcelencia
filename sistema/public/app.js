@@ -677,7 +677,9 @@ function abaInstalar(a, el, revendo = false) {
   const tudo = () => a.progresso.n >= a.etapas.length;
   if (tudo() && !revendo) return telaPronto(a, el);
   let sel = Math.max(0, a.etapas.findIndex((e) => !a.progresso.feitas.includes(e.id)));
-  const teste = a.primeiro_teste[0]?.prompt || "";
+  const teste = a.etapas.find((x) => x.id === "testar")?.prompt || a.primeiro_teste[0]?.prompt || "";
+  const empresa = estado.eu.empresa;
+  const textoDe = (e) => (empresa ? e.texto.replace("nome da empresa", empresa) : e.texto);
   const sup = estado.eu.suporte || "";
   const linkSup = sup.includes("@") && !/^https?:/.test(sup) ? "mailto:" + sup : sup;
   const acao = (e) => ({
@@ -707,7 +709,8 @@ function abaInstalar(a, el, revendo = false) {
         <p class="et-prog">${a.progresso.n} de ${a.etapas.length} etapas feitas</p></div>
       <div class="passo-card"><span class="kick">Etapa ${sel + 1} de ${a.etapas.length}${feita ? " · feita" : ""}</span>
         <div class="barra-et">${a.etapas.map((x, k) => `<i class="${ok(x) ? "f" : k === sel ? "a" : ""}"></i>`).join("")}</div>
-        <h2>${esc(e.titulo)}</h2><p class="t">${esc(e.texto)}</p>${acao(e)}
+        <h2>${esc(e.titulo)}</h2><p class="t">${esc(textoDe(e))}</p>${acao(e)}
+        ${e.confere ? `<p class="et-confere"><b>✓</b> ${esc(e.confere)}</p>` : ""}${e.dica ? `<p class="et-dica"><b>!</b> ${esc(e.dica)}</p>` : ""}
         <div class="rodape">${sel ? `<button class="btn sec" id="volta">Voltar</button>` : ""}
           <button class="btn grande" id="feito">${feita ? (tudo() ? "Concluir" : "Próxima etapa") : ultima ? "Funcionou! Concluir" : "Feito, próxima etapa"} ${I.seta}</button>
           ${feita ? `<button class="btn fantasma peq" id="desfaz">Marcar como não feita</button>` : `<span class="dica">Seu progresso fica salvo.</span>`}</div>

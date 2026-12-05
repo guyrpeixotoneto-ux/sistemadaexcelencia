@@ -357,16 +357,24 @@ export const pendentes = (d) => CAMPOS.filter((c) => !val(d, c.id)).map((c) => (
 // As etapas de "Como Instalar" (Claude.ai), as mesmas para todo agente; o texto muda pelo agente.
 export function etapas(a) {
   const ovelha = a.slug !== "shepherd";
+  const de = ovelha ? "da " + a.nome : "do Shepherd";
   return [
-    { id: "abrir", titulo: "Abra o Claude", texto: "Entre em claude.ai. Em Configurações › Recursos, ligue “Criar e editar arquivos”: é o que deixa o Claude usar as skills. O botão abaixo abre direto nessa tela." },
-    { id: "baixar", titulo: `Baixe a skill ${a.nome === "Shepherd" ? "do Shepherd" : "da " + a.nome}`, texto: `Baixe o arquivo ${a.zip} no botão abaixo. Não descompacte: o Claude recebe o .zip como está.`, baixar: true },
-    { id: "enviar", titulo: "Envie a skill ao Claude", texto: "As skills ficam em Plugins, no menu da esquerda do Claude (não em Configurações). O botão abaixo abre essa página. Clique em Adicionar (Add), escolha enviar uma skill e selecione o .zip, sem descompactar. Ela aparece em Plugins com o selo “Por você” e o aviso Adicionado. Atenção: não anexe o .zip numa conversa. Anexado, o Claude só lê o arquivo e não instala a skill." },
+    { id: "abrir", titulo: "Abra o Claude", texto: "Entre em claude.ai. Em Configurações › Recursos, ligue “Criar e editar arquivos”: é o que deixa o Claude usar as skills. O botão abaixo abre direto nessa tela.",
+      dica: "Se já ligou ao instalar outro agente, é só conferir e seguir." },
+    { id: "baixar", titulo: `Baixe a skill ${de}`, texto: `Baixe o arquivo ${a.zip} no botão abaixo. Não descompacte: o Claude recebe o .zip como está.`, baixar: true },
+    { id: "enviar", titulo: "Envie a skill ao Claude", texto: "As skills ficam em Plugins, no menu da esquerda do Claude (não em Configurações). O botão abaixo abre essa página. Clique em Adicionar (Add), escolha enviar uma skill e selecione o .zip, sem descompactar.",
+      confere: `Deu certo se ${ovelha ? "a " + a.nome : "o Shepherd"} aparece em Plugins com o selo “Por você” e o aviso Adicionado.`,
+      dica: "Não anexe o .zip numa conversa nem no modo Code (o ícone </>, no alto da barra da esquerda). Anexado, o Claude só lê o arquivo e não instala a skill." },
     { id: "projeto", titulo: ovelha ? "Abra o projeto do Motor" : "Crie o projeto do Motor", texto: ovelha
-      ? "Abra o projeto “Motor da Excelência” que você criou ao instalar o Shepherd. Todas as ovelhas trabalham no mesmo projeto."
-      : "Crie um Projeto chamado “Motor da Excelência · nome da empresa”. É onde moram o cérebro e as entregas." },
+      ? "Volte ao modo de conversa (o ícone ao lado do </>, no alto da barra da esquerda) e abra o projeto “Motor da Excelência” que você criou ao instalar o Shepherd. Todas as ovelhas trabalham no mesmo projeto."
+      : "Volte ao modo de conversa (o ícone ao lado do </>, no alto da barra da esquerda) e crie um Projeto chamado “Motor da Excelência · nome da empresa”. É onde moram o cérebro e as entregas." },
     { id: "cerebro", titulo: "Suba o cérebro", texto: ovelha
       ? "Baixe o CEREBRO.md abaixo (ele sai do que você preencheu em Minha empresa) e troque o arquivo antigo nos arquivos do projeto. Assim todo agente lê a versão mais nova."
       : "Baixe o CEREBRO.md abaixo (ele sai do que você preencheu em Minha empresa) e suba nos arquivos do projeto. Quando Minha empresa mudar, troque o arquivo.", cerebro: true },
-    { id: "testar", titulo: "Faça o primeiro teste", texto: `Num chat novo do projeto, cole o prompt abaixo. ${ovelha ? `A ${a.nome} se apresenta em uma linha e pergunta o que você quer.` : "O Shepherd lê o cérebro e diz em que ponto o Motor está."}` },
+    { id: "testar", titulo: "Faça o primeiro teste", texto: "Num chat novo dentro do projeto, cole o prompt abaixo.",
+      prompt: ovelha ? `${a.nome}, se apresenta em uma linha e me diz o que você faz pela empresa.` : "Shepherd, em que ponto o Motor está e qual é a próxima ovelha?",
+      confere: ovelha ? `Deu certo se a ${a.nome} se apresenta como ${a.nome}, fala da engrenagem dela e pergunta o que você quer.`
+        : "Deu certo se ele se apresenta como o Shepherd, lê o cérebro da empresa e diz qual é a próxima ovelha.",
+      dica: `Se responder como o Claude comum: confira se ${ovelha ? "a " + a.nome : "o Shepherd"} está como Adicionado em Plugins e se o chat está dentro do projeto do Motor.` },
   ];
 }

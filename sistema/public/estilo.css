@@ -674,3 +674,12 @@ details.caixa-cc p{margin:10px 0 0}
 .pular{border:0;background:none;color:var(--suave);font-weight:600;font-size:14px;text-decoration:underline;padding:0 6px}
 .pular:hover{color:var(--indigo)}
 @media (max-width:900px){.ini-sep{display:none}}
+
+/* Assistente: como saber se deu certo e o cuidado da etapa */
+.et-confere,.et-dica{display:flex;gap:10px;align-items:flex-start;max-width:640px;margin:-8px 0 14px;font-size:14.5px;line-height:1.5;border-radius:12px;padding:10px 14px}
+.et-confere{background:var(--verde-bg);color:#17734f}
+.et-dica{background:var(--ambar-bg);color:#8a5a12}
+.et-confere b,.et-dica b{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:#fff;margin-top:1px}
+.et-confere b{background:var(--verde)}.et-dica b{background:var(--ambar)}
+.et-confere+.et-dica{margin-top:0}
+.acao+.et-confere,.acao+.et-dica{margin-top:-10px}
