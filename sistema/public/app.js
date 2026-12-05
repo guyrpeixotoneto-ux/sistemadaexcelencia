@@ -1,4 +1,5 @@
 // Portal do Rebanho do Shepherd · app do navegador (JS puro, sem build).
+import { pastoHtml } from "./pasto.js";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
@@ -263,8 +264,6 @@ async function telaPainel() {
   const hora = new Date().getHours();
   const saud = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
   const primeiro = (eu.nome || "").split(" ")[0];
-  const etapasFeitas = r.agentes.reduce((s, a) => s + a.progresso.n, 0);
-  const etapasTotal = r.agentes.reduce((s, a) => s + a.progresso.total, 0);
   casca(`
     <section class="heroi com-ovelha">
       <div class="kick">Painel · ${esc(eu.empresa || "sua empresa")}</div>
@@ -276,22 +275,17 @@ async function telaPainel() {
       </div>
       <img class="ovelha" src="/img/shepherd.webp" alt="">
     </section>
-    <div class="numeros">
-      <div class="numero"><span class="kick">Agentes instalados</span><b>${r.instalados}<span style="color:var(--lilas)">/${r.total}</span></b><small>Shepherd e as 7 ovelhas</small></div>
-      <div class="numero"><span class="kick">Etapas concluídas</span><b>${etapasFeitas}<span style="color:var(--lilas)">/${etapasTotal}</span></b><small>da instalação guiada</small></div>
-      <div class="numero"><span class="kick">Cérebro</span><b>${r.cerebro.total - r.cerebro.pendentes}<span style="color:var(--lilas)">/${r.cerebro.total}</span></b><small>${r.cerebro.pendentes ? r.cerebro.pendentes + " campos pendentes" : "completo · v" + r.cerebro.versao}</small></div>
-      <div class="numero"><span class="kick">Materiais</span><b>${r.materiais.length}</b><small>e ${r.modelos.length} modelos em branco</small></div>
-    </div>
+    ${pastoHtml(r, eu.empresa)}
     ${prox ? `<a class="proximo-cartao" href="/agentes/${prox.slug}/${prox.progresso.n ? "como-instalar" : "visao-geral"}" data-ir>
       <img src="/img/${prox.imagem}" alt="">
       <div><div class="kick">${prox.progresso.n ? "Continue a instalação" : "Próximo a instalar"} · ${prox.numero}</div><h3>${esc(prox.nome)} · ${esc(prox.engrenagem)}</h3><p>${esc(prox.pessoa)} · semana ${esc(prox.semana)} do Plano de 90 Dias</p></div>
       <span class="btn">${prox.progresso.n ? "Continuar instalação" : "Instalar agora"} ${I.seta}</span></a>`
     : `<div class="alerta verde"><div><b>Os oito agentes estão instalados.</b>Chame só o Shepherd no seu Claude: ele sabe qual ovelha é a da vez.</div></div>`}
-    <div class="titulo-sec"><div><span class="kick">A ordem do Motor</span><h2>O rebanho</h2></div><a class="btn fantasma" href="/rebanho" data-ir>Ver todos ${I.seta}</a></div>
-    ${gradeAgentes(r.agentes)}
     <div class="titulo-sec"><div><span class="kick">Biblioteca</span><h2>Materiais do Método</h2></div><a class="btn fantasma" href="/materiais" data-ir>Ver a biblioteca ${I.seta}</a></div>
     <div class="mat-grade">${r.materiais.slice(0, 6).map(cartaoMaterial).join("")}</div>
   `, "painel");
+  const rolo = $(".pasto-rolo");
+  if (rolo) rolo.scrollLeft = (rolo.scrollWidth - rolo.clientWidth) / 2;
   ligaMateriais();
 }
 

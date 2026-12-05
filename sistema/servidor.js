@@ -150,9 +150,12 @@ app.get("/api/rebanho", exige, assincrono(async (req, res) => {
   const cer = await leCerebro(req.licenca);
   const instalados = C.agentes.filter((a) => p[a.slug].status === "Instalado").length;
   const proximo = C.agentes.find((a) => p[a.slug].status !== "Instalado");
+  const { rows: [u] } = await q(
+    `SELECT GREATEST((SELECT max(feito_em) FROM etapas WHERE licenca_id = $1),
+                     (SELECT atualizado_em FROM cerebros WHERE licenca_id = $1)) AS ultima`, [req.licenca.id]);
   res.json({
     agentes: C.agentes.map((a) => resumo(a, p)),
-    instalados, total: C.agentes.length, proximo: proximo?.slug || null,
+    instalados, total: C.agentes.length, proximo: proximo?.slug || null, ultima: u?.ultima || null,
     cerebro: { pendentes: pendentes(cer.dados).length, total: CAMPOS.length, versao: cer.versao },
     materiais: C.materiais, modelos: C.modelos,
   });

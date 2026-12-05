@@ -366,8 +366,8 @@ h1,h2,h3,h4{color:var(--marinho);letter-spacing:-.02em;line-height:1.15;margin:0
 .form-linha .campo{margin:0}
 .codigo-gerado{font-family:var(--mono);font-size:22px;letter-spacing:.12em;color:var(--marinho);background:var(--lavanda);border-radius:12px;padding:10px 16px;display:inline-block;margin:6px 0}
 
-#aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--marinho);color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;box-shadow:0 12px 30px rgba(0,0,0,.2);transition:.25s;z-index:200}
-#aviso.on{transform:translateX(-50%)}
+#aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--marinho);color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;box-shadow:0 12px 30px rgba(0,0,0,.2);transition:.25s;z-index:200;visibility:hidden;opacity:0}
+#aviso.on{transform:translateX(-50%);visibility:visible;opacity:1}
 .vazio{color:var(--apagado);font-size:14px}
 .so-mobile,.topo .so-mobile{display:none}
 
@@ -402,3 +402,54 @@ h1,h2,h3,h4{color:var(--marinho);letter-spacing:-.02em;line-height:1.15;margin:0
   .proximo-cartao img{display:none}
   .sanfona .dentro{padding:0 18px 18px}
 }
+
+/* ---------- O pasto do rebanho (Painel) ---------- */
+.pasto{background:#fff;border-radius:24px;box-shadow:var(--sombra);padding:28px 26px 20px;margin-bottom:22px}
+.pasto-cab{text-align:center}
+.pasto-cab h2{font-size:15px;letter-spacing:.42em;text-transform:uppercase;font-weight:800;color:var(--marinho)}
+.pasto-cab p{margin:8px 0 0;font-family:var(--mono);font-size:10.5px;letter-spacing:.32em;text-transform:uppercase;color:var(--apagado)}
+.pasto-num{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;border-top:1px solid var(--linha);margin:20px 0 18px;padding-top:18px;text-align:center}
+.pasto-num span{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--apagado)}
+.pasto-num b{display:block;font-size:20px;color:var(--marinho);margin-top:4px;letter-spacing:-.01em}
+.pasto-num b i{font-style:normal;color:var(--lilas);font-weight:600}
+.pasto-num b.peq{font-size:16px;padding-top:3px}
+.pasto-rolo{overflow-x:auto;border-radius:20px;-webkit-overflow-scrolling:touch}
+.pasto-cena{position:relative;container-type:inline-size;aspect-ratio:1200/720;min-width:740px;border-radius:20px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(33,28,99,.06)}
+.pasto-cena>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pc-nuvem{animation:pc-nuvem linear infinite}
+@keyframes pc-nuvem{from{transform:translateX(-200px)}to{transform:translateX(1400px)}}
+.pc-trilha{stroke-width:3.5}
+.pc-trilha.no-pasto{stroke:var(--indigo);opacity:.75}
+.pc-trilha.chegando{stroke:#c98a2b;stroke-dasharray:7 9;animation:pc-anda 1.2s linear infinite}
+.pc-trilha.fora{stroke:#a79fd8;stroke-dasharray:1 11;opacity:.8}
+@keyframes pc-anda{to{stroke-dashoffset:-32}}
+.pc-ov{position:absolute;width:0;height:0;text-decoration:none;color:inherit}
+.pc-corpo{position:absolute;bottom:0;left:50%;transform:translateX(-50%);transform-origin:50% 100%;transition:transform .2s;display:block}
+.pc-corpo img{display:block;height:var(--h);width:auto;max-width:none;transform-origin:50% 100%;animation:pc-pasta 4.5s ease-in-out infinite;animation-delay:var(--atraso)}
+@keyframes pc-pasta{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-1.5%) rotate(-1.2deg)}60%{transform:translateY(0) rotate(.8deg)}}
+.pc-ov:hover .pc-corpo{transform:translateX(-50%) scale(1.07)}
+.pc-ov:hover img{filter:drop-shadow(0 12px 14px rgba(33,28,99,.22))}
+.pc-sombra{position:absolute;left:50%;top:0;width:calc(var(--h)*.62);height:calc(var(--h)*.13);transform:translate(-50%,-55%);border-radius:50%;background:radial-gradient(closest-side,rgba(40,70,35,.32),rgba(40,70,35,0))}
+.pc-ov.fora img{filter:grayscale(.95) opacity(.5)}
+.pc-ov.fora.prox img{filter:grayscale(.25) opacity(.92)}
+.pc-ov.fora:hover img{filter:grayscale(.3) opacity(.9) drop-shadow(0 12px 14px rgba(33,28,99,.2))}
+.pc-ov.prox .pc-sombra::after{content:"";position:absolute;inset:-35% -12%;border-radius:50%;border:2px solid var(--indigo);animation:pc-chama 1.8s ease-out infinite}
+@keyframes pc-chama{from{opacity:.9;transform:scale(.7)}to{opacity:0;transform:scale(1.35)}}
+.pc-rotulo{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;white-space:nowrap;line-height:1.25;background:rgba(255,255,255,.9);border-radius:12px;padding:5px 10px 6px;box-shadow:0 4px 14px -6px rgba(33,28,99,.25);backdrop-filter:blur(4px)}
+.pc-rotulo b{font-size:clamp(12px,1.2cqw,15px);color:var(--marinho)}
+.pc-rotulo small{font-family:var(--mono);font-size:clamp(9px,.8cqw,10.5px);letter-spacing:.12em;text-transform:uppercase;color:var(--apagado)}
+.pc-ov.pastor .pc-rotulo{top:14px}
+.pc-ov.pastor .pc-rotulo b{font-size:clamp(13px,1.35cqw,17px)}
+.pl{line-height:1.4;font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;padding:2px 8px;border-radius:999px;font-weight:500}
+.pl-ok{background:var(--verde-bg);color:var(--verde)}
+.pl-vem{background:var(--ambar-bg);color:var(--ambar)}
+.pl-prox{background:var(--indigo);color:#fff}
+.pl-fora{background:#efeef6;color:var(--apagado)}
+.pasto-leg{display:flex;gap:8px 20px;justify-content:center;flex-wrap:wrap;margin-top:14px;font-size:12.5px;color:var(--suave)}
+.pasto-leg span{display:inline-flex;align-items:center;gap:7px}
+.pasto-leg i{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.pasto-leg .lg-ok{background:var(--verde)}.pasto-leg .lg-vem{background:#c98a2b}.pasto-leg .lg-prox{background:var(--indigo)}.pasto-leg .lg-fora{background:#c9c5dc}
+.pasto-leg .dica,.pasto-leg .dica-toque{color:var(--apagado)}.pasto-leg .dica-toque{display:none}
+@media (max-width:1180px){.pasto-num{grid-template-columns:repeat(3,1fr);row-gap:16px}}
+@media (max-width:560px){.pasto{padding:20px 14px 16px}.pasto-num{grid-template-columns:repeat(2,1fr)}.pasto-leg .dica{display:none}.pasto-leg .dica-toque{display:inline}}
+@media (prefers-reduced-motion:reduce){.pasto *{animation-play-state:paused!important}.pc-ov.prox .pc-sombra::after{animation:none;opacity:.6}}
