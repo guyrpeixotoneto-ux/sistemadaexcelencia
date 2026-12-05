@@ -9,7 +9,7 @@ import { exige, limita } from "./auth.js";
 import { iaLigada, entregaDaRodada, sugestoesDaRodada, tentaDeNovo } from "./ia.js";
 import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
-import { criterioMd } from "./dependencias.js";
+import { criterioMd, ENGRENAGEM } from "./dependencias.js";
 import { leDiagnostico } from "./diagnostico.js";
 import { comEstado, marcaAcao, estadoDaResposta, hojeSP, naData, semanaDoDono } from "./acoes.js";
 import { textoDoArquivo, arrumaTexto } from "./arquivoDiagnostico.js";
@@ -128,6 +128,33 @@ const COLS = "id, licenca_id, semana::text AS semana, estado, prioridade, resumo
 // ---------- O Plano da Excelência na rodada ----------
 // Com a API ligada, a rodada parte do plano aprovado: toda segunda, cada ovelha confere as ações
 // dela da semana que passou, e a rodada mostra o que o plano pede nesta semana.
+// Para a conversa livre com uma ovelha: em que semana o plano está, o que ele pede, o que ficou
+// para trás e o que o dono decidiu na última rodada. Sem isso, a ovelha perguntava de novo o que já
+// estava decidido (a auditoria com a IA de verdade pegou isso).
+export async function contextoDaConversa(licencaId) {
+  const nomeDe = (slug) => ENGRENAGEM[slug]?.ovelha || slug;
+  const linha = (a) => `- [${nomeDe(a.ovelha)}] ${a.texto}${a.quem ? ` · quem: ${a.quem}` : ""}${a.ate ? ` · ${a.ate}` : ""}${a.estado === "feito" ? " · FEITO" : a.atrasada ? " · ATRASADA" : ""}`;
+  const partes = [];
+  const pl = await planoAprovado(licencaId);
+  const S = pl ? semanaDoDono(pl) : null;
+  if (S) {
+    partes.push(`## O Plano da Excelência (aprovado pelo dono)
+Manchete: ${pl.dados.manchete || ""}
+${S.semana < 1 ? `O plano começa em ${S.inicio}. A semana 1:` : S.semana > S.total ? "O plano de 13 semanas terminou." : `Agora: semana ${S.semana} de ${S.total}${S.foco ? ` (${S.foco})` : ""}.`}
+${S.acoes.map(linha).join("\n") || "Nenhuma ação nesta semana."}${S.atrasadas.length ? `\nFicaram para trás:\n${S.atrasadas.map(linha).join("\n")}` : ""}
+As partes do plano, em ordem: ${(pl.dados.fases || []).map((f) => `${f.nome} (semanas ${f.de} a ${f.ate})`).join(", ") || "Aurora, Mimosa, Clara, Firmina, Dolly, Lupita e Estrela"}.`);
+  }
+  const { rows: [r] } = await q("SELECT semana::text AS semana, prioridade, painel, decisoes FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1", [licencaId]);
+  if (r?.painel) {
+    const dec = (r.painel.decisoes || []).map((d, i) => `- ${d.pergunta} → ${r.decisoes?.[i]?.resposta || "(sem resposta)"}`).join("\n");
+    partes.push(`## A última rodada (${dataBR(isoData(r.semana))})
+${r.painel.manchete || ""}
+Andou: ${r.painel.andou?.detalhe || r.painel.andou?.curto || "-"}
+Travou: ${r.painel.travou?.detalhe || r.painel.travou?.curto || "-"}${r.prioridade ? `\nA coisa mais importante da semana (escolha do dono): ${r.prioridade}` : ""}${dec ? `\nO que o dono decidiu:\n${dec}` : ""}`);
+  }
+  return partes.join("\n\n");
+}
+
 export async function planoAprovado(licencaId) {
   const { rows } = await q("SELECT inicio::text AS inicio, dados, marcas FROM planos WHERE licenca_id = $1 AND estado = 'aprovado' AND dados IS NOT NULL", [licencaId]);
   return rows[0] || null;

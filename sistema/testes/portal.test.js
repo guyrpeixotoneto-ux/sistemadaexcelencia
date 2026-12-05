@@ -712,7 +712,8 @@ comBanco("API", () => {
       ["Certo. E quem trabalha com você?", { quem_servimos: "Revendas do interior", promessa: "Entrega no dia", cadeiras: "Gerente · Paulo · a operação\nAssistente ·  · as notas" }],
       ["Você fez o Diagnóstico da Excelência? Se tiver o relatório, toque em Enviar o relatório.", { escopo: "A empresa inteira", dor: "Despesa financeira com nota atrasada", dor_numero: "R$ 1 mil por mês" }, true],
       ["Padrão está em 22%: é onde mais perde. Qual tarefa mais piora o problema?", {}],
-      ["Anotado. Mais alguma coisa sobre a reunião?", { processo: "Lançar as notas do dia", reuniao_dia: "segunda-feira", reuniao_hora: "8h" }],
+      // Como na auditoria com a IA de verdade: a pergunta no meio, e o fim sem "?".
+      ["Anotado. Pode ser toda segunda às 8h? Se preferir outro horário, me diga.", { processo: "Lançar as notas do dia", reuniao_dia: "segunda-feira", reuniao_hora: "8h" }],
     ];
     const fake = http.createServer((req, res) => {
       let corpo = "";
@@ -1084,6 +1085,14 @@ comBanco("API", () => {
         { semana: 1, foco: "", ovelha: "aurora-rotina", acoes: [{ id: "s1a1", texto: "Listar as tarefas do turno", quem: "Paulo", ate: "até 25/11" }, { id: "s1a2", texto: "Escolher o horário", ate: "até 26/11" }] },
         { semana: 3, foco: "", ovelha: "aurora-rotina", acoes: [{ id: "s3a1", texto: "Conferir todo dia", ate: "até 11/12" }] },
       ] }), JSON.stringify({ s1a2: { estado: "feito", texto: "Escolher o horário" } })]);
+      // A conversa livre com a ovelha vê o plano: o que ficou para trás e as partes em ordem.
+      const { contextoDaConversa } = await import("../motor.js");
+      const { rows: [rita] } = await pool.query("SELECT id FROM licencas WHERE email = 'motor@teste.com'");
+      const ctx = await contextoDaConversa(rita.id);
+      assert.match(ctx, /## O Plano da Excelência \(aprovado pelo dono\)/);
+      assert.match(ctx, /Ficaram para trás:\n- \[Aurora\] Listar as tarefas do turno · quem: Paulo · até 25\/11 · ATRASADA/);
+      assert.doesNotMatch(ctx, /Escolher o horário · até 26\/11 · ATRASADA/); // a feita não está para trás
+      assert.equal(await contextoDaConversa(-1), ""); // sem plano e sem rodada: nada
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-08T12:00:00Z")), 0); // terça: nada
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T10:00:00Z")), 0); // segunda, 7h em Brasília: cedo
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T12:00:00Z")), 1); // segunda, 9h: só quem fez o Começar (a Eduarda recomeçou)

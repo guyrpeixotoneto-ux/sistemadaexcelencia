@@ -204,8 +204,11 @@ async function rodada(api, E, lic, nome, etapa) {
   for (let i = 0; i < 60 && r.preparando?.length; i++) { await espera(3000); r = (await api("GET", "/api/rodada")).corpo; }
   const espera_sugestoes = segundos(t0);
   const respostas = [];
+  // O dono simulado lembra do que já combinou no Começar (na 1ª auditoria ele negou a própria reunião).
+  const mz = (await api("GET", "/api/motor")).corpo.marco?.dados || {};
+  const combinado = `O que você já combinou no portal, e é verdade (não contradiga): a reunião semanal é ${mz.reuniao_dia || "?"} às ${mz.reuniao_hora || "?"}, com ${mz.reuniao_quem || "a equipe"}; começamos por: ${mz.escopo || "?"}.\n\n`;
   for (const p of r.perguntas.filter((x) => !x.resposta)) {
-    const pedido = `Pergunta da ${p.agente === "shepherd" ? "Shepherd" : p.agente.split("-")[0]} na rodada da semana:\n"${p.texto}"${p.ajuda ? `\n(ajuda: ${p.ajuda})` : ""}${p.opcoes ? `\nOpções: ${p.opcoes.join(" | ")}` : ""}${p.sugestao ? `\nA ovelha sugeriu esta resposta: "${p.sugestao.texto}" (porque: ${p.sugestao.porque})` : ""}${p.acao ? `\nÉ uma ação do plano: "${p.acao.texto}" (quem: ${p.acao.quem || "-"}, até: ${p.acao.ate || "-"}).` : ""}
+    const pedido = `${combinado}Pergunta da ${p.agente === "shepherd" ? "Shepherd" : p.agente.split("-")[0]} na rodada da semana:\n"${p.texto}"${p.ajuda ? `\n(ajuda: ${p.ajuda})` : ""}${p.opcoes ? `\nOpções: ${p.opcoes.join(" | ")}` : ""}${p.sugestao ? `\nA ovelha sugeriu esta resposta: "${p.sugestao.texto}" (porque: ${p.sugestao.porque})` : ""}${p.acao ? `\nÉ uma ação do plano: "${p.acao.texto}" (quem: ${p.acao.quem || "-"}, até: ${p.acao.ate || "-"}).` : ""}
 
 Responda com JSON: {"acao": "${p.sugestao ? "aceitar|ajustar|" : ""}responder|nao_sei", "texto": "a sua resposta${p.opcoes ? " (uma das opções; se terminar em …, troque o … por um detalhe curto)" : ""}", "prova": "${p.prova ? "viu|contaram|prova" : ""}"}. Use "nao_sei" só se você de fato não saberia. ${p.fase === "plano" ? "Seja realista: nem tudo do plano foi feito." : ""}`;
     const d = (await dono(E.persona, pedido, { json: true })) || { acao: "nao_sei" };

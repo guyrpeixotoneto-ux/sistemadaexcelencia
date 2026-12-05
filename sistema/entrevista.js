@@ -184,7 +184,7 @@ export function rotasDaEntrevista(app, { assincrono, aoTerminar }) {
 
     // Completou o que faltava, mas o Shepherd ainda perguntou algo? Pede o encerramento.
     const completo = !faltaDe(novoCer, dados).length && marcoCompleto(dados);
-    if (completo && /\?\s*$/.test(r.texto)) {
+    if (completo && /\?|me diga|me conta/i.test(r.texto)) {
       try {
         const fim = await entrevistaResponde({ empresa, sabe: sabeDe(novoCer, dados), falta: [], mensagens: [...conversa(), { papel: "shepherd", texto: r.texto }, { papel: "dono", texto: "(Já tenho tudo o que é obrigatório. Encerre agora, sem perguntar mais nada.)" }] });
         resposta = fim; entrada += fim.entrada; saida += fim.saida;
