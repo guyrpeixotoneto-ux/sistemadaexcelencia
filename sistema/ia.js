@@ -7,7 +7,6 @@ import { SKILLS } from "./conteudo.js";
 
 export const iaLigada = () => Boolean(process.env.ANTHROPIC_API_KEY);
 export const MODELO = process.env.CLAUDE_MODEL || "claude-opus-5-5";
-export const LIMITE_MES = Number(process.env.LIMITE_MENSAGENS_MES || 300);
 
 let cliente = null;
 // Recriado se a chave ou o endereço mudarem (nos testes, cada IA simulada tem o seu).
@@ -296,8 +295,9 @@ export async function responde({ agente, empresa, cerebro, historico, aoTexto, s
     model: MODELO,
     max_tokens: 16000,
     system: [
-      { type: "text", text: AMBIENTE(agente, empresa) + "\n\n" + textoSkill(agente), cache_control: { type: "ephemeral" } },
-      { type: "text", text: `<cerebro_da_empresa>\n${cerebro}\n</cerebro_da_empresa>`, cache_control: { type: "ephemeral" } },
+      // Guardado por 1 hora: o dono costuma levar mais de 5 minutos entre uma mensagem e outra.
+      { type: "text", text: AMBIENTE(agente, empresa) + "\n\n" + textoSkill(agente), cache_control: { type: "ephemeral", ttl: "1h" } },
+      { type: "text", text: `<cerebro_da_empresa>\n${cerebro}\n</cerebro_da_empresa>`, cache_control: { type: "ephemeral", ttl: "1h" } },
     ],
     messages: historico.map((m) => ({ role: m.papel, content: m.texto })),
   }, { signal: sinal });

@@ -243,7 +243,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS usos, extras, ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -373,7 +373,7 @@ comBanco("API", () => {
   test("venda pelo Asaas cria a licença e o Resend manda o código", async () => {
     const http = await import("node:http");
     const emails = [];
-    const clientes = { cus_1: { email: "Comprador@Teste.com", name: "Bia Lima", company: "Operalog" }, cus_2: { email: "assina@teste.com", name: "Caio" } };
+    const clientes = { cus_1: { email: "Comprador@Teste.com", name: "Bia Lima", company: "Operalog" }, cus_2: { email: "assina@teste.com", name: "Caio" }, cus_3: { email: "essencial@teste.com", name: "Edu" } };
     const fake = http.createServer((req, res) => {
       let corpo = "";
       req.on("data", (c) => (corpo += c));
@@ -389,7 +389,7 @@ comBanco("API", () => {
     await new Promise((ok) => fake.listen(0, ok));
     const url = `http://localhost:${fake.address().port}`;
     Object.assign(process.env, { ASAAS_WEBHOOK_TOKEN: "tok-secreto", ASAAS_API_KEY: "chave-asaas", ASAAS_API_URL: url + "/v3", ASAAS_LINKS: "lnk_rebanho",
-      RESEND_API_KEY: "re_teste", RESEND_API_URL: url, EMAIL_DE: "Rebanho <rebanho@exemplo.com>", PORTAL_URL: "https://portal.exemplo.com" });
+      ASAAS_PLANOS: "lnk_ess:essencial, lnk_rede:rede", ASAAS_PACOTE: "lnk_pac", RESEND_API_KEY: "re_teste", RESEND_API_URL: url, EMAIL_DE: "Rebanho <rebanho@exemplo.com>", PORTAL_URL: "https://portal.exemplo.com" });
     const aviso = (token, corpo) => fetch(base + "/api/asaas/webhook", { method: "POST", headers: { "Content-Type": "application/json", "asaas-access-token": token }, body: JSON.stringify(corpo) });
     try {
       const pag = { id: "pay_1", customer: "cus_1", paymentLink: "lnk_rebanho", dueDate: "2026-12-05" };
@@ -435,12 +435,49 @@ comBanco("API", () => {
       assert.deepEqual(r1.corpo, r2.corpo);
       assert.equal(emails.length, 4);
       assert.match(emails[3].subject, /senha nova/);
+      // O link do plano Essencial cria a licença já no plano; o do pacote soma +10 conversas no mês de quem comprou.
+      await aviso("tok-secreto", { id: "evt_20", event: "PAYMENT_CONFIRMED", payment: { id: "pay_20", customer: "cus_3", paymentLink: "lnk_ess", dueDate: "2026-12-05" } });
+      await aviso("tok-secreto", { id: "evt_21", event: "PAYMENT_CONFIRMED", payment: { id: "pay_21", customer: "cus_3", paymentLink: "lnk_pac", dueDate: "2026-12-05" } });
+      const edu = (await lista()).licencas.find((x) => x.email === "essencial@teste.com");
+      assert.equal(edu.assinatura, "essencial");
+      assert.deepEqual([edu.franquia.usadas, edu.franquia.limite, edu.franquia.extras, edu.franquia.refazer], [0, 30, 10, 3]);
+      assert.equal(emails.length, 5); // o pacote não manda código de novo
+      assert.match((await lista()).vendas.eventos.find((e) => e.email === "essencial@teste.com" && /\+10/.test(e.resultado)).resultado, /\+10 conversas neste mês/);
     } finally {
-      for (const k of ["ASAAS_WEBHOOK_TOKEN", "ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_LINKS", "RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE", "PORTAL_URL"]) delete process.env[k];
+      for (const k of ["ASAAS_WEBHOOK_TOKEN", "ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_LINKS", "ASAAS_PLANOS", "ASAAS_PACOTE", "RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE", "PORTAL_URL"]) delete process.env[k];
       fake.close();
     }
     assert.equal((await chama("anon", "POST", "/api/esqueci", { email: "comprador@teste.com" })).status, 503);
     assert.equal((await aviso("tok-secreto", { id: "evt_99", event: "PAYMENT_CONFIRMED" })).status, 404);
+  });
+
+  test("planos: a franquia do mês, o plano pelo admin, os extras e o custo da IA", async () => {
+    const A = await import("../assinatura.js");
+    const lista = async () => (await chama("d", "GET", "/api/admin/licencas")).corpo;
+    const bia = (await lista()).licencas.find((x) => x.email === "comprador@teste.com");
+    assert.equal(bia.assinatura, null);
+    assert.equal(bia.franquia.limite, 50); // sem plano: o mesmo do Crescimento
+    assert.equal((await chama("d", "PATCH", `/api/admin/licencas/${bia.id}`, { plano: "ouro" })).status, 400);
+    assert.equal((await chama("d", "PATCH", `/api/admin/licencas/${bia.id}`, { plano: "essencial" })).status, 200);
+    const lic = { id: bia.id, plano: "essencial" };
+    for (let i = 0; i < 20; i++) await A.registraUso(bia.id, "conversa");
+    let f = await A.franquia(lic);
+    assert.deepEqual([f.usadas, f.limite, A.acabou(f)], [20, 20, true]);
+    assert.equal((await A.franquia({ ...lic, admin: true })).limite, null); // o admin não tem limite
+    assert.equal((await chama("d", "POST", `/api/admin/licencas/${bia.id}/extras`)).status, 200);
+    f = await A.franquia(lic);
+    assert.deepEqual([f.limite, f.extras, A.acabou(f)], [30, 10, false]);
+    // Montar o plano de novo: 3 no Essencial, 9 na Rede.
+    for (let i = 0; i < 3; i++) await A.registraUso(bia.id, "plano");
+    assert.equal(A.podeRefazer(await A.franquia(lic)), false);
+    assert.equal(A.podeRefazer(await A.franquia({ ...lic, plano: "rede" })), true);
+    // Custo: 1 milhão de tokens de entrada (US$ 4) e 100 mil de saída (US$ 2), a R$ 5,50.
+    await pool.query("INSERT INTO conversas (id, licenca_id, agente) VALUES (987654, $1, 'aurora-rotina')", [bia.id]);
+    await pool.query("INSERT INTO mensagens (conversa_id, papel, texto, tokens_entrada, tokens_saida) VALUES (987654, 'assistant', 'oi', 1000000, 100000)");
+    assert.equal(await A.custoDoMes(bia.id), 33);
+    const b2 = (await lista()).licencas.find((x) => x.email === "comprador@teste.com");
+    assert.deepEqual([b2.custo_mes, b2.custo_pct], [33, 34]);
+    assert.deepEqual(A.planosDosLinks(), {});
   });
 
   test("o Motor no portal: Começar, o time, a rodada e o fechamento sem IA", async () => {
@@ -620,7 +657,8 @@ comBanco("API", () => {
       // Ao abrir a rodada, as ovelhas preparam as sugestões das perguntas de rascunho.
       rod = (await chama("m", "GET", "/api/rodada")).corpo;
       assert.equal(rod.plano.semana, 1);
-      assert.ok(rod.preparando.length > 0);
+      // As sugestões começam a ser escritas (o servidor falso responde na hora: às vezes já estão prontas).
+      assert.ok(rod.preparando.length > 0 || (await pool.query("SELECT 1 FROM sugestoes WHERE estado = 'pronta'")).rows.length > 0);
       for (let i = 0; i < 50 && rod.preparando.length; i++) {
         await new Promise((ok) => setTimeout(ok, 50));
         rod = (await chama("m", "GET", "/api/rodada")).corpo;

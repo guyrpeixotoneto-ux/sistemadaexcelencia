@@ -2,6 +2,7 @@
 // O Shepherd consulta as sete ovelhas ao mesmo tempo (cada uma escreve a sua parte) e costura
 // um plano só. O dono aprova ou ajusta conversando com ele. As datas são previsões: a próxima
 // ovelha só entra quando a anterior pegou (o Critério de Engate do livro).
+import { franquia, podeRefazer, registraUso } from "./assinatura.js";
 import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
 import { iaLigada, parteDoPlano, planoDoShepherd, tentaDeNovo } from "./ia.js";
@@ -206,7 +207,14 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
     const atual = await lePlano(req.licenca.id);
     if (atual?.estado === "preparando" && !preso(atual)) return res.status(409).json({ erro: "O plano já está sendo montado." });
     if (limita(`plano:${req.licenca.id}`, 6, 60 * 60e3)) return res.status(429).json({ erro: "Você já pediu muitos planos nesta hora. Tente mais tarde." });
+    // Montar de novo conta na franquia do mês (a primeira montagem e a que deu erro não contam).
+    const remonta = atual && atual.estado !== "erro" && !preso(atual);
+    if (remonta) {
+      const f = await franquia(req.licenca);
+      if (!podeRefazer(f)) return res.status(429).json({ erro: `Você já montou o plano ${f.refazer} vezes este mês. Para mudar alguma coisa, ajuste conversando com o Shepherd aqui no plano: é mais rápido e não tem limite.` });
+    }
     await comeca(req.licenca, portalDe(req));
+    if (remonta) await registraUso(req.licenca.id, "plano");
     res.json(await estadoPublico(req.licenca));
   }));
 
