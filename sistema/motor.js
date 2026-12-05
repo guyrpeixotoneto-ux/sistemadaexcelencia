@@ -32,7 +32,7 @@ const dataBR = (iso) => { const [a, m, d] = String(iso).slice(0, 10).split("-");
 export const MARCO = [
   { id: "escopo", rotulo: "Vamos começar pela empresa inteira, por uma loja ou por uma área?", obrigatorio: true, exemplo: "A empresa inteira" },
   { id: "dor", rotulo: "Qual problema mais te custa hoje?", obrigatorio: true, exemplo: "Perda de pão no fim do dia" },
-  { id: "dor_numero", rotulo: "Quanto ele está hoje?", obrigatorio: true, exemplo: "4,1% da venda no último mês" },
+  { id: "dor_numero", rotulo: "Em número, quanto esse problema custa hoje?", obrigatorio: true, exemplo: "uns R$ 3 mil por mês em pão jogado fora" },
   { id: "dor_fonte", rotulo: "De onde você tirou esse número?", exemplo: "Relatório do caixa" },
   { id: "processo", rotulo: "Qual tarefa, quando dá errado, mais piora esse problema?", obrigatorio: true, exemplo: "A fornada da tarde" },
   { id: "reuniao_dia", rotulo: "Dia da reunião semanal", obrigatorio: true, exemplo: "Segunda" },
