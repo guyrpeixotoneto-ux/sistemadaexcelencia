@@ -1,5 +1,6 @@
 // Portal do Rebanho do Shepherd · app do navegador (JS puro, sem build).
 import { pastoTimeHtml } from "./pasto.js";
+import { leDiagnostico } from "./diagnostico.js";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
@@ -81,7 +82,7 @@ async function rota() {
   try {
     if (p === "/" || p === "/painel") return await telaPainel();
     if (p === "/rebanho") return await telaRebanho();
-    if (p === "/comecar") return await telaComecar();
+    if (p === "/comecar") return await telaComecar(location.hash === "#diagnostico" ? "#diagnostico" : null);
     if (p === "/rodada") return await telaRodada();
     const t = p.match(/^\/time\/([a-z-]+)$/);
     if (t) return await telaTime(t[1]);
@@ -296,6 +297,7 @@ async function telaPainel() {
     <p class="saudacao">${saud}${primeiro ? ", " + esc(primeiro) : ""}.${eu.empresa ? ` <span>${esc(eu.empresa)}</span>` : ""}</p>
     ${cartaoMotor(m)}
     ${cartaoProxima(m)}
+    ${cartaoDiagnostico(m)}
     ${pastoTimeHtml(m, r, eu.empresa)}
     ${cartaoCloone(m)}
     <div class="titulo-sec"><div><span class="kick">Biblioteca</span><h2>Materiais do Método</h2></div><a class="btn fantasma" href="/materiais" data-ir>Ver a biblioteca ${I.seta}</a></div>
@@ -964,6 +966,17 @@ function cartaoProxima(m) {
     <span class="btn ${t.recomendada ? "" : "sec"} peq">${t.recomendada ? "Ativar" : "Ver"} ${I.seta}</span></a>`;
 }
 
+// Enquanto o relatório do Diagnóstico não foi importado, o Painel convida a importar.
+function cartaoDiagnostico(m) {
+  const d = m.marco.dados;
+  if (!m.marco.feito || d.diagnostico_relatorio) return "";
+  const digitou = Object.keys(d.diagnostico || {}).length > 0;
+  return `<a class="cartao diag-conv" href="/comecar#diagnostico" data-ir><span class="diag-ico">%</span>
+    <div><span class="kick">Deixe as ovelhas mais inteligentes</span><h3>${digitou ? "Importe o relatório completo do Diagnóstico" : "Importe o resultado do Diagnóstico da Excelência"}</h3>
+    <p>${digitou ? "Você digitou as porcentagens. Com o relatório do e-mail, as ovelhas veem também a nota geral e o estágio da empresa." : "Ele mostra onde a empresa está mais fraca. Com o resultado, as ovelhas sabem por onde começar. É só colar o e-mail que você recebeu."}</p></div>
+    <span class="btn peq">Importar ${I.seta}</span></a>`;
+}
+
 // O Rebanho é a porta de entrada; quando a equipe começa a usar de verdade, o próximo passo é o Cloone.
 function cartaoCloone(m) {
   if (!ovelha("firmina-acoes")?.ativa) return "";
@@ -1009,8 +1022,19 @@ async function telaComecar(abrir = null) {
       <fieldset><legend>A reunião semanal com a equipe <small>uma conversa curta, sempre no mesmo dia e hora, para olhar a semana e combinar o que fazer</small></legend>
         <div class="com-g3"><label class="campo"><span>Dia</span><select name="reuniao_dia"><option value="">Escolha</option>${DIAS.map((x) => `<option ${d.reuniao_dia === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
         ${campo("reuniao_hora")}${campo("reuniao_quem", "largo")}</div></fieldset>
-      <fieldset><legend>Diagnóstico da Excelência <i class="opc">opcional</i> <small>um teste gratuito de 10 minutos que mostra, em porcentagem, como está cada parte da empresa. Se ainda não fez, pode deixar em branco.</small></legend>
-        <a class="btn fantasma peq" href="https://cloone.app/diagnostico-da-excelencia/pesquisa" target="_blank" rel="noopener">Fazer o Diagnóstico ${I.seta}</a>
+      <fieldset id="diagnostico"><legend>Diagnóstico da Excelência <i class="opc">recomendado</i> <small>um teste gratuito de 10 minutos que mostra, em porcentagem, como está cada parte da empresa. O resultado chega no seu e-mail.</small></legend>
+        <div class="com-importa ${d.diagnostico_relatorio ? "feito" : ""}">
+          ${d.diagnostico_relatorio
+            ? `<div><b>✓ Relatório importado${d.diagnostico_total != null ? ` · nota ${d.diagnostico_total}/100` : ""}${d.diagnostico_estagio ? ` · ${esc(d.diagnostico_estagio)}` : ""}</b>
+              <p>As ovelhas leem o relatório inteiro e as porcentagens abaixo. Fez o Diagnóstico de novo? Cole o e-mail novo aqui.</p></div>`
+            : `<div><b>Importe o resultado e deixe as ovelhas mais inteligentes.</b>
+              <p>Com o relatório, elas sabem onde a empresa está mais fraca e por onde começar. Abra o e-mail “Seu resultado no Diagnóstico da Excelência”, copie o texto todo e cole aqui.</p></div>`}
+          <textarea id="diag-cola" name="diagnostico_relatorio" rows="${d.diagnostico_relatorio ? 2 : 4}" maxlength="20000" placeholder="Cole aqui o texto do e-mail do resultado">${esc(d.diagnostico_relatorio || "")}</textarea>
+          <div class="com-importa-acoes"><button type="button" class="btn peq" id="diag-le">Importar o resultado</button>
+            <a class="btn fantasma peq" href="https://cloone.app/diagnostico-da-excelencia/pesquisa" target="_blank" rel="noopener">${d.diagnostico_relatorio ? "Fazer de novo" : "Ainda não fiz: fazer o Diagnóstico"} ${I.seta}</a></div>
+          <p class="com-importa-st" id="diag-st" role="status"></p>
+        </div>
+        <p class="com-ou">Ou digite as porcentagens:</p>
         <div class="com-diag">${m.marco.engrenagens.map(([k, n]) => `<label><span>${esc(n)}</span><span class="pct"><input name="diag_${k}" inputmode="numeric" value="${diag[k] ?? ""}" maxlength="3">%</span></label>`).join("")}</div></fieldset>
       <div class="com-rodape"><button class="btn" type="submit">${m.marco.feito ? "Salvar" : "Salvar e começar"} ${I.seta}</button><span id="fm-st" class="vazio"></span></div>
       </div>
@@ -1024,7 +1048,28 @@ async function telaComecar(abrir = null) {
   };
   $$(".com-etapa").forEach((f) => ($(".abre", f).onclick = () => alterna(f, $(".com-campos", f).hidden)));
   $$("#fe .campo-lista").forEach(ligaLista);
-  if (abrir) { alterna($(abrir), true); $(abrir).scrollIntoView({ behavior: "smooth", block: "start" }); }
+  if (abrir === "#diagnostico") { alterna($("#fm"), true); setTimeout(() => $("#diagnostico").scrollIntoView({ behavior: "smooth", block: "start" }), 50); }
+  else if (abrir) { alterna($(abrir), true); $(abrir).scrollIntoView({ behavior: "smooth", block: "start" }); }
+  // Importar o Diagnóstico: lê as porcentagens do e-mail colado e preenche os campos.
+  const importa = () => {
+    const lido = leDiagnostico($("#diag-cola").value), achou = lido.engrenagens, st = $("#diag-st"), n = Object.keys(achou).length;
+    if (!n) {
+      st.className = "com-importa-st erro";
+      st.textContent = "Não achei as porcentagens nesse texto. Confira se colou o e-mail do resultado, com a tabela das engrenagens. Se preferir, digite os números abaixo.";
+      return;
+    }
+    for (const [k, v] of Object.entries(achou)) { const i = $(`#fm [name="diag_${k}"]`); if (i) { i.value = v; i.closest("label").classList.add("lido"); } }
+    const total = m.marco.engrenagens.length, nota = lido.total != null ? ` Nota geral: ${lido.total}/100.` : "";
+    st.className = "com-importa-st ok";
+    st.textContent = (n === total ? `Pronto: as ${total} partes foram preenchidas.` : `Achei ${n} de ${total}. Complete as que faltam.`) + nota
+      + (m.marco.feito ? " Salvando para as ovelhas usarem…" : " Clique em Salvar e começar para as ovelhas usarem.");
+    // Com o ponto de partida já feito, importar já salva: as ovelhas passam a usar na hora.
+    if (m.marco.feito) $("#fm").requestSubmit();
+  };
+  $("#diag-le").onclick = importa;
+  // Já tem um relatório: ao tocar na caixa, o texto fica selecionado e o e-mail novo substitui o antigo.
+  $("#diag-cola").addEventListener("focus", (e) => { if (d.diagnostico_relatorio) e.target.select(); });
+  $("#diag-cola").addEventListener("paste", () => setTimeout(importa, 0));
   $("#fe").onsubmit = async (e) => {
     e.preventDefault();
     const b = $("#fe button[type=submit]"); b.disabled = true;
@@ -1045,7 +1090,7 @@ async function telaComecar(abrir = null) {
     try {
       const res = await api("/api/marco-zero", { method: "PUT", body: { dados } });
       if (res.feito && !m.marco.feito) { aviso("O Shepherd e a Aurora entraram no seu time."); return ir("/rodada"); }
-      if (res.feito) { aviso("Salvo."); return telaComecar(); }
+      if (res.feito) { aviso(dados.diagnostico_relatorio && dados.diagnostico_relatorio !== (d.diagnostico_relatorio || "") ? "Relatório importado. As ovelhas já estão usando." : "Salvo."); return telaComecar(dados.diagnostico_relatorio ? "#diagnostico" : null); }
       $("#fm-st").textContent = "Salvo. Para começar, falta: " + res.faltam.join(" · ");
     } catch (err) { aviso(err.message); }
     finally { b.disabled = false; }

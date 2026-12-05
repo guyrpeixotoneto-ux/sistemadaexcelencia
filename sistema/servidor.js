@@ -18,7 +18,7 @@ import {
   asaasLigado, emailLigado, asaas, enviaEmail, emailDoCodigo, validadeDoPagamento, linksDoRebanho, RECEBIDO, ESTORNO, ESTORNO_DESFEITO,
 } from "./vendas.js";
 import { timingSafeEqual } from "node:crypto";
-import { rotasDoMotor, ovelhaAtiva, mandaLembretes } from "./motor.js";
+import { rotasDoMotor, ovelhaAtiva, mandaLembretes, marcoMd } from "./motor.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PRODUCAO = process.env.NODE_ENV === "production";
@@ -292,7 +292,9 @@ app.put("/api/cerebro", exige, assincrono(async (req, res) => {
 
 app.get("/baixar/cerebro", exige, assincrono(async (req, res) => {
   const c = await leCerebro(req.licenca);
-  res.attachment("CEREBRO.md").type("text/markdown; charset=utf-8").send(cerebroMd(c.dados, c.versao));
+  // Para quem usa as ovelhas no próprio Claude: o ponto de partida e o Diagnóstico vão junto.
+  const { rows: [mz] } = await q("SELECT dados FROM marco_zero WHERE licenca_id = $1", [req.licenca.id]);
+  res.attachment("CEREBRO.md").type("text/markdown; charset=utf-8").send(cerebroMd(c.dados, c.versao) + (mz ? "\n\n" + marcoMd(mz.dados) + "\n" : ""));
 }));
 
 // ---------- Downloads (só com sessão) ----------
@@ -369,6 +371,8 @@ app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
   const { rows: hist } = await q("SELECT papel, texto FROM (SELECT id, papel, texto FROM mensagens WHERE conversa_id=$1 ORDER BY id DESC LIMIT 40) t ORDER BY id", [conversaId]);
   while (hist.length && hist[0].papel !== "user") hist.shift();
   const cer = await leCerebro(req.licenca);
+  // O ponto de partida (com o Diagnóstico, digitado ou importado) vai junto do cérebro.
+  const { rows: [mz] } = await q("SELECT dados FROM marco_zero WHERE licenca_id = $1", [req.licenca.id]);
 
   res.set({ "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
   res.flushHeaders();
@@ -378,7 +382,7 @@ app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
   res.on("close", () => { if (!res.writableFinished) corte.abort(); });
   try {
     const r = await responde({
-      agente: a, empresa: cer.dados.empresa || req.licenca.empresa, cerebro: cerebroMd(cer.dados, cer.versao),
+      agente: a, empresa: cer.dados.empresa || req.licenca.empresa, cerebro: cerebroMd(cer.dados, cer.versao) + (mz ? "\n\n" + marcoMd(mz.dados) : ""),
       historico: hist, aoTexto: (t) => evento("texto", { t }), sinal: corte.signal,
     });
     await q("INSERT INTO mensagens (conversa_id, papel, texto, tokens_entrada, tokens_saida) VALUES ($1,'assistant',$2,$3,$4)",
