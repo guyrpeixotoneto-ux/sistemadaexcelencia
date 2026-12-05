@@ -199,7 +199,7 @@ const tituloTime = (m) => `SEU TIME · ${m.time.filter((t) => t.ativa).length} D
 const seloTime = (t, m) => (t.ativa ? `<span class="jst jst-ok">ATIVA</span>` : t.slug === m.proxima && m.marco.feito ? `<span class="jst jst-vem">PRÓXIMA</span>` : `<span class="jst jst-trava" title="Apagada">${CAD}</span>`);
 const timeNav = (m, ativo) => m.time.map((t) => `<a href="/time/${t.slug}" data-ir class="${t.ativa ? "s-ok" : "s-trava"} ${ativo === t.slug ? "ativo" : ""}" title="${esc(t.nome)} · ${esc(t.engrenagem)}">
   <span class="ji" style="${corVars(t)}"><img src="/img/${t.imagem}" alt=""></span><span class="jt">${esc(t.nome)}<small>${esc(t.engrenagem)}</small></span>${seloTime(t, m)}</a>`).join("");
-const seloRodada = (m) => (!m.rodada ? "" : m.rodada.estado === "aberta" && m.rodada.faltam ? `<span class="rd-selo">${m.rodada.atrasada ? "atrasada" : "hoje"}</span>`
+const seloRodada = (m) => (!m.rodada ? "" : m.rodada.estado === "aberta" && m.rodada.faltam && m.rodada.atrasada ? `<span class="rd-selo">atrasada</span>`
   : m.rodada.estado === "processando" ? `<span class="rd-selo">…</span>` : "");
 const corVars = (a) => `--cor:${a.cor};--tom:${a.tom}`;
 
@@ -213,7 +213,7 @@ function casca(html, ativo = "") {
       <a class="marca" href="/" data-ir><img src="/img/cloone-indigo.svg" alt=""><span><b>Rebanho</b><small>Método da Excelência · ${esc(eu.versao)}</small></span></a>
       <nav class="nav">
         ${nav("/", I.painel, "Painel", "painel")}
-        ${m?.marco.feito && (m.ia || m.plano) ? nav("/plano", I.plano, "Plano da Excelência", "plano", m.plano === "pronto" ? `<span class="rd-selo">novo</span>` : "") : ""}
+        ${m?.marco.feito && (m.ia || m.plano) ? nav("/plano", I.plano, "Plano da Excelência", "plano") : ""}
         ${m?.marco.feito ? nav("/rodada", I.rodada, "Rodada da semana", "rodada", seloRodada(m)) : nav("/comecar", I.rodada, "Começar", "comecar", `<span class="rd-selo">agora</span>`)}
         ${nav(m?.marco.feito ? "/comecar" : "/cerebro", I.cerebro, "Minha empresa", m?.marco.feito ? "comecar" : "cerebro")}
         ${nav("/materiais", I.livro, "Materiais", "materiais")}
@@ -1081,6 +1081,10 @@ const FAZ_PLANO = {
   "aurora-rotina": ["Lendo o que você contou", "Escolhendo as tarefas do dia a dia", "Marcando quem faz e até quando"],
   "mimosa-equipe": ["Olhando quem é quem", "Pensando em como ouvir a equipe", "Marcando as conversas"],
   "clara-cliente": ["Pensando no seu cliente", "Montando como ouvir os clientes", "Marcando as primeiras respostas"],
+  "firmina-acoes": ["Olhando os combinados", "Juntando o que ficou sem dono", "Marcando prazo e responsável"],
+  "dolly-padrao": ["Olhando a tarefa que mais piora", "Escrevendo o passo a passo", "Marcando quem treina quem"],
+  "lupita-auditoria": ["Pensando no que conferir", "Escolhendo os dias da conferência", "Marcando como provar"],
+  "estrela-meta": ["Olhando o número do problema", "Pensando em como medir", "Pondo a meta no quadro"],
   shepherd: ["Esperando as ovelhas", "Juntando as partes", "Cortando o que sobra", "Pondo nas 13 semanas"],
 };
 
@@ -1112,16 +1116,18 @@ function planoComeco(P) {
 }
 
 function planoPreparando(P) {
-  const todas = [...P.fases.map((f) => f.ovelha), "shepherd"];
+  // As sete participam ao mesmo tempo: cada uma escreve as suas semanas.
+  const ovs = P.fases.map((f) => f.ovelha);
+  const todas = [...ovs, "shepherd"];
   const estadoDe = (s) => P.partes?.[s]?.estado;
-  const prontas = P.fases.filter((f) => estadoDe(f.ovelha)).length;
+  const prontas = ovs.filter((s) => estadoDe(s)).length;
   const desde = (planoPreparando.desde ??= Date.now());
   const tempo = Math.min(0.92, (Date.now() - desde) / 120000);
   const pct = Math.round(Math.max(prontas / todas.length, tempo) * 100);
   const passo = planoPreparando.passo || 0;
   const cartao = (s) => {
     const t = ovelha(s), e = estadoDe(s);
-    const espera = s === "shepherd" && prontas < P.fases.length;
+    const espera = s === "shepherd" && prontas < ovs.length;
     const frases = FAZ_PLANO[s];
     const frase = e === "pronta" ? "Parte pronta!" : e === "erro" ? "O Shepherd cobre esta parte" : s === "shepherd" ? frases[espera ? 0 : 1 + (passo % 3)] + "…" : frases[passo % frases.length] + "…";
     return `<div class="es-ov ${e === "pronta" ? "ok" : e === "erro" ? "aguarda" : espera ? "aguarda" : "trab"}" style="--c:${t.cor};--t:${t.tom}">
@@ -1130,11 +1136,11 @@ function planoPreparando(P) {
   };
   const html = `<div class="es-pasto">${todas.map(cartao).join("")}</div>
     <div class="es-barra"><i style="width:${pct}%"></i></div>
-    <p class="es-conta">${prontas ? `${prontas} de ${P.fases.length} ovelhas já mandaram a sua parte` : "As ovelhas estão começando…"}</p>`;
+    <p class="es-conta">${prontas ? `${prontas} de ${ovs.length} ovelhas já mandaram a sua parte` : "As ovelhas estão começando…"}</p>`;
   if ($("#espera.pl-espera")) $("#espera").innerHTML = html;
   else casca(`<section class="heroi rd-heroi es-heroi"><div class="kick">Plano da Excelência · 90 dias</div>
     <h1>O Shepherd está montando<br><span>o seu plano.</span></h1>
-    <p>Cada ovelha está escrevendo a parte dela, todas ao mesmo tempo. Depois o Shepherd junta tudo em 13 semanas. Costuma levar uns dois minutos. Pode fechar a página: fica tudo guardado.</p>
+    <p>As sete ovelhas estão trabalhando ao mesmo tempo, cada uma escrevendo as suas semanas: Aurora, Mimosa, Clara, Firmina, Dolly, Lupita e Estrela, nessa ordem. Depois o Shepherd junta tudo em 13 semanas, e cada ação fica com a ovelha que vai acompanhá-la. Costuma levar uns dois minutos. Pode fechar a página: fica tudo guardado.</p>
     <div id="espera" class="es pl-espera">${html}</div></section>`, "plano");
   clearTimeout(planoPreparando.t);
   planoPreparando.t = setTimeout(async () => {
@@ -1148,6 +1154,8 @@ function planoPreparando(P) {
   }, 2500);
 }
 
+const semanasDe = (f) => (f.de === f.ate ? `Semana ${f.de}` : f.ate === f.de + 1 ? `Semanas ${f.de} e ${f.ate}` : `Semanas ${f.de} a ${f.ate}`);
+
 function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   const y = $("#pl-msgs") ? window.scrollY : null;
   const S = P.plano;
@@ -1155,23 +1163,28 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   const faseAtual = P.fases.find((f) => atual >= f.de && atual <= f.ate) || P.fases[0];
   const sh = ovelha("shepherd");
   const meta = (a) => [a.quem && `<span>${I.pessoa}${esc(a.quem)}</span>`, a.ate && `<span>${I.relogio}${esc(a.ate)}</span>`, a.prova && `<span>${I.check}${esc(a.prova)}</span>`].filter(Boolean).join("");
+  const quemAcompanha = (a, s) => {
+    const o = ovelha(a.ovelha || s.ovelha);
+    return o ? `<span class="pl-ov" style="--c:${o.cor};--t:${o.tom}" title="Quem acompanha na rodada"><img src="/img/${o.imagem}" alt="">${esc(o.nome)}</span>` : "";
+  };
   const semana = (s) => `<article class="pl-sem ${s.semana === atual ? "agora" : ""}" id="sem-${s.semana}">
       <header><b>Semana ${s.semana}</b><span class="pl-data">${s.inicio_br}</span>${s.semana === atual ? '<span class="pl-tag">esta semana</span>' : ""}${s.foco ? `<em>${esc(s.foco)}</em>` : ""}</header>
-      ${s.acoes.length ? `<ul>${s.acoes.map((a) => `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${meta(a)}</div></div></li>`).join("")}</ul>` : '<p class="pl-vazia">Semana de folga: só a reunião semanal.</p>'}
+      ${s.acoes.length ? `<ul>${s.acoes.map((a) => `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${quemAcompanha(a, s)}${meta(a)}</div></div></li>`).join("")}</ul>` : '<p class="pl-vazia">Semana de folga: só a reunião semanal.</p>'}
     </article>`;
   const fase = (f) => {
     const t = ovelha(f.ovelha), sems = S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
     const n = sems.reduce((x, s) => x + s.acoes.length, 0);
     return `<details class="pl-fase" style="--c:${t.cor};--t:${t.tom}" ${f === faseAtual ? "open" : ""}>
-      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}</b><small>Semanas ${f.de} a ${f.ate} · ${f.inicio_br} a ${f.fim_br} · ${n} ações</small>${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
+      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}</b><small>${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br} · ${n} ${n === 1 ? "ação" : "ações"}</small>${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
       <div class="pl-sems">${sems.map(semana).join("")}</div>
+      ${f.acompanha ? `<p class="pl-pega"><b>Depois, a ${esc(f.nome)} segue conferindo:</b> ${esc(f.acompanha)}</p>` : ""}
       ${f.pega_quando ? `<p class="pl-pega"><b>Quando a ${esc(f.nome)} pegou:</b> ${esc(f.pega_quando)}</p>` : ""}
     </details>`;
   };
   const linha = `<div class="pl-linha">${P.fases.map((f) => {
       const t = ovelha(f.ovelha), agora = f === faseAtual && atual >= 1;
-      return `<div class="pl-tr ${agora ? "agora" : ""}" style="--c:${t.cor};--t:${t.tom};flex:${f.ate - f.de + 1}"><i></i><b>${esc(f.nome)}</b><small>${f.inicio_br} a ${f.fim_br}</small></div>`;
-    }).join("")}<div class="pl-tr depois" style="flex:3"><i></i><b>Depois dos 90 dias</b><small>${P.depois.map((d) => esc(d.nome)).join(", ")}</small></div></div>`;
+      return `<div class="pl-tr ${agora ? "agora" : ""}" style="--c:${t.cor};--t:${t.tom};flex:${f.ate - f.de + 1}"><i></i><b>${esc(f.nome)}</b><small>${f.inicio_br}</small></div>`;
+    }).join("")}</div>`;
   const bolha = (m) => m.papel === "dono"
     ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}</div></div>`
     : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(m.texto)}${m.mudou ? '<span class="tg pl-mudou">plano atualizado</span>' : ""}</div></div>`;
@@ -1189,10 +1202,7 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
     <div class="pl-grade">
       <div class="pl-col">
         ${P.fases.map(fase).join("")}
-        <section class="pl-depois"><span class="kick apagado">Depois dos 90 dias</span>
-          <p>${esc(S.depois || "As outras ovelhas entram depois, uma de cada vez.")}</p>
-          <div class="pl-depois-ovs">${P.depois.map((d) => `<span>${avatarDe(d.ovelha)}<b>${esc(d.nome)}</b><small>${esc(d.engrenagem)}</small></span>`).join("")}</div></section>
-        <p class="pl-nota">As datas são previsões. A próxima ovelha só entra quando a anterior pegou: duas semanas seguidas com prova. Toda segunda, a rodada da semana confere o que foi feito.</p>
+        <p class="pl-nota">As datas são previsões. A próxima ovelha só entra quando a anterior pegou: duas semanas seguidas com prova. Quem já entrou não sai: continua acompanhando o que montou. Toda segunda, na rodada da semana, cada ovelha confere as ações que são dela.</p>
       </div>
       <aside class="pl-lado" id="pl-ajuste">
         <div class="cartao pl-chat"><span class="kick">Ajustar com o Shepherd</span>
@@ -1747,7 +1757,8 @@ async function telaTime(slug) {
   const m = estado.motor, t = ovelha(slug);
   if (!t) return ir("/", true);
   const a = r.agentes.find((x) => x.slug === slug);
-  const info = await api(`/api/ovelhas/${slug}/entregas`);
+  const [info, P] = await Promise.all([api(`/api/ovelhas/${slug}/entregas`), m.plano && slug !== "shepherd" ? api("/api/plano").catch(() => null) : null]);
+  const noPlano = P?.plano ? cartaoNoPlano(P, slug) : "";
   const dep = t.depende ? ovelha(t.depende.slug) : null;
   const ela = slug === "shepherd" ? "ele" : "ela";
   const kick = t.ativa ? `Seu time · ${slug === "shepherd" ? "ativo" : "ativa"} desde ${dataCurta(t.ativada_em)}${t.antecipada ? " · ativada antes da hora" : ""}`
@@ -1757,7 +1768,7 @@ async function telaTime(slug) {
   let corpo;
   if (!t.ativa) {
     const pode = m.marco.feito && slug === m.proxima;
-    corpo = `<div class="grade g2">
+    corpo = `${noPlano}<div class="grade g2">
       <div class="cartao"><span class="kick">Quando ${ela} entra</span>
         ${dep ? `<h3>Quando ${esc(oA(dep))} pegar</h3><p>${esc(dep.libera)}</p>
           <p class="ent-eng ${dep.pronta ? "ok" : ""}">${!dep.ativa ? `${esc(maiuscula(oA(dep)))} ainda não entrou no time.` : dep.pronta ? `✓ ${esc(dep.nome)} já pegou.` : `${esc(dep.nome)} ainda não pegou.`} ${esc(dep.ativa && dep.motivo ? dep.motivo : "")}</p>` : ""}
@@ -1769,6 +1780,7 @@ async function telaTime(slug) {
   } else {
     const pesq = slug === "clara-cliente" ? "cliente" : slug === "mimosa-equipe" ? "equipe" : null;
     corpo = `<div class="ov-grade"><div>
+        ${noPlano}
         ${pesq ? `<div class="cartao pesq" id="pesq"><span class="kick">${pesq === "cliente" ? "Pesquisa com clientes" : "Pesquisa da equipe · sem identificação"}</span><p class="rd-vazio">Carregando…</p></div>` : ""}
         <div class="titulo-sec"><div><span class="kick">O que ${ela} preparou</span><h2>Entregas</h2></div></div>
         ${info.entregas.length ? `<div class="ent-grade um">${info.entregas.map((e) => cartaoEntrega({ ...e, agente: slug }, { comNome: false })).join("")}</div>`
@@ -1789,6 +1801,28 @@ async function telaTime(slug) {
   ligaEntregas();
   if ($("#ativar")) $("#ativar").onclick = () => ativaOvelha(t);
   if ($("#pesq")) carregaPesquisa(slug === "clara-cliente" ? "cliente" : "equipe", $("#pesq"));
+}
+
+// O que é da ovelha no Plano da Excelência: o foco dela e as ações que ela acompanha nesta semana
+// (ou, se nesta semana não tem nenhuma, as da próxima semana em que tiver).
+function cartaoNoPlano(P, slug) {
+  const f = P.fases.find((x) => x.ovelha === slug);
+  if (!f) return "";
+  const t = ovelha(slug), atual = Math.max(1, P.semana_atual);
+  const dela = (s) => s.acoes.filter((a) => (a.ovelha || s.ovelha) === slug);
+  const sem = P.plano.semanas.find((s) => s.semana === atual && dela(s).length) || P.plano.semanas.find((s) => s.semana > atual && dela(s).length);
+  const nesta = sem?.semana === atual && P.semana_atual >= 1;
+  const meta = (a) => [a.quem && `<span>${I.pessoa}${esc(a.quem)}</span>`, a.ate && `<span>${I.relogio}${esc(a.ate)}</span>`, a.prova && `<span>${I.check}${esc(a.prova)}</span>`].filter(Boolean).join("");
+  const quando = atual < f.de ? `Entra na semana ${f.de}, previsão ${f.inicio_br}` : atual <= f.ate ? `Montando agora · ${semanasDe(f).toLowerCase()}, ${f.inicio_br} a ${f.fim_br}` : `Montou nas ${semanasDe(f).toLowerCase()} · agora acompanha`;
+  return `<div class="cartao ov-plano" style="--c:${t.cor};--t:${t.tom}">
+    <div class="ov-plano-cab"><span class="kick">No Plano da Excelência${P.estado === "aprovado" ? "" : " · ainda não aprovado"}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
+    ${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}
+    <p class="ov-plano-q">${quando}</p>
+    ${sem ? `<h3>${nesta ? "Nesta semana" : `Semana ${sem.semana}`} <span class="pl-data">${sem.inicio_br}</span></h3>
+      <ul class="ov-plano-l">${dela(sem).map((a) => `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${meta(a)}</div></div></li>`).join("")}</ul>
+      <p class="rd-vazio">Na rodada, ${slug === "shepherd" ? "ele" : "ela"} confere se ${dela(sem).length === 1 ? "esta ação foi feita" : "estas ações foram feitas"}, com a prova.</p>`
+      : f.acompanha ? `<p>${esc(f.acompanha)}</p>` : ""}
+  </div>`;
 }
 
 async function ativaOvelha(t, antecipar = false) {
