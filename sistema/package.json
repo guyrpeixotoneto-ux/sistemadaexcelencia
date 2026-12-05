@@ -1,0 +1,23 @@
+{
+  "name": "rebanho-do-shepherd",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Portal do rebanho do Shepherd: o cliente ativa a licença, instala e usa os agentes do Método da Excelência, e acessa os materiais.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node servidor.js",
+    "dev": "node --watch servidor.js",
+    "licenca": "node scripts/licenca.js",
+    "arquivos": "python3 ../pacote/empacotar.py arquivos v1.1 && rm -rf arquivos/rebanho-shepherd-v1.1/claude-code",
+    "test": "node --test testes/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "express": "^5.1.0",
+    "marked": "^15.0.0",
+    "pg": "^8.13.0"
+  }
+}

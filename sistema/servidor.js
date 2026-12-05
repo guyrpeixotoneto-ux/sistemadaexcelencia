@@ -1,0 +1,389 @@
+// Portal do Rebanho do Shepherd: o cliente entra com a licença, instala e usa os agentes.
+import express from "express";
+import { Marked } from "marked";
+import { existsSync } from "node:fs";
+import { join, dirname, basename } from "node:path";
+import { fileURLToPath } from "node:url";
+import { q, criaSchema, pool } from "./db.js";
+import {
+  COOKIE, hashSenha, confereSenha, sha, normalizaEmail, normalizaCodigo, novoCodigo, senhaFraca,
+  criaSessao, lerCookie, sessao, exige, exigeAdmin, limita, zeraLimite,
+} from "./auth.js";
+import {
+  carregaTudo, CEREBRO_BLOCOS, CAMPOS, cerebroMd, pendentes, etapas, variavel, MATERIAIS, PACOTE, VERSAO,
+} from "./conteudo.js";
+import { iaLigada, responde, LIMITE_MES, MODELO } from "./ia.js";
+
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const PRODUCAO = process.env.NODE_ENV === "production";
+let C = carregaTudo();
+const agente = (slug) => C.agentes.find((a) => a.slug === slug);
+
+// ---------- Markdown ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// Markdown seguro: HTML cru vira texto e só passam links http(s) e âncoras.
+const mdSeguro = new Marked({ gfm: true, breaks: false });
+mdSeguro.use({
+  renderer: {
+    html: ({ text }) => esc(text),
+    link({ href, tokens }) {
+      const t = this.parser.parseInline(tokens);
+      return /^(https?:|#)/i.test(href || "") ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t}</a>` : t;
+    },
+    image: ({ text }) => esc(text || ""),
+  },
+});
+const md = (s) => (s ? mdSeguro.parse(s) : "");
+const mdInline = (s) => (s ? mdSeguro.parseInline(s) : "");
+
+// ---------- App ----------
+const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use((req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src 'self'; object-src 'self'; base-uri 'none'; form-action 'self'",
+  });
+  next();
+});
+app.use(express.json({ limit: "200kb" }));
+
+// Pedidos que mudam algo precisam vir do próprio site (o cookie já é SameSite=Lax).
+app.use((req, res, next) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+  const origem = req.get("origin");
+  if (origem && new URL(origem).host !== req.get("host")) return res.status(403).json({ erro: "Origem não permitida." });
+  if (!req.is("application/json") && req.get("content-length") !== "0" && req.body && Object.keys(req.body).length)
+    return res.status(415).json({ erro: "Envie JSON." });
+  next();
+});
+
+const assincrono = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+app.use(assincrono(sessao));
+
+const cookieSessao = (res, token, maxAge) =>
+  res.cookie(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: PRODUCAO, maxAge, path: "/" });
+
+// ---------- Entrar, ativar, sair ----------
+app.post("/api/entrar", assincrono(async (req, res) => {
+  const email = normalizaEmail(req.body?.email);
+  const chave = `entrar:${req.ip}:${email}`;
+  if (limita(chave)) return res.status(429).json({ erro: "Muitas tentativas. Espere 15 minutos e tente de novo." });
+  const { rows } = await q("SELECT id, senha_hash, ativa, validade FROM licencas WHERE email = $1", [email]);
+  const l = rows[0];
+  const ok = l && (await confereSenha(String(req.body?.senha || ""), l.senha_hash));
+  if (!ok) return res.status(401).json({ erro: l && !l.senha_hash ? "Esta licença ainda não foi ativada. Clique em “Primeiro acesso”." : "E-mail ou senha não conferem." });
+  if (!l.ativa) return res.status(403).json({ erro: "Esta licença está suspensa. Fale com o suporte." });
+  if (l.validade && new Date(l.validade) < new Date(new Date().toDateString())) return res.status(403).json({ erro: "Esta licença venceu. Fale com o suporte para renovar." });
+  zeraLimite(chave);
+  const s = await criaSessao(l.id);
+  cookieSessao(res, s.token, s.maxAge);
+  res.json({ ok: true });
+}));
+
+// Primeiro acesso e troca de senha: e-mail da compra + código de ativação.
+app.post("/api/ativar", assincrono(async (req, res) => {
+  const email = normalizaEmail(req.body?.email);
+  const chave = `ativar:${req.ip}`;
+  if (limita(chave, 10)) return res.status(429).json({ erro: "Muitas tentativas. Espere 15 minutos e tente de novo." });
+  const fraca = senhaFraca(req.body?.senha);
+  if (fraca) return res.status(400).json({ erro: fraca });
+  const { rows } = await q("SELECT id, codigo_hash, codigo_expira, ativa FROM licencas WHERE email = $1", [email]);
+  const l = rows[0];
+  const codigo = normalizaCodigo(req.body?.codigo);
+  if (!l || !l.codigo_hash || l.codigo_hash !== sha(codigo) || new Date(l.codigo_expira) < new Date())
+    return res.status(400).json({ erro: "E-mail ou código de ativação não conferem (ou o código venceu)." });
+  if (!l.ativa) return res.status(403).json({ erro: "Esta licença está suspensa. Fale com o suporte." });
+  await q("UPDATE licencas SET senha_hash = $1, codigo_hash = NULL, codigo_expira = NULL WHERE id = $2", [await hashSenha(req.body.senha), l.id]);
+  await q("DELETE FROM sessoes WHERE licenca_id = $1", [l.id]);
+  const s = await criaSessao(l.id);
+  cookieSessao(res, s.token, s.maxAge);
+  res.json({ ok: true });
+}));
+
+app.post("/api/sair", assincrono(async (req, res) => {
+  const t = lerCookie(req, COOKIE);
+  if (t) await q("DELETE FROM sessoes WHERE token_hash = $1", [sha(t)]);
+  res.clearCookie(COOKIE, { path: "/" });
+  res.json({ ok: true });
+}));
+
+app.get("/api/eu", (req, res) => {
+  if (!req.licenca) return res.status(401).json({ erro: "Sem sessão." });
+  const { email, nome, empresa, admin } = req.licenca;
+  res.json({ email, nome, empresa, admin, ia: iaLigada(), versao: VERSAO, suporte: process.env.SUPORTE || "" });
+});
+
+// ---------- Progresso e cérebro ----------
+async function progresso(licencaId) {
+  const { rows } = await q("SELECT agente, etapa FROM etapas WHERE licenca_id = $1", [licencaId]);
+  const feitas = {};
+  for (const r of rows) (feitas[r.agente] ||= new Set()).add(r.etapa);
+  const out = {};
+  for (const a of C.agentes) {
+    const total = etapas(a).length;
+    const n = etapas(a).filter((e) => feitas[a.slug]?.has(e.id)).length;
+    out[a.slug] = { feitas: [...(feitas[a.slug] || [])], n, total, pct: Math.round((n / total) * 100),
+      status: n === 0 ? "Não instalado" : n === total ? "Instalado" : "Em instalação" };
+  }
+  return out;
+}
+
+async function leCerebro(licenca) {
+  const { rows } = await q("SELECT dados, versao, atualizado_em FROM cerebros WHERE licenca_id = $1", [licenca.id]);
+  const dados = rows[0]?.dados || { empresa: licenca.empresa };
+  if (!dados.empresa && licenca.empresa) dados.empresa = licenca.empresa;
+  return { dados, versao: rows[0]?.versao || 1, atualizado_em: rows[0]?.atualizado_em || null };
+}
+
+const resumo = (a, p) => ({
+  slug: a.slug, numero: a.numero, nome: a.nome, engrenagem: a.engrenagem, cor: a.cor, tom: a.tom, imagem: a.imagem,
+  semana: a.semana, pessoa: a.pessoa, rito: a.rito, o_que_faz: a.o_que_faz, status_skill: a.status_skill,
+  progresso: p?.[a.slug],
+});
+
+app.get("/api/rebanho", exige, assincrono(async (req, res) => {
+  const p = await progresso(req.licenca.id);
+  const cer = await leCerebro(req.licenca);
+  const instalados = C.agentes.filter((a) => p[a.slug].status === "Instalado").length;
+  const proximo = C.agentes.find((a) => p[a.slug].status !== "Instalado");
+  res.json({
+    agentes: C.agentes.map((a) => resumo(a, p)),
+    instalados, total: C.agentes.length, proximo: proximo?.slug || null,
+    cerebro: { pendentes: pendentes(cer.dados).length, total: CAMPOS.length, versao: cer.versao },
+    materiais: C.materiais, modelos: C.modelos,
+  });
+}));
+
+app.get("/api/agentes/:slug", exige, assincrono(async (req, res) => {
+  const a = agente(req.params.slug);
+  if (!a) return res.status(404).json({ erro: "Agente não encontrado." });
+  const p = await progresso(req.licenca.id);
+  const cer = await leCerebro(req.licenca);
+  const i = C.agentes.indexOf(a);
+  const proximo = C.agentes.slice(i + 1).find((x) => p[x.slug].status !== "Instalado") || C.agentes[i + 1] || null;
+  const core = cerebroMd(cer.dados, cer.versao);
+  res.json({
+    ...resumo(a, p),
+    titulo: a.titulo, use_quando: a.use_quando, chame_quando: a.chame_quando, versao: a.versao,
+    intro_html: md(a.intro),
+    antes_html: md(a.antes),
+    conceitos: a.conceitos ? { titulo: a.conceitos.titulo, html: md(a.conceitos.md) } : null,
+    quando_html: md(a.quando),
+    funcoes: a.funcoes.map((f) => ({ n: f.n, titulo: f.titulo, subtitulo: f.subtitulo, resumo_html: mdInline(f.resumo), html: md(f.md), subs: f.subs })),
+    venenos: a.venenos.map(mdInline), regras: a.regras.map(mdInline), entrega_html: md(a.entrega),
+    criterio: a.criterio, sinal: a.sinal, consome: a.consome, entrega_para: a.entrega_para,
+    exemplo_html: md(a.exemplo),
+    primeiro_teste: a.primeiro_teste,
+    etapas: etapas(a),
+    materiais: a.materiais_lista, modelos: a.modelos_lista, zip: a.zip,
+    core: {
+      skill: a.skill, cerebro: core,
+      caracteres: a.skill.length + core.length, linhas: (a.skill + "\n" + core).split("\n").length,
+      funcoes: a.funcoes.length, regras: a.regras.length, venenos: a.venenos.length,
+      pendentes: pendentes(cer.dados),
+      especializacoes: a.funcoes.map((f) => f.titulo),
+    },
+    fluxo: C.agentes.map((x) => ({ slug: x.slug, numero: x.numero, nome: x.nome, engrenagem: x.engrenagem, cor: x.cor })),
+    proximo: proximo ? { slug: proximo.slug, numero: proximo.numero, nome: proximo.nome, engrenagem: proximo.engrenagem } : null,
+  });
+}));
+
+app.post("/api/agentes/:slug/etapas/:etapa", exige, assincrono(async (req, res) => {
+  const a = agente(req.params.slug);
+  if (!a || !etapas(a).some((e) => e.id === req.params.etapa)) return res.status(404).json({ erro: "Etapa não encontrada." });
+  if (req.body?.feito === false) await q("DELETE FROM etapas WHERE licenca_id=$1 AND agente=$2 AND etapa=$3", [req.licenca.id, a.slug, req.params.etapa]);
+  else await q("INSERT INTO etapas (licenca_id, agente, etapa) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [req.licenca.id, a.slug, req.params.etapa]);
+  res.json((await progresso(req.licenca.id))[a.slug]);
+}));
+
+app.get("/api/cerebro", exige, assincrono(async (req, res) => {
+  const c = await leCerebro(req.licenca);
+  res.json({ blocos: CEREBRO_BLOCOS.map((b) => ({ ...b, campos: b.campos.map((x) => ({ ...x, variavel: variavel(x.id) })) })),
+    ...c, pendentes: pendentes(c.dados), md: cerebroMd(c.dados, c.versao), guia_html: md(C.cerebroGuia) });
+}));
+
+app.put("/api/cerebro", exige, assincrono(async (req, res) => {
+  const entrada = req.body?.dados || {};
+  const dados = {};
+  for (const c of CAMPOS) if (typeof entrada[c.id] === "string") dados[c.id] = entrada[c.id].slice(0, 8000);
+  const { rows } = await q(
+    `INSERT INTO cerebros (licenca_id, dados) VALUES ($1, $2)
+     ON CONFLICT (licenca_id) DO UPDATE SET dados = $2, atualizado_em = now(),
+       versao = cerebros.versao + CASE WHEN cerebros.atualizado_em < now() - interval '1 hour' THEN 1 ELSE 0 END
+     RETURNING versao, atualizado_em`, [req.licenca.id, dados]);
+  res.json({ ok: true, versao: rows[0].versao, pendentes: pendentes(dados), md: cerebroMd(dados, rows[0].versao) });
+}));
+
+app.get("/baixar/cerebro", exige, assincrono(async (req, res) => {
+  const c = await leCerebro(req.licenca);
+  res.attachment("CEREBRO.md").type("text/markdown; charset=utf-8").send(cerebroMd(c.dados, c.versao));
+}));
+
+// ---------- Downloads (só com sessão) ----------
+const envia = (res, caminho, nome, inline = false) => {
+  if (!existsSync(caminho)) return res.status(404).send("Arquivo não encontrado. Rode npm run arquivos.");
+  if (inline) { res.type(caminho.endsWith(".pdf") ? "application/pdf" : "application/octet-stream"); return res.sendFile(caminho); }
+  res.download(caminho, nome);
+};
+app.get("/baixar/skill/:slug", exige, (req, res) => {
+  const a = agente(req.params.slug);
+  if (!a) return res.sendStatus(404);
+  envia(res, join(PACOTE, "claude-ai", a.zip), a.zip);
+});
+app.get("/baixar/modelo/:arquivo", exige, (req, res) => {
+  const m = C.modelos.find((x) => x.arquivo === req.params.arquivo);
+  if (!m) return res.sendStatus(404);
+  envia(res, join(PACOTE, "modelos", m.arquivo), m.arquivo, req.query.ver === "1" && m.arquivo.endsWith(".pdf"));
+});
+app.get("/baixar/material/:n", exige, (req, res) => {
+  const m = C.materiais.find((x) => x.n === req.params.n);
+  if (!m) return res.sendStatus(404);
+  envia(res, join(MATERIAIS, m.arquivo), `Material ${m.n} · ${m.titulo.replace(/[?/\\]/g, "")}.pdf`, req.query.ver === "1");
+});
+app.get("/baixar/pacote", exige, (_req, res) => envia(res, join(dirname(PACOTE), basename(PACOTE) + ".zip"), basename(PACOTE) + ".zip"));
+app.get("/baixar/guia", exige, (req, res) => envia(res, join(PACOTE, "LEIA-ME.pdf"), "Rebanho do Shepherd · Guia de instalação.pdf", req.query.ver === "1"));
+
+// ---------- Conversar com os agentes ----------
+async function usoDoMes(licencaId) {
+  const { rows } = await q(`SELECT count(*)::int AS n FROM mensagens m JOIN conversas c ON c.id = m.conversa_id
+    WHERE c.licenca_id = $1 AND m.papel = 'user' AND m.criado_em >= date_trunc('month', now())`, [licencaId]);
+  return rows[0].n;
+}
+
+app.get("/api/agentes/:slug/conversas", exige, assincrono(async (req, res) => {
+  const { rows } = await q("SELECT id, titulo, atualizado_em FROM conversas WHERE licenca_id=$1 AND agente=$2 ORDER BY atualizado_em DESC LIMIT 50",
+    [req.licenca.id, req.params.slug]);
+  res.json({ conversas: rows, ia: iaLigada(), modelo: MODELO, uso: await usoDoMes(req.licenca.id), limite: LIMITE_MES });
+}));
+
+app.get("/api/conversas/:id", exige, assincrono(async (req, res) => {
+  const { rows: c } = await q("SELECT id, agente, titulo FROM conversas WHERE id=$1 AND licenca_id=$2", [Number(req.params.id) || 0, req.licenca.id]);
+  if (!c[0]) return res.status(404).json({ erro: "Conversa não encontrada." });
+  const { rows } = await q("SELECT id, papel, texto, criado_em FROM mensagens WHERE conversa_id=$1 ORDER BY id", [c[0].id]);
+  res.json({ ...c[0], mensagens: rows.map((m) => ({ ...m, html: m.papel === "assistant" ? md(m.texto) : null })) });
+}));
+
+app.delete("/api/conversas/:id", exige, assincrono(async (req, res) => {
+  await q("DELETE FROM conversas WHERE id=$1 AND licenca_id=$2", [Number(req.params.id) || 0, req.licenca.id]);
+  res.json({ ok: true });
+}));
+
+// Envia uma mensagem e devolve a resposta em streaming (Server-Sent Events).
+app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
+  const a = agente(req.params.slug);
+  if (!a) return res.status(404).json({ erro: "Agente não encontrado." });
+  if (!iaLigada()) return res.status(503).json({ erro: "A conversa no portal ainda não foi ligada. Use o agente no seu Claude (aba Como Instalar)." });
+  const texto = String(req.body?.texto || "").trim().slice(0, 30000);
+  if (!texto) return res.status(400).json({ erro: "Escreva a mensagem." });
+  if ((await usoDoMes(req.licenca.id)) >= LIMITE_MES)
+    return res.status(429).json({ erro: `O limite de ${LIMITE_MES} mensagens deste mês foi atingido. Continue no seu Claude (aba Como Instalar).` });
+  if (limita(`conversar:${req.licenca.id}`, 20, 60e3)) return res.status(429).json({ erro: "Calma: espere um minuto antes da próxima mensagem." });
+
+  let conversaId = Number(req.body?.conversa) || 0;
+  if (conversaId) {
+    const { rows } = await q("SELECT id FROM conversas WHERE id=$1 AND licenca_id=$2 AND agente=$3", [conversaId, req.licenca.id, a.slug]);
+    if (!rows[0]) return res.status(404).json({ erro: "Conversa não encontrada." });
+  } else {
+    const { rows } = await q("INSERT INTO conversas (licenca_id, agente, titulo) VALUES ($1,$2,$3) RETURNING id",
+      [req.licenca.id, a.slug, texto.replace(/\s+/g, " ").slice(0, 70)]);
+    conversaId = rows[0].id;
+  }
+  await q("INSERT INTO mensagens (conversa_id, papel, texto) VALUES ($1,'user',$2)", [conversaId, texto]);
+  const { rows: hist } = await q("SELECT papel, texto FROM (SELECT id, papel, texto FROM mensagens WHERE conversa_id=$1 ORDER BY id DESC LIMIT 40) t ORDER BY id", [conversaId]);
+  while (hist.length && hist[0].papel !== "user") hist.shift();
+  const cer = await leCerebro(req.licenca);
+
+  res.set({ "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
+  res.flushHeaders();
+  const evento = (tipo, dados) => res.write(`event: ${tipo}\ndata: ${JSON.stringify(dados)}\n\n`);
+  evento("conversa", { id: conversaId });
+  const corte = new AbortController();
+  res.on("close", () => { if (!res.writableFinished) corte.abort(); });
+  try {
+    const r = await responde({
+      agente: a, empresa: cer.dados.empresa || req.licenca.empresa, cerebro: cerebroMd(cer.dados, cer.versao),
+      historico: hist, aoTexto: (t) => evento("texto", { t }), sinal: corte.signal,
+    });
+    await q("INSERT INTO mensagens (conversa_id, papel, texto, tokens_entrada, tokens_saida) VALUES ($1,'assistant',$2,$3,$4)",
+      [conversaId, r.texto, r.entrada, r.saida]);
+    await q("UPDATE conversas SET atualizado_em = now() WHERE id = $1", [conversaId]);
+    evento("fim", { html: md(r.texto), parou: r.parou });
+  } catch (e) {
+    if (!corte.signal.aborted) {
+      console.error("conversar:", e?.status || "", e?.message);
+      evento("erro", { erro: e?.status === 429 || e?.status === 529 ? "O Claude está sobrecarregado agora. Tente de novo em instantes." : "Não consegui responder agora. Tente de novo." });
+    }
+  }
+  res.end();
+}));
+
+// ---------- Admin de licenças ----------
+const VALIDADE_CODIGO = "14 days";
+app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) => {
+  const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa, l.ativa, l.validade, l.criado_em, l.ultimo_acesso,
+      (l.senha_hash IS NOT NULL) AS ativada, (l.codigo_hash IS NOT NULL AND l.codigo_expira > now()) AS codigo_pendente,
+      (SELECT count(*)::int FROM etapas e WHERE e.licenca_id = l.id) AS etapas
+    FROM licencas l ORDER BY l.criado_em DESC`);
+  res.json({ licencas: rows, total_etapas: C.agentes.reduce((s, a) => s + etapas(a).length, 0) });
+}));
+
+export async function criaLicenca({ email, nome = "", empresa = "", validade = null }) {
+  email = normalizaEmail(email);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw Object.assign(new Error("E-mail inválido."), { status: 400 });
+  const codigo = novoCodigo();
+  const { rows } = await q(
+    `INSERT INTO licencas (email, nome, empresa, validade, codigo_hash, codigo_expira) VALUES ($1,$2,$3,$4,$5, now() + $6::interval)
+     ON CONFLICT (email) DO UPDATE SET nome = COALESCE(NULLIF($2,''), licencas.nome), empresa = COALESCE(NULLIF($3,''), licencas.empresa),
+       validade = COALESCE($4, licencas.validade), codigo_hash = $5, codigo_expira = now() + $6::interval, ativa = TRUE
+     RETURNING id, email`,
+    [email, String(nome).slice(0, 120), String(empresa).slice(0, 120), validade || null, sha(normalizaCodigo(codigo)), VALIDADE_CODIGO]);
+  return { ...rows[0], codigo };
+}
+
+app.post("/api/admin/licencas", exige, exigeAdmin, assincrono(async (req, res) => {
+  try { res.json(await criaLicenca(req.body || {})); }
+  catch (e) { res.status(e.status || 500).json({ erro: e.message }); }
+}));
+
+app.post("/api/admin/licencas/:id/codigo", exige, exigeAdmin, assincrono(async (req, res) => {
+  const codigo = novoCodigo();
+  const { rows } = await q("UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3 RETURNING email",
+    [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, Number(req.params.id) || 0]);
+  if (!rows[0]) return res.status(404).json({ erro: "Licença não encontrada." });
+  res.json({ email: rows[0].email, codigo });
+}));
+
+app.patch("/api/admin/licencas/:id", exige, exigeAdmin, assincrono(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  if (typeof req.body?.ativa === "boolean") {
+    await q("UPDATE licencas SET ativa=$1 WHERE id=$2", [req.body.ativa, id]);
+    if (!req.body.ativa) await q("DELETE FROM sessoes WHERE licenca_id=$1", [id]);
+  }
+  if ("validade" in (req.body || {})) await q("UPDATE licencas SET validade=$1 WHERE id=$2", [req.body.validade || null, id]);
+  res.json({ ok: true });
+}));
+
+// ---------- Páginas ----------
+app.use(express.static(join(AQUI, "public"), { index: false, maxAge: PRODUCAO ? "1h" : 0 }));
+app.get("/saude", (_req, res) => res.json({ ok: true }));
+app.use("/api", (_req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
+app.get(/^\/(?!baixar\/).*/, (_req, res) => res.sendFile(join(AQUI, "public", "index.html")));
+
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  if (res.headersSent) return res.end();
+  res.status(err.status || 500).json({ erro: err.status === 400 ? "Pedido inválido." : "Erro no servidor. Tente de novo." });
+});
+
+export { app };
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await criaSchema();
+  const porta = Number(process.env.PORT || 3000);
+  app.listen(porta, () => console.log(`Rebanho do Shepherd em http://localhost:${porta} · IA ${iaLigada() ? "ligada (" + MODELO + ")" : "desligada"}`));
+  process.on("SIGTERM", () => pool.end().then(() => process.exit(0)));
+}

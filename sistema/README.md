@@ -1,0 +1,122 @@
+# Portal do Rebanho do Shepherd
+
+O sistema onde o cliente que comprou o rebanho entra, instala e usa os agentes
+do Método da Excelência, e acessa os materiais. Separado do Cloone (não usa
+nada de `client/`, `server/` ou `shared/`) e no visual do site do Cloone.
+
+## O que o cliente encontra
+
+- **Entrar** com e-mail e senha. **Primeiro acesso** com o e-mail da compra e o
+  código de ativação (ele cria a senha). **Esqueceu a senha:** pede um código
+  novo ao suporte e usa o mesmo caminho do primeiro acesso.
+- **Painel:** a saudação, os números (agentes instalados, etapas, cérebro,
+  materiais), o próximo agente a instalar, o rebanho e a biblioteca.
+- **Cérebro da empresa (Inicialização):** os 6 blocos da entrevista do Shepherd
+  (`skills/shepherd/cerebro.md`). As respostas viram o `CEREBRO.md` no formato
+  da skill, com PREENCHER onde faltou dado. Um cérebro para os oito agentes.
+- **Cada agente** (Shepherd e as 7 ovelhas), com 10 abas:
+
+| Aba | De onde vem |
+|---|---|
+| Visão Geral | abertura da skill, descrição, rito e o mapa das entregas (§3.1 do Shepherd); fluxo do sistema |
+| Arquitetura | as seções "Função N" da skill (no Shepherd, as seções numeradas), venenos e regras |
+| Inicialização | o formulário do cérebro |
+| Core | a skill + o CEREBRO.md da empresa, com as variáveis pendentes, copiar e baixar |
+| Conversar | o agente respondendo dentro do portal, pela API do Claude (só com chave; ver abaixo) |
+| Como Instalar | 6 etapas guiadas para o Claude.ai, salvas por licença; caixa para o Claude Code |
+| Primeiro Teste | 3 prompts por agente (`PRIMEIRO_TESTE` em `conteudo.js`) |
+| Exemplos | o `exemplo-padaria-trigo-bom.md` da skill |
+| Templates | o .zip da skill, o CEREBRO.md, os modelos da ovelha e os materiais dela |
+| Resultado Esperado | critério de engate e sinal (tabela dos 90 dias do Shepherd) e a entrega para o próximo |
+
+- **Materiais e modelos:** os 12 materiais do Drive (versão em vigor, com
+  leitor de PDF), os 9 modelos em branco, as 8 skills e o pacote completo.
+- **Licenças** (só para os e-mails de `ADMIN_EMAILS`): criar licença, gerar
+  código novo, suspender e reativar.
+
+Tudo o que o portal mostra sobre os agentes é lido das skills fechadas em
+`../skills/` na hora em que o servidor sobe. Mudou uma skill: rode
+`npm run arquivos` (refaz os .zip e os modelos) e reinicie.
+
+## Rodar
+
+```
+npm install
+DATABASE_URL=postgres://... ADMIN_EMAILS=voce@empresa.com npm start
+```
+
+O schema é criado no boot. Para criar uma licença pela linha de comando:
+
+```
+npm run licenca -- cliente@empresa.com "Nome" "Empresa" [AAAA-MM-DD]
+```
+
+O código de ativação aparece uma vez só (vale 14 dias). Mande ao cliente com o
+link `https://<portal>/ativar`.
+
+Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
+é apagado e recriado; sem `DATABASE_URL`, rodam só os testes de conteúdo).
+
+## Variáveis de ambiente
+
+| Variável | Para quê |
+|---|---|
+| `DATABASE_URL` | Postgres (obrigatória) |
+| `DATABASE_SSL=1` | Postgres gerenciado que exige SSL |
+| `ADMIN_EMAILS` | e-mails, separados por vírgula, que veem a tela de Licenças |
+| `NODE_ENV=production` | cookie de sessão só em HTTPS |
+| `PORT` | porta (padrão 3000) |
+| `SUPORTE` | e-mail mostrado em "Esqueceu sua senha?" |
+| `ANTHROPIC_API_KEY` | liga a aba Conversar. Sem ela, a aba manda o cliente instalar no Claude dele |
+| `CLAUDE_MODEL` | modelo da conversa (padrão `claude-opus-5-5`) |
+| `LIMITE_MENSAGENS_MES` | mensagens por licença por mês na aba Conversar (padrão 300) |
+
+## A conversa com os agentes (aba Conversar)
+
+Com `ANTHROPIC_API_KEY`, cada mensagem vai para a API do Claude com a skill
+inteira do agente (mais o exemplo da padaria, que é a régua de qualidade), o
+CEREBRO.md da empresa e uma nota sobre o portal (não há pasta `motor/`: o
+agente entrega os arquivos em blocos para copiar e manda o dono abrir a próxima
+ovelha no portal). A resposta chega em streaming. A skill e o cérebro vão com
+cache de prompt, o que barateia as mensagens seguintes da mesma conversa.
+
+**Custo:** quem paga a API é o dono do portal, não o cliente. A skill com o
+exemplo tem de 30 a 50 mil caracteres por agente; com o cache, a primeira
+mensagem de uma conversa custa mais e as seguintes bem menos. O limite mensal
+por licença (`LIMITE_MENSAGENS_MES`) segura o custo; acompanhe o gasto no
+console da Anthropic antes de abrir para muitos clientes. Sem a chave, o
+portal funciona inteiro como portal de instalação.
+
+## Hospedar
+
+Qualquer serviço que rode Node 20+ com um Postgres serve (Render, Railway,
+Fly.io, Replit): comando de início `npm start`, pasta raiz `sistema`.
+O portal lê as skills de `../skills/`, então o deploy precisa do repositório
+inteiro (ou copie `skills` para junto e aponte `SKILLS_DIR`).
+Os arquivos para download já estão no repositório (`materiais/` e `arquivos/`),
+então o servidor não precisa de Python.
+
+## Arquivos
+
+| Arquivo | O que é |
+|---|---|
+| `servidor.js` | Express: rotas de entrada, conteúdo, progresso, cérebro, downloads, conversa e admin |
+| `conteudo.js` | lê as skills, a tabela dos 90 dias, materiais e modelos; o cérebro e as etapas |
+| `auth.js` | scrypt, códigos de ativação, sessões (cookie com token aleatório, guardado como sha256), limite de tentativas |
+| `db.js` | Postgres e o schema |
+| `ia.js` | a conversa pela API do Claude |
+| `public/` | o app do navegador (JS puro, sem build): `index.html`, `app.js`, `estilo.css`, imagens e capas |
+| `materiais/` | os 12 PDFs do Drive (pasta "Método da Excelência"), baixados em 05/12/2026 |
+| `arquivos/` | saída de `npm run arquivos`: os .zip das skills, os modelos, o guia e o pacote completo |
+| `scripts/licenca.js` | cria licença pela linha de comando |
+| `testes/` | `npm test` |
+
+Quando um material mudar no Drive, troque o PDF em `materiais/` (mesmo nome) e
+gere a capa: `pdftoppm -f 1 -l 1 -r 40 -png <pdf> capa` e converta para
+`public/capas/<nome>.webp`.
+
+## Ainda não tem
+
+- Webhook do Asaas para criar a licença sozinha na compra (hoje é manual, pela
+  tela de Licenças ou pelo script).
+- E-mail automático com o código de ativação e para "Esqueceu sua senha?".

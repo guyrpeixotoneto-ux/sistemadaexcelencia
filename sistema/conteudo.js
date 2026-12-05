@@ -1,0 +1,350 @@
+// Conteúdo do portal: lido das skills fechadas (../skills), da tabela dos 90
+// dias do Shepherd, dos materiais (./materiais) e do pacote (./arquivos).
+// Nada aqui é inventado à parte: o que o cliente vê é o que a skill diz.
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const AQUI = dirname(fileURLToPath(import.meta.url));
+export const SKILLS = process.env.SKILLS_DIR || join(AQUI, "..", "skills");
+export const MATERIAIS = join(AQUI, "materiais");
+export const PACOTE = join(AQUI, "arquivos", "rebanho-shepherd-v1.1");
+export const VERSAO = "v1.1";
+
+// A ordem do rebanho e o que não está escrito na skill: cor, imagem, materiais.
+const REBANHO = [
+  { slug: "shepherd", nome: "Shepherd", engrenagem: "Orquestrador", cor: "#211c63", tom: "#ece8ff",
+    imagem: "shepherd.webp", materiais: ["02", "03", "04", "06"], modelos: ["Modelo 04"], semana: "0" },
+  { slug: "aurora-rotina", nome: "Aurora", engrenagem: "Rotina", cor: "#6d4bd8", tom: "#efeafd",
+    imagem: "aurora-rotina.webp", materiais: ["01"], modelos: [], semana: "1–2" },
+  { slug: "mimosa-equipe", nome: "Mimosa", engrenagem: "Equipe", cor: "#2f6fe0", tom: "#e8f0fd",
+    imagem: "mimosa-equipe.webp", materiais: ["08"], modelos: ["modelo-08"], semana: "3–4" },
+  { slug: "clara-cliente", nome: "Clara", engrenagem: "Cliente", cor: "#d9434f", tom: "#fdecee",
+    imagem: "clara-cliente.webp", materiais: ["09"], modelos: ["modelo-09"], semana: "5–6" },
+  { slug: "firmina-acoes", nome: "Firmina", engrenagem: "Ações", cor: "#e07a1f", tom: "#fdf1e6",
+    imagem: "firmina-acoes.webp", materiais: ["10", "04"], modelos: ["modelo-10"], semana: "7–8" },
+  { slug: "dolly-padrao", nome: "Dolly", engrenagem: "Padrão", cor: "#1f9d6b", tom: "#e6f6ef",
+    imagem: "dolly-padrao.webp", materiais: ["05", "07"], modelos: ["modelo-05", "modelo-07", "Modelo 07"], semana: "9–10" },
+  { slug: "lupita-auditoria", nome: "Lupita", engrenagem: "Auditoria", cor: "#11838f", tom: "#e4f4f5",
+    imagem: "lupita-auditoria.webp", materiais: ["11"], modelos: ["modelo-11"], semana: "11–12" },
+  { slug: "estrela-meta", nome: "Estrela", engrenagem: "Meta", cor: "#c23a8f", tom: "#fbe9f4",
+    imagem: "estrela-meta.webp", materiais: ["12"], modelos: ["modelo-12"], semana: "13+" },
+];
+
+// Os materiais do Drive (pasta "Método da Excelência"), na versão em vigor.
+export const MATERIAIS_LISTA = [
+  { n: "01", arquivo: "material-01-rotinas.pdf", titulo: "Rotinas ilimitadas com o Claude", agente: "aurora-rotina" },
+  { n: "02", arquivo: "material-02-semana-do-dono.pdf", titulo: "A semana do dono em 5 ritos", agente: "shepherd" },
+  { n: "03", arquivo: "material-03-time-de-gestao.pdf", titulo: "Um time de gestão dentro do Claude", agente: "shepherd" },
+  { n: "04", arquivo: "material-04-circuito.pdf", titulo: "5 agentes, 1 circuito.", agente: "shepherd", versao: "v2" },
+  { n: "05", arquivo: "material-05-padrao.pdf", titulo: "Grave. Mande. Padronize.", agente: "dolly-padrao", versao: "v2" },
+  { n: "06", arquivo: "material-06-motor-90-dias.pdf", titulo: "O Motor em 90 dias com IA", agente: "shepherd" },
+  { n: "07", arquivo: "material-07-lugares.pdf", titulo: "Um padrão, todos os lugares.", agente: "dolly-padrao", versao: "v2" },
+  { n: "08", arquivo: "material-08-mimosa.pdf", titulo: "Ouça o time. Decida com fato.", agente: "mimosa-equipe" },
+  { n: "09", arquivo: "material-09-clara.pdf", titulo: "Escute quem vai embora calado.", agente: "clara-cliente" },
+  { n: "10", arquivo: "material-10-firmina.pdf", titulo: "Quem, e até quando?", agente: "firmina-acoes" },
+  { n: "11", arquivo: "material-11-lupita.pdf", titulo: "Cadê a prova?", agente: "lupita-auditoria" },
+  { n: "12", arquivo: "material-12-estrela.pdf", titulo: "No ritmo de hoje, a gente bate?", agente: "estrela-meta" },
+];
+
+// Os prompts do Primeiro Teste: escritos à mão, a partir das funções de cada skill.
+const PRIMEIRO_TESTE = {
+  "shepherd": [
+    ["Montar o cérebro", "Shepherd, vamos começar. Monta o cérebro da empresa comigo."],
+    ["Saber onde o Motor está", "Shepherd, em que ponto o Motor está e qual é a próxima ovelha? Me mostra o critério de engate da engrenagem atual."],
+    ["Rodar a semana", "Shepherd, roda a semana do circuito. Hoje é segunda: o que entra hoje e quem prepara?"],
+  ],
+  "aurora-rotina": [
+    ["Da lista à rotina", "Aurora, vou te despejar tudo o que eu vivo lembrando a equipe de fazer: [cole a lista, do jeito que vier]. Separa o que é sussurro e o que é grito e transforma os sussurros em rotinas."],
+    ["Aderência da semana", "Aurora, estes são os registros das rotinas da semana: [cole a planilha ou o print]. Calcula a aderência com prova e me diz os desvios que vão para a Firmina."],
+    ["A reunião diária", "Aurora, prepara a pauta da reunião diária de amanhã (15 minutos) com o que está aberto."],
+  ],
+  "mimosa-equipe": [
+    ["Mapa das cadeiras", "Mimosa, monta o mapa das cadeiras com o que está no cérebro e me diz quais processos críticos estão sem dono."],
+    ["A primeira escuta", "Mimosa, prepara a primeira escuta da equipe: as perguntas, como aplicar sem expor ninguém e como devolver o resultado ao time."],
+    ["O um a um", "Mimosa, prepara o um a um desta quinzena com o [cargo]. O que eu pergunto e o que eu registro?"],
+  ],
+  "clara-cliente": [
+    ["Quem servimos", "Clara, me ajuda a escrever quem servimos e a promessa que entregamos igual todos os dias."],
+    ["A pergunta no ponto", "Clara, onde e como a gente faz a pergunta de recomendação no ponto, para colher pelo menos 30 respostas em duas semanas?"],
+    ["O registro da voz", "Clara, estas são as reclamações do mês: [cole]. Agrupa por tema, separa o que é falha de sistema e me diz o que vira ação."],
+  ],
+  "firmina-acoes": [
+    ["O lugar único", "Firmina, junta tudo o que está aberto: [cole o caderno, o grupo e as planilhas]. Monta o lugar único com dono, prazo e prova."],
+    ["A ação que não anda", "Firmina, esta ação já foi remarcada três vezes: [cole a ação]. Por que ela não anda?"],
+    ["A reunião de gestão", "Firmina, prepara a pauta da reunião de gestão desta semana, começando pelas críticas e atrasadas, e as mensagens de cobrança para cada dono."],
+  ],
+  "dolly-padrao": [
+    ["A fila dos padrões", "Dolly, monta a fila dos padrões pelos Dois Books: o que mais dói e quem sabe fazer hoje."],
+    ["A extração", "Dolly, vou te mandar a transcrição de [quem sabe] fazendo [processo] em dois dias diferentes: [cole]. Extrai o padrão no Modelo de Padrão."],
+    ["Os dois testes", "Dolly, aplica os dois testes neste padrão antes de eu distribuir: [cole o padrão]."],
+  ],
+  "lupita-auditoria": [
+    ["O checklist 0-1-3", "Lupita, monta o checklist 0-1-3 do [processo] a partir do padrão aprovado: [cole o padrão]."],
+    ["A conta sem arredondar", "Lupita, estas são as notas da ronda de hoje, com as provas: [cole]. Faz a conta sem arredondar e me diz o que virou não conformidade."],
+    ["O rito do mês", "Lupita, prepara o rito mensal de auditoria (90 minutos) com o placar por unidade e as reverificações vencidas."],
+  ],
+  "estrela-meta": [
+    ["O Teste da Ordem", "Estrela, quero bater [a meta]. Faz o Teste da Ordem antes de eu cobrar alguém."],
+    ["O desdobramento", "Estrela, desdobra esta meta até o número de hoje, com uma alavanca ao lado de cada número: [a meta e o prazo]."],
+    ["No ritmo de hoje", "Estrela, no ritmo de hoje a gente bate? O realizado até aqui é: [cole os registros]."],
+  ],
+};
+
+const ler = (p) => readFileSync(p, "utf-8");
+
+// Divide um markdown nas seções de um nível ("## "), sem cair dentro de blocos de código.
+function secoes(md, nivel = 2) {
+  const marca = "#".repeat(nivel) + " ";
+  const out = [];
+  let atual = { titulo: null, linhas: [] };
+  let codigo = false;
+  for (const ln of md.split("\n")) {
+    if (ln.startsWith("```")) codigo = !codigo;
+    if (!codigo && ln.startsWith(marca)) {
+      out.push(atual);
+      atual = { titulo: ln.slice(marca.length).trim(), linhas: [] };
+    } else atual.linhas.push(ln);
+  }
+  out.push(atual);
+  return out.map((s) => ({ titulo: s.titulo, md: s.linhas.join("\n").trim() }));
+}
+
+const itens = (md) =>
+  md.split(/\n(?=- )/).filter((l) => l.startsWith("- ")).map((l) => l.slice(2).replace(/\n\s+/g, " ").trim());
+
+function tabela(md, cabecalho) {
+  const linhas = md.split("\n");
+  const i = linhas.findIndex((l) => l.startsWith("|") && l.includes(cabecalho));
+  if (i < 0) return [];
+  const out = [];
+  for (const l of linhas.slice(i + 2)) {
+    if (!l.startsWith("|")) break;
+    out.push(l.slice(1, -1).split("|").map((c) => c.trim()));
+  }
+  return out;
+}
+
+const semMd = (s) => s.replace(/\*\*|`|\*/g, "").trim();
+
+function carregaAgente(base, i, shepherdMd) {
+  const pasta = join(SKILLS, base.slug);
+  const skill = ler(join(pasta, "SKILL.md"));
+  const fm = skill.match(/^---\nname: (.+)\ndescription: (.+)\n---\n/);
+  const corpo = skill.slice(fm[0].length);
+  const partes = secoes(corpo, 2);
+  const topo = partes[0].md;
+  const titulo = (topo.match(/^# (.+)$/m) || [, base.nome])[1];
+  const intro = topo.replace(/^# .+$/m, "").trim();
+  const sec = (re) => partes.find((p) => p.titulo && re.test(p.titulo));
+
+  // Arquitetura: as funções da ovelha; no Shepherd, as seções numeradas.
+  const funcoes = partes
+    .filter((p) => p.titulo && (/^Função \d/.test(p.titulo) || (base.slug === "shepherd" && /^\d\. /.test(p.titulo))))
+    .map((p) => {
+      const m = p.titulo.match(/^(?:Função )?(\d+)\.? ?·? ?(.+)$/);
+      const nome = m ? m[2].replace(/^· /, "") : p.titulo;
+      const sub = nome.match(/\((.+)\)$/);
+      const subs = secoes(p.md, 3).filter((s) => s.titulo).map((s) => s.titulo);
+      const primeiro = p.md.split(/\n\n/).find((b) => b.trim() && !b.startsWith("#") && !b.startsWith("|") && !b.startsWith("```")) || "";
+      return { n: m ? m[1] : "", titulo: nome.replace(/ \(.+\)$/, ""), subtitulo: sub ? sub[1] : "", resumo: primeiro, md: p.md, subs };
+    });
+
+  const venenos = sec(/^Os venenos/);
+  const regras = sec(/^(Regras|\d\. Regras do rebanho)/);
+  const entrega = sec(/^Entrega para o próximo/);
+  const antes = sec(/^(Antes de começar|1\. Ao ser chamado)/);
+  const conceitos = sec(/^(Os conceitos|Captar, agir|Ouvir, construir|De onde v)/);
+  const quando = sec(/^Quando cada função entra/);
+
+  const noventa = tabela(shepherdMd, "Critério de engate").find((r) => semMd(r[2]) === base.nome);
+  const rebanho = tabela(shepherdMd, "A pessoa que ela substitui").find((r) => semMd(r[1]).startsWith(base.nome));
+  const entregas = tabela(shepherdMd, "O que vai, no formato da ovelha");
+  const consome = entregas.filter((r) => r[1].split(" · ").includes(base.nome)).map((r) => ({ de: r[0], o_que: semMd(r[2]) }));
+  const entrega_para = entregas.filter((r) => r[0] === base.nome).map((r) => ({ para: r[1], o_que: semMd(r[2]) }));
+
+  const exemploP = join(pasta, "exemplo-padaria-trigo-bom.md");
+  const rodape = skill.trim().split("\n").slice(-3).join(" ");
+  const fechada = /fechada em (\d\d\/\d\d\/\d{4})/.exec(rodape);
+
+  const desc = fm[2].trim();
+  const use = desc.match(/Use quando (.+)$/);
+  return {
+    ...base,
+    numero: String(i).padStart(2, "0"),
+    titulo,
+    descricao: desc,
+    use_quando: use ? "Use quando " + use[1] : "",
+    o_que_faz: desc.replace(/ Use quando .+$/, "").replace(/^.*?\)\. /, ""),
+    intro,
+    antes: antes ? antes.md : "",
+    conceitos: conceitos ? { titulo: conceitos.titulo, md: conceitos.md } : null,
+    quando: quando ? quando.md : "",
+    funcoes,
+    venenos: venenos ? itens(venenos.md) : [],
+    regras: regras ? itens(regras.md) : [],
+    entrega: entrega ? entrega.md : "",
+    pessoa: rebanho ? rebanho[3] : "o pastor do rebanho",
+    chame_quando: rebanho ? rebanho[4] : "não souber qual ovelha chamar, ou para começar o método",
+    rito: rebanho ? rebanho[5] : "Reunião de cadência (semanal)",
+    criterio: noventa ? semMd(noventa[3]) : "",
+    sinal: noventa ? semMd(noventa[4]) : "",
+    consome, entrega_para,
+    status_skill: fechada ? `Fechada em ${fechada[1]}` : "Aguardando o “pode fechar”",
+    versao: VERSAO,
+    skill,
+    arquivos_extra: readdirSync(pasta).filter((f) => f.endsWith(".md") && f !== "SKILL.md" && !f.startsWith("exemplo")),
+    exemplo: existsSync(exemploP) ? ler(exemploP) : "",
+    primeiro_teste: (PRIMEIRO_TESTE[base.slug] || []).map(([titulo, prompt]) => ({ titulo, prompt })),
+    zip: `${String(i).padStart(2, "0")}-${base.slug}.zip`,
+  };
+}
+
+const NOMES_MODELOS = {
+  "modelo-05": "Padrão com a régua 0-1-3", "modelo-07": "Checklist do turno", "modelo-08": "Mapa das cadeiras",
+  "modelo-09": "Registro da voz do cliente", "modelo-10": "Registro de ações", "modelo-11": "Checklist de auditoria 0-1-3",
+  "modelo-12": "Painel da meta",
+};
+
+function carregaModelos() {
+  const pasta = join(PACOTE, "modelos");
+  if (!existsSync(pasta)) return [];
+  return readdirSync(pasta).sort().map((f) => {
+    const n = (f.match(/odelo[- ](\d\d)/) || [])[1];
+    const titulo = NOMES_MODELOS[f.slice(0, 9)] || f.replace(/\.(xlsx|pdf)$/, "").replace(/^Modelo \d\d · /, "");
+    return { arquivo: f, n, titulo,
+      tipo: f.endsWith(".pdf") ? "PDF para imprimir" : "Planilha", kb: Math.round(statSync(join(pasta, f)).size / 1024) };
+  });
+}
+
+export function carregaTudo() {
+  const shepherdMd = ler(join(SKILLS, "shepherd", "SKILL.md"));
+  const agentes = REBANHO.map((b, i) => carregaAgente(b, i, shepherdMd));
+  const modelos = carregaModelos();
+  const materiais = MATERIAIS_LISTA.filter((m) => existsSync(join(MATERIAIS, m.arquivo))).map((m) => ({
+    ...m, paginas: null, kb: Math.round(statSync(join(MATERIAIS, m.arquivo)).size / 1024),
+    capa: `/capas/${m.arquivo.replace(".pdf", ".webp")}`,
+  }));
+  for (const a of agentes) {
+    a.materiais_lista = materiais.filter((m) => a.materiais.includes(m.n));
+    a.modelos_lista = modelos.filter((m) => a.modelos.some((p) => m.arquivo.startsWith(p)));
+  }
+  const cerebroGuia = ler(join(SKILLS, "shepherd", "cerebro.md"));
+  return { agentes, materiais, modelos, cerebroGuia };
+}
+
+// ---------- O cérebro (a Inicialização) ----------
+// Os 6 blocos da entrevista do Shepherd (skills/shepherd/cerebro.md), campo a campo.
+export const CEREBRO_BLOCOS = [
+  { id: "negocio", n: "01", titulo: "Negócio", ajuda: "O que vocês fazem e o que os diferencia.", campos: [
+    { id: "empresa", rotulo: "Nome da empresa", tipo: "linha" },
+    { id: "o_que_fazemos", rotulo: "O que fazemos", exemplo: "Padaria de bairro com café, salão e encomendas." },
+    { id: "unidades_turnos", rotulo: "Unidades e turnos", exemplo: "2 lojas (Centro e Jardim), 2 turnos: 6h–14h e 14h–21h." },
+    { id: "faturamento", rotulo: "Faturamento aproximado (mês)", tipo: "linha", exemplo: "R$ 280 mil" },
+    { id: "diferencial", rotulo: "O que nos diferencia", exemplo: "Pão saindo do forno de hora em hora." },
+  ]},
+  { id: "cliente", n: "02", titulo: "Cliente", ajuda: "O segmento que responde pela maior parte do resultado, não “todo mundo”.", campos: [
+    { id: "quem_servimos", rotulo: "Quem servimos", exemplo: "Famílias do bairro que compram no café da manhã." },
+    { id: "promessa", rotulo: "A promessa que entregamos igual todos os dias", exemplo: "Pão quente e atendimento em até 3 minutos." },
+    { id: "como_ouvimos", rotulo: "Como ouvimos hoje", exemplo: "Avaliações no Google e o que chega no WhatsApp." },
+    { id: "reclamacoes", rotulo: "As reclamações que mais se repetem" },
+  ]},
+  { id: "equipe", n: "03", titulo: "Equipe", ajuda: "Uma cadeira por linha: cargo · quem ocupa · missão.", campos: [
+    { id: "cadeiras", rotulo: "Mapa das cadeiras", tipo: "lista", exemplo: "Gerente da loja · Marina · garantir que a loja abra e feche no padrão" },
+    { id: "valores", rotulo: "Valores e o comportamento de cada um", tipo: "lista", exemplo: "Capricho · o balcão é limpo antes de qualquer cliente entrar" },
+  ]},
+  { id: "operacao", n: "04", titulo: "Operação", ajuda: "Os processos que, quando falham, estragam o dia.", campos: [
+    { id: "processos_criticos", rotulo: "Processos críticos (e o cargo dono)", tipo: "lista" },
+    { id: "rotinas", rotulo: "Rotinas que já existem", tipo: "lista" },
+    { id: "padroes", rotulo: "Padrões escritos", tipo: "lista" },
+    { id: "auditorias", rotulo: "Como auditamos hoje", tipo: "lista" },
+  ]},
+  { id: "numeros", n: "05", titulo: "Números", ajuda: "Um por linha: indicador · meta · de onde vem o dado.", campos: [
+    { id: "indicadores", rotulo: "Indicadores acompanhados", tipo: "lista", exemplo: "Perdas · até 3% do faturamento · planilha de quebra do fechamento" },
+  ]},
+  { id: "dono", n: "06", titulo: "Dono", ajuda: "O que ainda depende de você.", campos: [
+    { id: "so_dono", rotulo: "O que hoje só o dono resolve", tipo: "lista" },
+    { id: "trinta_dias", rotulo: "O que quebraria se o dono sumisse por 30 dias" },
+  ]},
+];
+
+export const CAMPOS = CEREBRO_BLOCOS.flatMap((b) => b.campos.map((c) => ({ ...c, bloco: b.id })));
+export const variavel = (id) => "{{" + id.toUpperCase() + "}}";
+
+const P = "PREENCHER";
+const val = (d, id) => (d && typeof d[id] === "string" && d[id].trim()) || "";
+const lista = (d, id) => {
+  const v = val(d, id);
+  return v ? v.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => "- " + l).join("\n") : "- " + P;
+};
+
+// Escreve o CEREBRO.md no formato da skill do Shepherd (7 seções), com PREENCHER onde faltar.
+export function cerebroMd(d, versao = 1, data = new Date()) {
+  const v = (id) => val(d, id) || P;
+  const hoje = data.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  return `# CEREBRO.md · ${v("empresa")}
+Versão v${versao} · ${hoje} · montado na Inicialização do portal do rebanho
+
+## 1. Quem somos
+- **O que fazemos:** ${v("o_que_fazemos")}
+- **Unidades e turnos:** ${v("unidades_turnos")}
+- **Faturamento aproximado:** ${v("faturamento")}
+- **O que nos diferencia:** ${v("diferencial")}
+
+## 2. Cliente
+- **Quem servimos:** ${v("quem_servimos")}
+- **Promessa:** ${v("promessa")}
+- **Como ouvimos:** ${v("como_ouvimos")}
+- **O que o cliente nos ensinou (reclamações que se repetem):** ${v("reclamacoes")}
+
+## 3. Equipe
+**Mapa de cadeiras** (cargo · quem ocupa · missão)
+${lista(d, "cadeiras")}
+
+**Valores em comportamento**
+${lista(d, "valores")}
+
+## 4. Operação
+**Processos críticos**
+${lista(d, "processos_criticos")}
+
+**Rotinas ativas** (tarefa · cargo · dia e hora · evidência)
+${lista(d, "rotinas")}
+
+**Padrões escritos** (processo · versão · data)
+${lista(d, "padroes")}
+
+**Auditorias** (o que · frequência · quem audita)
+${lista(d, "auditorias")}
+
+## 5. Números
+(indicador · meta · fonte · alavanca · dono)
+${lista(d, "indicadores")}
+
+## 6. Dependências do dono
+${lista(d, "so_dono")}
+- **O que quebraria em 30 dias sem o dono:** ${v("trinta_dias")}
+
+## 7. Regras gerais
+As regras do rebanho (§8 da skill do Shepherd): uma ovelha por vez, com permissão;
+nenhum número inventado (onde falta dado, PREENCHER e pergunta); o dono aprova
+cada entrega antes de seguir; a entrega de uma ovelha é a entrada da próxima.
+`;
+}
+
+export const pendentes = (d) => CAMPOS.filter((c) => !val(d, c.id)).map((c) => ({ id: c.id, rotulo: c.rotulo, bloco: c.bloco, variavel: variavel(c.id) }));
+
+// As etapas de "Como Instalar" (Claude.ai), as mesmas para todo agente; o texto muda pelo agente.
+export function etapas(a) {
+  const ovelha = a.slug !== "shepherd";
+  return [
+    { id: "abrir", titulo: "Abra o Claude", texto: "Entre em claude.ai (plano pago). Em Configurações › Capacidades, ligue a execução de código e criação de arquivos." },
+    { id: "baixar", titulo: `Baixe a skill ${a.nome === "Shepherd" ? "do Shepherd" : "da " + a.nome}`, texto: `Baixe o arquivo ${a.zip} no botão abaixo. Não descompacte: o Claude recebe o .zip como está.`, baixar: true },
+    { id: "enviar", titulo: "Envie a skill ao Claude", texto: "Em Configurações › Capacidades › Skills, clique em enviar skill e escolha o .zip. Ela aparece ligada na lista." },
+    { id: "projeto", titulo: ovelha ? "Abra o projeto do Motor" : "Crie o projeto do Motor", texto: ovelha
+      ? "Abra o projeto “Motor da Excelência” que você criou ao instalar o Shepherd. Todas as ovelhas trabalham no mesmo projeto."
+      : "Crie um Projeto chamado “Motor da Excelência · nome da empresa”. É onde moram o cérebro e as entregas." },
+    { id: "cerebro", titulo: "Suba o cérebro", texto: "Baixe o CEREBRO.md da aba Core (ele sai da sua Inicialização) e suba nos arquivos do projeto. Quando o cérebro mudar, troque o arquivo.", cerebro: true },
+    { id: "testar", titulo: "Faça o primeiro teste", texto: `Num chat novo do projeto, cole o primeiro prompt da aba Primeiro Teste. ${ovelha ? `A ${a.nome} se apresenta em uma linha e pergunta o que você quer.` : "O Shepherd lê o cérebro e diz em que ponto o Motor está."}` },
+  ];
+}

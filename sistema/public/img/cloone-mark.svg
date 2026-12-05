@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Cloone">
+  <path d="M432.67 358.00 A204 204 0 0 1 341.75 441.10 L305.60 363.07 A118 118 0 0 0 358.19 315.00 Z" fill="currentColor" stroke="currentColor" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M311.74 452.24 A204 204 0 0 1 188.62 448.55 L217.03 367.38 A118 118 0 0 0 288.24 369.51 Z" fill="currentColor" stroke="currentColor" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M159.33 435.64 A204 204 0 0 1 73.55 347.25 L150.46 308.78 A118 118 0 0 0 200.08 359.91 Z" fill="currentColor" stroke="currentColor" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M61.52 317.59 A204 204 0 0 1 61.52 194.41 L143.51 220.38 A118 118 0 0 0 143.51 291.62 Z" fill="currentColor" stroke="currentColor" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M73.55 164.75 A204 204 0 0 1 159.33 76.36 L200.08 152.09 A118 118 0 0 0 150.46 203.22 Z" fill="currentColor" stroke="currentColor" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M188.62 63.45 A204 204 0 0 1 311.74 59.76 L288.24 142.49 A118 118 0 0 0 217.03 144.62 Z" fill="currentColor" stroke="currentColor" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M341.75 70.90 A204 204 0 0 1 432.67 154.00 L358.19 197.00 A118 118 0 0 0 305.60 148.93 Z" fill="currentColor" stroke="currentColor" stroke-width="14" stroke-linejoin="round"/>
+  <circle cx="338" cy="256" r="30" fill="currentColor"/>
+</svg>

@@ -1,0 +1,82 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>O rebanho do Shepherd · Guia de instalação</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{font-family:'Inter',sans-serif;color:#1c1a3a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{width:794px;height:1123px;padding:34px 40px;position:relative;font-size:12.5px;line-height:1.5}
+.kick{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:#3b1fd9}
+h1{font-size:34px;letter-spacing:-.035em;line-height:1.05;color:#211c63;font-weight:800;margin:6px 0 6px}
+h1 span{color:#8b82cc}
+.sub{color:#56546f;font-size:13px;max-width:640px}
+.ovelhas{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 6px}
+.o{border:1px solid #e6e4f2;border-radius:10px;padding:8px 10px}
+.o b{display:block;color:#211c63;font-size:13px}
+.o small{color:#6b6987;font-size:11px;line-height:1.35;display:block}
+.o.s{background:#211c63;border-color:#211c63}.o.s b{color:#fff}.o.s small{color:#c9c4f0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
+.box{border:1px solid #e6e4f2;border-radius:14px;padding:14px 16px}
+.box h2{font-size:16px;color:#211c63;letter-spacing:-.02em;margin:4px 0 8px}
+ol{padding-left:18px}ol li{margin:0 0 6px}
+code{font-family:'JetBrains Mono',monospace;font-size:11px;background:#f1effa;border-radius:4px;padding:1px 4px;color:#211c63}
+.nota{margin-top:8px;font-size:11px;color:#6b6987}
+.uso{margin-top:12px;background:#efedfb;border-radius:14px;padding:14px 16px}
+.uso h2{font-size:16px;color:#211c63;margin:4px 0 8px}
+.uso ul{padding-left:16px}.uso li{margin:0 0 5px}
+.ordem{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.ordem span{background:#fff;border-radius:999px;padding:2px 10px;font-size:11px;color:#211c63;border:1px solid #d9d5f3}
+.marca{position:absolute;left:40px;right:40px;bottom:18px;font:500 9px 'JetBrains Mono';letter-spacing:.14em;text-transform:uppercase;color:#b4b2c8;display:flex;justify-content:space-between}
+</style></head><body>
+<div class="kick">Método da Excelência · Guia de instalação</div>
+<h1>O rebanho do Shepherd.<br><span>Instale uma vez, chame um só.</span></h1>
+<p class="sub">Oito agentes que rodam no Claude da sua empresa. Você chama só o Shepherd:
+ele monta o cérebro da empresa, diz em que ponto o Motor está e chama a ovelha certa,
+uma de cada vez e com a sua permissão. Você não trabalha no circuito. Você aprova.</p>
+
+<div class="ovelhas">
+<div class="o s"><b>Shepherd</b><small>o pastor: cérebro, Marco Zero, ordem e painel</small></div>
+<div class="o"><b>Aurora · Rotina</b><small>tira as tarefas da memória e mede a aderência</small></div>
+<div class="o"><b>Mimosa · Equipe</b><small>cadeiras, donos, escuta e um a um</small></div>
+<div class="o"><b>Clara · Cliente</b><small>a voz de quem compra vira número e ação</small></div>
+<div class="o"><b>Firmina · Ações</b><small>todo problema com dono, prazo e prova</small></div>
+<div class="o"><b>Dolly · Padrão</b><small>o jeito certo escrito e verificável</small></div>
+<div class="o"><b>Lupita · Auditoria</b><small>régua 0-1-3, só pontua o que tem prova</small></div>
+<div class="o"><b>Estrela · Meta</b><small>uma meta, desdobrada até o número de hoje</small></div>
+</div>
+
+<div class="cols">
+<div class="box"><span class="kick">Caminho A · No navegador ou no app</span>
+<h2>Claude.ai</h2>
+<ol>
+<li>Em <b>Configurações › Capacidades</b>, ligue a <b>execução de código e criação de arquivos</b>.</li>
+<li>Na mesma tela, em <b>Skills</b>, envie os 8 arquivos <code>.zip</code> da pasta <code>claude-ai/</code>, um por vez. Não descompacte.</li>
+<li>Crie um <b>Projeto</b> chamado “Motor da Excelência · nome da empresa”. É onde mora a memória do Motor.</li>
+<li>Num chat do projeto, escreva: <b>“Shepherd, vamos começar.”</b> Ele conduz 6 blocos de perguntas e devolve o <code>CEREBRO.md</code>. Suba esse arquivo nos arquivos do projeto.</li>
+<li>Cada entrega que você aprovar, suba também. A próxima ovelha lê de lá.</li>
+</ol>
+<p class="nota">Precisa de um plano pago do Claude. Em contas de empresa (Team ou Enterprise), o administrador pode precisar liberar as skills antes.</p>
+</div>
+<div class="box"><span class="kick">Caminho B · No computador</span>
+<h2>Claude Code</h2>
+<ol>
+<li>Copie as 8 pastas de <code>claude-code/skills/</code> para <code>~/.claude/skills/</code> (vale para todas as pastas) ou para <code>.claude/skills/</code> dentro da pasta da empresa (só para ela).</li>
+<li>Abra o Claude Code na pasta da empresa e digite <code>/shepherd</code>.</li>
+<li>O cérebro, o painel e as entregas ficam na pasta <code>motor/</code>, salvos na hora. Nada sobe para lugar nenhum.</li>
+</ol>
+<p class="nota">Bom para quem já usa o Claude Code ou quer que os agentes leiam planilhas e arquivos da pasta da empresa direto.</p>
+<span class="kick" style="display:block;margin-top:14px">Também no pacote</span>
+<p style="margin-top:4px">A pasta <code>modelos/</code>: as planilhas em branco de cada ovelha (padrão, checklist do turno, mapa das cadeiras, voz do cliente, ações, auditoria e painel da meta), o mapa do circuito e o cartaz do padrão para imprimir.</p>
+</div>
+</div>
+
+<div class="uso"><span class="kick">No dia a dia</span>
+<h2>Uma engrenagem engatada de cada vez.</h2>
+<div class="ordem"><span>1 Rotina</span><span>2 Equipe</span><span>3 Cliente</span><span>4 Ações</span><span>5 Padrão</span><span>6 Auditoria</span><span>7 Meta</span></div>
+<ul>
+<li><b>Chame só o Shepherd.</b> Ele sabe qual ovelha é a da vez e pede licença antes de chamar.</li>
+<li><b>Aprove cada entrega antes de seguir.</b> A entrega de uma ovelha é a entrada da próxima.</li>
+<li><b>Mande o registro, a planilha ou o print.</b> Os agentes não entram nos seus sistemas e não inventam número: onde falta dado, escrevem PREENCHER e perguntam.</li>
+<li><b>A próxima engrenagem só entra quando a atual engatar, com prova.</b> A meta vem por último, quando já existe operação embaixo dela.</li>
+</ul>
+</div>
+
+<div class="marca"><span>No Ritmo da Excelência · Guy Peixoto</span><span>Rebanho do Shepherd · VERSAO</span></div>
+</body></html>
