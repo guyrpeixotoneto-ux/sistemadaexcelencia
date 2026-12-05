@@ -56,7 +56,26 @@ export function semanaDoDono(pl, hoje = hojeSP()) {
     semana: n, total: semanas.length, inicio: isoDe(pl.inicio), antes: n < 1, foco: agora?.foco || null,
     acoes: agora ? com(agora) : [],
     atrasadas: semanas.filter((s) => s.semana < n).flatMap(com).filter((a) => a.atrasada),
+    por_ovelha: porOvelha(semanas.flatMap(com), semanas, n),
   };
+}
+
+// O plano, ovelha por ovelha: as semanas de cada uma (as da parte dela no plano), quantas ações
+// dela já foram feitas e em que pé ela está: "pronta", "agora", "atras" (tem ação vencida sem
+// a marca de feito), "depois" (as semanas dela ainda não chegaram) ou "em_dia".
+export function porOvelha(todas, semanas, n) {
+  const fases = {};
+  const poe = (slug, sem) => { if (!slug) return; const f = (fases[slug] ||= { de: sem, ate: sem }); f.de = Math.min(f.de, sem); f.ate = Math.max(f.ate, sem); };
+  semanas.forEach((s) => poe(s.ovelha, s.semana));
+  todas.forEach((a) => { if (!fases[a.ovelha]) poe(a.ovelha, a.semana); });
+  const inicioDe = (sem) => semanas.find((s) => s.semana === sem)?.inicio || null;
+  return Object.entries(fases).sort((a, b) => a[1].de - b[1].de || a[1].ate - b[1].ate).map(([ovelha, f]) => {
+    const minhas = todas.filter((a) => a.ovelha === ovelha);
+    const feitas = minhas.filter((a) => a.estado === "feito").length;
+    const atrasadas = minhas.filter((a) => a.atrasada).length;
+    const estado = atrasadas ? "atras" : n < f.de ? "depois" : n <= f.ate ? "agora" : feitas === minhas.length ? "pronta" : "em_dia";
+    return { ovelha, de: f.de, ate: f.ate, inicio: inicioDe(f.de), total: minhas.length, feitas, atrasadas, estado };
+  });
 }
 
 // Marca (ou desmarca, com estado null) uma ação do plano. Usada pelo plano e pela rodada.

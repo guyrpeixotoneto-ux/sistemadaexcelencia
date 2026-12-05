@@ -127,6 +127,15 @@ describe("conteúdo", () => {
     assert.deepEqual(semanaDoDono(pl, "2026-12-14").acoes, []);
     assert.equal(semanaDoDono(pl, "2026-12-14").atrasadas.length, 3);
     assert.equal(semanaDoDono({ inicio: "2026-11-23", dados: null }), null);
+    // O plano, ovelha por ovelha: as semanas de cada uma, as feitas e em que pé está.
+    const po = (d) => semanaDoDono(pl, d).por_ovelha.map((o) => [o.ovelha, o.de, o.ate, o.feitas, o.total, o.estado]);
+    assert.deepEqual(po("2026-12-07"), [["aurora-rotina", 1, 3, 1, 3, "atras"], ["firmina-acoes", 3, 3, 0, 1, "agora"]]);
+    assert.equal(semanaDoDono(pl, "2026-12-07").por_ovelha[0].atrasadas, 2);
+    assert.deepEqual(po("2026-11-20").map((o) => o[5]), ["depois", "depois"]);
+    assert.equal(semanaDoDono(pl, "2026-11-20").por_ovelha[1].inicio, "2026-12-07");
+    const tudo = { ...pl, marcas: { s1a1: { estado: "feito", texto: "Listar as tarefas" }, s1a2: { estado: "feito", texto: "Escolher o horário" }, s2a1: { estado: "feito", texto: "Pendurar o quadro" } } };
+    assert.deepEqual(semanaDoDono(tudo, "2026-12-14").por_ovelha.map((o) => o.estado), ["pronta", "atras"]);
+    assert.deepEqual(semanaDoDono(tudo, "2026-12-08").por_ovelha.map((o) => o.estado), ["agora", "agora"]);
   });
 
   test("os critérios de engate são os do livro, literais, com as partes e a fonte", async () => {

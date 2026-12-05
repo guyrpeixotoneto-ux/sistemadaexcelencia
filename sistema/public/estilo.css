@@ -1157,3 +1157,34 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .adm-onde{min-width:190px}.adm-onde span:first-child{display:block}.adm-onde .selo{margin-top:6px}.adm-onde small{display:block;color:var(--apagado);margin-top:4px}
 .selo.vermelho{background:#fdeaec;color:var(--vermelho)}
 @media (max-width:700px){.adm-funil-barras{grid-template-columns:repeat(2,1fr)}}
+
+/* O plano, ovelha por ovelha (Painel) */
+.plano-ov{margin-bottom:22px}
+.plano-ov>header{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;margin-bottom:10px}
+.plano-ov>header h3{margin:4px 0 0}
+.plano-ov>header .btn{flex:none}
+.po-lista{display:flex;flex-direction:column}
+.po-linha{display:grid;grid-template-columns:36px minmax(0,1fr) 140px 52px 128px;gap:14px;align-items:center;padding:10px 8px;border-top:1px solid var(--linha,#ecebf5);text-decoration:none;color:inherit;border-radius:12px}
+.po-linha:first-child{border-top:0}
+.po-linha:hover{background:var(--tom)}
+.po-av{width:36px;height:36px;border-radius:50%;background:var(--tom);display:grid;place-items:center;overflow:hidden}
+.po-av img{width:34px;height:34px;object-fit:contain}
+.po-nome b{display:block;font-size:15px;color:var(--marinho);line-height:1.2}
+.po-nome small{font-size:12.5px;color:var(--suave)}
+.po-barra{height:8px;border-radius:9px;background:#f0eef8;overflow:hidden}
+.po-barra i{display:block;height:100%;border-radius:9px;background:var(--cor)}
+.po-n{font-size:13px;color:var(--suave);text-align:right;white-space:nowrap}
+.po-est{justify-self:end;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.po-ok{background:var(--verde-bg,#e6f6ef);color:var(--verde,#1f9d6b)}
+.po-agora{background:var(--lavanda);color:var(--indigo)}
+.po-atr{background:#fbe9eb;color:var(--vermelho)}
+.po-depois{color:var(--suave);font-weight:600;padding-right:0}
+.po-fut .po-av{filter:grayscale(.6);opacity:.7}
+.po-fut .po-nome b{color:var(--suave)}
+@media (max-width:700px){
+  .plano-ov>header{flex-direction:column;gap:6px}
+  .plano-ov>header .btn{padding-left:0;padding-right:0}
+  .po-linha{grid-template-columns:32px minmax(0,1fr) auto;row-gap:6px;column-gap:12px}
+  .po-av{width:32px;height:32px;grid-row:span 2}.po-av img{width:30px;height:30px}
+  .po-barra{grid-column:2/4}.po-n{display:none}.po-est{grid-row:1;grid-column:3}
+}

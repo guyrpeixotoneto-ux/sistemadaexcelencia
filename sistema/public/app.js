@@ -323,6 +323,7 @@ async function telaPainel() {
     <p class="saudacao">${saud}${primeiro ? ", " + esc(primeiro) : ""}.${eu.empresa ? ` <span>${esc(eu.empresa)}</span>` : ""}</p>
     ${cartaoMotor(m)}
     ${cartaoSemana(m)}
+    ${cartaoPlanoOvelhas(m)}
     ${cartaoProxima(m)}
     ${cartaoDiagnostico(m)}
     ${pastoTimeHtml(m, r, eu.empresa)}
@@ -1046,6 +1047,31 @@ function contaAtrasadas(P) {
   const n = P.plano.semanas.flatMap((s) => s.acoes).filter((a) => ids.includes(a.id) && a.atrasada).length;
   el.classList.toggle("sd-ok", n === 0);
   el.textContent = n === 0 ? "Tudo o que tinha ficado para trás foi feito" : n === 1 ? "1 ação ficou para trás" : `${n} ações ficaram para trás`;
+}
+
+// O plano, ovelha por ovelha: as semanas de cada uma, quantas ações dela foram feitas e em que pé está.
+function cartaoPlanoOvelhas(m) {
+  const S = m.semana_plano;
+  if (!S || !m.marco.feito || m.plano !== "aprovado" || !S.por_ovelha?.length) return "";
+  const total = S.por_ovelha.reduce((n, o) => n + o.total, 0), feitas = S.por_ovelha.reduce((n, o) => n + o.feitas, 0);
+  const ddmm = (iso) => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "");
+  const linha = (o) => {
+    const t = ovelha(o.ovelha);
+    if (!t) return "";
+    const est = { pronta: ["pronta", "ok"], agora: ["agora", "agora"], em_dia: ["em dia", "agora"], atras: [o.atrasadas === 1 ? "1 para trás" : `${o.atrasadas} para trás`, "atr"], depois: [`sem. ${o.de}${o.inicio ? " · " + ddmm(o.inicio) : ""}`, "depois"] }[o.estado];
+    const pct = o.total ? Math.round((100 * o.feitas) / o.total) : 0;
+    return `<a class="po-linha${o.estado === "depois" ? " po-fut" : ""}" href="/time/${t.slug}" data-ir style="${corVars(t)}">
+      <span class="po-av"><img src="/img/${t.imagem}" alt=""></span>
+      <span class="po-nome"><b>${esc(t.nome)}</b><small>${esc(t.engrenagem)} · ${o.de === o.ate ? `semana ${o.de}` : `semanas ${o.de} ${o.ate - o.de === 1 ? "e" : "a"} ${o.ate}`}</small></span>
+      <span class="po-barra" role="img" aria-label="${o.feitas} de ${o.total} ações feitas"><i style="width:${pct}%"></i></span>
+      <span class="po-n">${o.feitas} de ${o.total}</span>
+      <span class="po-est po-${est[1]}">${esc(est[0])}</span></a>`;
+  };
+  return `<section class="cartao plano-ov">
+    <header><div><span class="kick">O plano, ovelha por ovelha</span><h3>${feitas} de ${total} ${total === 1 ? "ação feita" : "ações feitas"}</h3></div>
+      <a class="btn fantasma peq" href="/plano" data-ir>Ver o plano ${I.seta}</a></header>
+    <div class="po-lista">${S.por_ovelha.map(linha).join("")}</div>
+  </section>`;
 }
 
 function cartaoProxima(m) {
