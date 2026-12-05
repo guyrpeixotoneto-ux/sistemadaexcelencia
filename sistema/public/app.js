@@ -1,4 +1,5 @@
 // Portal do Rebanho do Shepherd · app do navegador (JS puro, sem build).
+import { pastoHtml } from "./pasto.js";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
@@ -79,8 +80,8 @@ async function rota() {
     if (p === "/cerebro") return await telaCerebroGeral();
     if (p === "/materiais") return await telaMateriais();
     if (p === "/admin" && estado.eu.admin) return await telaAdmin();
-    const m = p.match(/^\/agentes\/([a-z-]+)(?:\/([a-z-]+))?$/);
-    if (m) return await telaAgente(m[1], m[2] || "visao-geral");
+    const m = p.match(/^\/agentes\/([a-z-]+)(?:\/([a-z-]+))?(?:\/([a-z-]+))?$/);
+    if (m) return await telaAgente(m[1], m[2], m[3]);
     ir("/", true);
   } catch (e) {
     if (e.message !== "sem sessão") casca(`<div class="cartao"><h3>Não deu para abrir esta página</h3><p>${esc(e.message)}</p><a class="btn" href="/" data-ir>Voltar ao painel</a></div>`);
@@ -156,34 +157,40 @@ async function carregaRebanho(forcar = false) {
   if (!estado.rebanho || forcar) estado.rebanho = await api("/api/rebanho");
   return estado.rebanho;
 }
-const stClasse = (pr) => (pr.status === "Instalado" ? "instalado" : pr.status === "Em instalação" ? "andamento" : "");
-const stTexto = (pr) => (pr.status === "Instalado" ? "OK" : pr.status === "Em instalação" ? pr.pct + "%" : "INSTALAR");
+// ---------- A jornada: Minha empresa e os oito agentes, um passo de cada vez ----------
+const CAD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const oA = (x) => (x.slug === "minha-empresa" ? "Minha empresa" : x.slug === "shepherd" ? "o Shepherd" : "a " + x.nome);
+const deX = (x) => (x.slug === "minha-empresa" ? "de Minha empresa" : x.slug === "shepherd" ? "do Shepherd" : "da " + x.nome);
+const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const ESTADO_TXT = { "s-ok": "Feito", "s-agora": "Agora", "s-livre": "Em andamento", "s-trava": "Bloqueado" };
+
+function passosJornada(r) {
+  const lista = [{ slug: "minha-empresa", nome: "Minha empresa", engrenagem: "O cérebro", href: "/cerebro", feito: r.empresa.ok, liberado: true, passo: 1 },
+    ...r.agentes.map((a) => ({ ...a, href: `/agentes/${a.slug}`, feito: a.progresso.status === "Instalado" }))];
+  return lista.map((x) => ({ ...x, st: x.feito ? "s-ok" : x.slug === r.proximo ? "s-agora" : x.liberado ? "s-livre" : "s-trava" }));
+}
+const tituloJornada = (r) => `SUA JORNADA · ${passosJornada(r).filter((x) => x.feito).length} DE 9`;
+const iconePasso = (x) => (x.slug === "minha-empresa" ? `<span class="ji ji-emp">${I.cerebro}</span>` : `<span class="ji" style="${corVars(x)}"><img src="/img/${x.imagem}" alt=""></span>`);
+const seloPasso = (x) => (x.st === "s-ok" ? `<span class="jst jst-ok">OK</span>` : x.st === "s-agora" ? `<span class="jst jst-agora">AGORA</span>`
+  : x.st === "s-livre" ? `<span class="jst jst-vem">${x.progresso.pct}%</span>` : `<span class="jst jst-trava" title="Bloqueado">${CAD}</span>`);
+const jornadaNav = (r, ativo) => passosJornada(r).map((x, i) => `<a href="${x.href}" data-ir class="${x.st} ${ativo === x.slug || (x.slug === "minha-empresa" && ativo === "cerebro") ? "ativo" : ""}" title="${esc(x.nome)} · ${esc(x.engrenagem)}">
+  <span class="jn">${i + 1}</span>${iconePasso(x)}<span class="jt">${esc(x.nome)}<small>${esc(x.engrenagem)}</small></span>${seloPasso(x)}</a>`).join("");
 const corVars = (a) => `--cor:${a.cor};--tom:${a.tom}`;
 
 function casca(html, ativo = "") {
   const r = estado.rebanho;
   const eu = estado.eu;
-  const nav = (href, ico, txt, chave) => `<a href="${href}" data-ir class="${ativo === chave ? "ativo" : ""}"><span class="ico">${ico}</span><span>${txt}</span></a>`;
+  const nav = (href, ico, txt, chave, selo = "") => `<a href="${href}" data-ir class="${ativo === chave ? "ativo" : ""}"><span class="ico">${ico}</span><span>${txt}</span>${selo}</a>`;
+  estado.ativo = ativo;
   app.innerHTML = `<div class="casca ${estado.recolhida ? "recolhida" : ""}">
     <aside class="lateral">
       <a class="marca" href="/" data-ir><img src="/img/cloone-indigo.svg" alt=""><span><b>Rebanho</b><small>Método da Excelência · ${esc(eu.versao)}</small></span></a>
       <nav class="nav">
         ${nav("/", I.painel, "Painel", "painel")}
-        ${nav("/rebanho", I.rebanho, "O rebanho", "rebanho")}
-        ${nav("/cerebro", I.cerebro, "Cérebro da empresa", "cerebro")}
         ${nav("/materiais", I.livro, "Materiais e modelos", "materiais")}
         ${eu.admin ? nav("/admin", I.chave, "Licenças", "admin") : ""}
       </nav>
-      <div class="nav-titulo">OS AGENTES</div>
-      <nav class="nav nav-ag">
-        ${r ? r.agentes.map((a) => `<a href="/agentes/${a.slug}" data-ir class="${ativo === a.slug ? "ativo" : ""}" title="${esc(a.nome)} · ${esc(a.engrenagem)}">
-          <span class="num">${a.numero}</span><img class="mini" src="/img/${a.imagem}" alt="" style="${corVars(a)}">
-          <span class="nome">${esc(a.nome)}<small>${esc(a.engrenagem)}</small></span>
-          <span class="st ${stClasse(a.progresso)}">${stTexto(a.progresso)}</span></a>`).join("") : ""}
-      </nav>
-      ${r ? `<div class="cartao-op"><div class="kick">Operação ${r.instalados === r.total ? "completa" : "ativa"}</div>
-        <b>Instalação ${r.instalados} de ${r.total} concluída</b>
-        <div class="barra"><i style="width:${Math.round((r.instalados / r.total) * 100)}%"></i></div></div>` : ""}
+      ${r ? `<div class="nav-titulo" id="jor-titulo">${tituloJornada(r)}</div><nav class="nav jor" id="jor">${jornadaNav(r, ativo)}</nav>` : ""}
     </aside>
     <div class="principal">
       <header class="topo">
@@ -192,7 +199,7 @@ function casca(html, ativo = "") {
         <div class="busca">${I.busca}<input id="busca" placeholder="Buscar agentes, funções, materiais, modelos…" autocomplete="off" aria-label="Buscar"><kbd>/</kbd><div class="resultados" id="resultados"></div></div>
         <div class="dir">
           <span class="selo verde vivo"><span class="ponto"></span>Sistema online</span>
-          <div class="usuario"><img src="/img/avatar.webp" alt=""><div><b>${esc(eu.nome || eu.email)}</b><small>${esc(eu.empresa || eu.email)}</small></div></div>
+          <div class="usuario"><img src="/img/avatar.webp" alt=""><div><b>${esc(eu.nome || eu.email)}</b><small>${esc(eu.empresa || (eu.nome ? eu.email : (eu.admin ? "Administrador" : "")))}</small></div></div>
           <button class="btn sec peq" id="sair">Sair</button>
         </div>
       </header>
@@ -212,14 +219,15 @@ function indiceBusca() {
   if (!r) return [];
   const itens = [
     { tipo: "Página", titulo: "Painel", href: "/" },
-    { tipo: "Página", titulo: "Cérebro da empresa (Inicialização)", href: "/cerebro" },
+    { tipo: "Página", titulo: "Minha empresa (o cérebro dos agentes)", href: "/cerebro" },
     { tipo: "Página", titulo: "Materiais e modelos", href: "/materiais" },
   ];
   for (const a of r.agentes) {
     itens.push({ tipo: "Agente", titulo: `${a.nome} · ${a.engrenagem}`, sub: a.pessoa, href: `/agentes/${a.slug}` });
     for (const [aba, nome] of ABAS) itens.push({ tipo: nome, titulo: `${a.nome} · ${nome}`, href: `/agentes/${a.slug}/${aba}`, fraco: true });
+    for (const [sub, nome] of [...SUBS.usar, ...SUBS.entender]) itens.push({ tipo: nome, titulo: `${a.nome} · ${nome}`, href: `/agentes/${a.slug}/${SUBS.usar.some(([k]) => k === sub) ? "usar" : "entender"}/${sub}`, fraco: true });
     const det = estado.agentes[a.slug];
-    if (det) det.funcoes.forEach((f) => itens.push({ tipo: "Função", titulo: `${f.titulo}`, sub: a.nome, href: `/agentes/${a.slug}/arquitetura` }));
+    if (det) det.funcoes.forEach((f) => itens.push({ tipo: "Função", titulo: `${f.titulo}`, sub: a.nome, href: `/agentes/${a.slug}/entender/arquitetura` }));
   }
   r.materiais.forEach((m) => itens.push({ tipo: "Material", titulo: `${m.n} · ${m.titulo}`, href: `/materiais#m${m.n}` }));
   r.modelos.forEach((m) => itens.push({ tipo: "Modelo", titulo: m.titulo, sub: m.tipo, href: "/materiais#modelos" }));
@@ -256,49 +264,62 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- Painel ----------
+// Uma decisão só no topo (o próximo passo), a trilha da jornada e o pasto como retrato.
+function cartaoPasso(r) {
+  const passos = passosJornada(r);
+  const i = passos.findIndex((x) => x.slug === r.proximo);
+  if (i < 0) return `<section class="passo"><div><div class="kick">Jornada completa · 9 de 9</div><h1>O rebanho está no pasto.</h1>
+    <p>Os oito agentes estão instalados. Chame só o Shepherd no seu Claude: ele sabe qual ovelha é a da vez.</p>
+    <a class="btn" href="/agentes/shepherd/usar" data-ir>Usar o Shepherd ${I.seta}</a></div><img src="/img/shepherd.webp" alt=""></section>`;
+  const x = passos[i], ant = passos[i - 1];
+  let titulo, texto, chips, href, img, botao;
+  if (x.slug === "minha-empresa") {
+    const falta = r.empresa.minimo.filter((m) => !m.feito).length;
+    titulo = falta === r.empresa.minimo.length ? "Cadastrar Minha empresa" : "Completar Minha empresa";
+    texto = "Responda o básico sobre a sua empresa: o nome, o que faz, quem atende, a promessa e quem ocupa cada cadeira. As respostas viram o cérebro que personaliza os oito agentes e liberam o Shepherd.";
+    chips = ["⏱ Leva uns 10 min", `Faltam ${falta} de ${r.empresa.minimo.length} itens básicos`, "Dá para salvar e voltar"];
+    href = "/cerebro"; img = "shepherd.webp"; botao = falta === r.empresa.minimo.length ? "Começar" : "Continuar";
+  } else {
+    const pr = x.progresso;
+    titulo = `${pr.n ? "Continuar" : "Instalar"} ${oA(x)}`;
+    texto = x.slug === "shepherd" ? "Minha empresa está pronta. Agora instale o Shepherd, o pastor que conduz as outras sete ovelhas na ordem do Motor."
+      : `${maiuscula(oA(ant))} já está no pasto. Agora é a vez ${deX(x)} (${x.engrenagem}): ${x.pessoa.toLowerCase()}. Um passo de cada vez, em poucos minutos.`;
+    chips = ["⏱ Leva 3 a 5 min", pr.n ? `Etapa ${pr.n + 1} de ${pr.total}` : `${pr.total} etapas guiadas`, `✓ ${ant.nome} ${ant.slug === "minha-empresa" ? "feita" : ant.slug === "shepherd" ? "instalado" : "instalada"}`];
+    href = `/agentes/${x.slug}/instalar`; img = x.imagem; botao = pr.n ? "Continuar" : "Começar";
+  }
+  return `<section class="passo"><div><div class="kick">Seu próximo passo · Passo ${i + 1} de 9</div><h1>${esc(titulo)}</h1><p>${esc(texto)}</p>
+    <div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>
+    <a class="btn" href="${href}" data-ir>${botao} ${I.seta}</a></div><img src="/img/${img}" alt=""></section>`;
+}
+
+const trilhaHtml = (r) => `<div class="cartao trilha-cartao"><div class="kick">Sua jornada · um passo de cada vez</div>
+  <div class="trilha">${passosJornada(r).map((x) => `<a class="tr ${x.st}" href="${x.href}" data-ir title="${esc(x.nome)} · ${ESTADO_TXT[x.st]}">
+    <span class="bola">${x.slug === "minha-empresa" ? I.cerebro : `<img src="/img/${x.imagem}" alt="">`}${x.st === "s-ok" ? '<span class="selo-ok">✓</span>' : ""}</span>
+    <b>${esc(x.nome)}</b><small>${ESTADO_TXT[x.st]}</small></a>`).join("")}</div></div>`;
+
 async function telaPainel() {
   const r = await carregaRebanho(true);
   const eu = estado.eu;
-  const prox = r.agentes.find((a) => a.slug === r.proximo);
   const hora = new Date().getHours();
   const saud = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
   const primeiro = (eu.nome || "").split(" ")[0];
-  const etapasFeitas = r.agentes.reduce((s, a) => s + a.progresso.n, 0);
-  const etapasTotal = r.agentes.reduce((s, a) => s + a.progresso.total, 0);
   casca(`
-    <section class="heroi com-ovelha">
-      <div class="kick">Painel · ${esc(eu.empresa || "sua empresa")}</div>
-      <h1>${saud}${primeiro ? ", " + esc(primeiro) : ""}.<br><span>O rebanho está pronto.</span></h1>
-      <p>Comece pelo cérebro da empresa: ele personaliza os oito agentes. Depois, instale um de cada vez, na ordem do Motor. Você não trabalha no circuito. Você aprova.</p>
-      <div class="acoes">
-        <a class="btn" href="/cerebro" data-ir>${r.cerebro.pendentes ? "Preencher o cérebro" : "Rever o cérebro"} ${I.seta}</a>
-        <a class="btn sec" href="/baixar/pacote">${I.baixar} Baixar o pacote completo</a>
-      </div>
-      <img class="ovelha" src="/img/shepherd.webp" alt="">
-    </section>
-    <div class="numeros">
-      <div class="numero"><span class="kick">Agentes instalados</span><b>${r.instalados}<span style="color:var(--lilas)">/${r.total}</span></b><small>Shepherd e as 7 ovelhas</small></div>
-      <div class="numero"><span class="kick">Etapas concluídas</span><b>${etapasFeitas}<span style="color:var(--lilas)">/${etapasTotal}</span></b><small>da instalação guiada</small></div>
-      <div class="numero"><span class="kick">Cérebro</span><b>${r.cerebro.total - r.cerebro.pendentes}<span style="color:var(--lilas)">/${r.cerebro.total}</span></b><small>${r.cerebro.pendentes ? r.cerebro.pendentes + " campos pendentes" : "completo · v" + r.cerebro.versao}</small></div>
-      <div class="numero"><span class="kick">Materiais</span><b>${r.materiais.length}</b><small>e ${r.modelos.length} modelos em branco</small></div>
-    </div>
-    ${prox ? `<a class="proximo-cartao" href="/agentes/${prox.slug}/${prox.progresso.n ? "como-instalar" : "visao-geral"}" data-ir>
-      <img src="/img/${prox.imagem}" alt="">
-      <div><div class="kick">${prox.progresso.n ? "Continue a instalação" : "Próximo a instalar"} · ${prox.numero}</div><h3>${esc(prox.nome)} · ${esc(prox.engrenagem)}</h3><p>${esc(prox.pessoa)} · semana ${esc(prox.semana)} do Plano de 90 Dias</p></div>
-      <span class="btn">${prox.progresso.n ? "Continuar instalação" : "Instalar agora"} ${I.seta}</span></a>`
-    : `<div class="alerta verde"><div><b>Os oito agentes estão instalados.</b>Chame só o Shepherd no seu Claude: ele sabe qual ovelha é a da vez.</div></div>`}
-    <div class="titulo-sec"><div><span class="kick">A ordem do Motor</span><h2>O rebanho</h2></div><a class="btn fantasma" href="/rebanho" data-ir>Ver todos ${I.seta}</a></div>
-    ${gradeAgentes(r.agentes)}
+    <p class="saudacao">${saud}${primeiro ? ", " + esc(primeiro) : ""}.${eu.empresa ? ` <span>${esc(eu.empresa)}</span>` : ""}</p>
+    ${cartaoPasso(r)}
+    ${trilhaHtml(r)}
+    ${pastoHtml(r, eu.empresa)}
     <div class="titulo-sec"><div><span class="kick">Biblioteca</span><h2>Materiais do Método</h2></div><a class="btn fantasma" href="/materiais" data-ir>Ver a biblioteca ${I.seta}</a></div>
     <div class="mat-grade">${r.materiais.slice(0, 6).map(cartaoMaterial).join("")}</div>
   `, "painel");
+  const rolo = $(".pasto-rolo");
+  if (rolo) rolo.scrollLeft = (rolo.scrollWidth - rolo.clientWidth) / 2;
   ligaMateriais();
 }
 
 const gradeAgentes = (lista) => `<div class="ag-grade">${lista.map((a) => `
   <a class="ag-cartao" href="/agentes/${a.slug}" data-ir style="${corVars(a)}">
     <div class="topo-ag"><span class="numg">${a.numero}</span><span class="selo ${a.progresso.status === "Instalado" ? "verde" : a.progresso.status === "Em instalação" ? "ambar" : "cinza"}">${a.progresso.status === "Em instalação" ? a.progresso.pct + "%" : esc(a.progresso.status)}</span><img src="/img/${a.imagem}" alt=""></div>
-    <div class="corpo"><span class="eng">${esc(a.engrenagem)} · semana ${esc(a.semana)}</span><h3>${esc(a.nome)}</h3><p>${esc(a.o_que_faz)}</p>
+    <div class="corpo"><span class="eng">${esc(a.engrenagem)}</span><h3>${esc(a.nome)}</h3><p>${esc(a.o_que_faz)}</p>
     <div class="barra clara"><i style="width:${a.progresso.pct}%"></i></div></div>
   </a>`).join("")}</div>`;
 
@@ -355,10 +376,65 @@ async function telaMateriais() {
 }
 
 // ---------- Cérebro (Inicialização) ----------
-async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
+// Campo de lista: uma linha por item, um campinho por parte (cargo, quem ocupa...).
+// Guarda no textarea escondido o mesmo formato de sempre: um item por linha, partes com " · ".
+const partesDe = (x) => x.partes || [x.item ? x.item[0].toUpperCase() + x.item.slice(1) : "Item"];
+const linhasDe = (x, valor) => {
+  const n = partesDe(x).length;
+  const linhas = String(valor || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const p = l.split(/\s*·\s*/);
+    return p.length > n ? [...p.slice(0, n - 1), p.slice(n - 1).join(" · ")] : [...p, ...Array(n - p.length).fill("")];
+  });
+  return linhas.length ? linhas : [Array(n).fill("")];
+};
+const linhaLista = (x, valores, i) => {
+  const ex = String(x.exemplo || "").split(/\s*·\s*/);
+  return `<div class="lc-linha"><b class="lc-n">${i + 1}</b>
+    ${partesDe(x).map((p, k) => `<label class="lc-parte">${partesDe(x).length > 1 ? `<i>${esc(p)}</i>` : ""}<input class="lc-in" data-k="${k}" value="${esc(valores[k] || "")}" placeholder="${esc(i === 0 && ex[k] ? (partesDe(x).length > 1 ? `${p} (ex.: ${ex[k]})` : "Ex.: " + ex[k]) : p)}" aria-label="${esc(p)}"></label>`).join("")}
+    <button type="button" class="lc-tira" title="Remover" aria-label="Remover">×</button></div>`;
+};
+const campoLista = (x, valor) => `<div class="campo campo-lista" data-lista="${x.id}" style="--cols:${partesDe(x).length}">
+  <span>${esc(x.rotulo)}</span>
+  ${partesDe(x).length > 1 ? `<div class="lc-cab"><b></b>${partesDe(x).map((p) => `<b>${esc(p)}</b>`).join("")}<b></b></div>` : ""}
+  <div class="lc-linhas">${linhasDe(x, valor).map((v, i) => linhaLista(x, v, i)).join("")}</div>
+  <button type="button" class="lc-mais">+ Adicionar ${esc(x.item || "item")}</button>
+  <textarea name="${x.id}" hidden>${esc(valor || "")}</textarea></div>`;
+function ligaLista(caixa) {
+  const campo = estado.camposLista[caixa.dataset.lista];
+  const linhas = $(".lc-linhas", caixa), saida = $("textarea", caixa);
+  const sincroniza = () => {
+    saida.value = $$(".lc-linha", linhas).map((l) => $$(".lc-in", l).map((i) => i.value.replace(/\s*·\s*/g, ", ").trim()))
+      .filter((p) => p.some(Boolean)).map((p) => { while (p.length > 1 && !p[p.length - 1]) p.pop(); return p.join(" · "); }).join("\n");
+    $$(".lc-n", linhas).forEach((n, i) => { n.textContent = i + 1; });
+  };
+  const adiciona = () => {
+    linhas.insertAdjacentHTML("beforeend", linhaLista(campo, [], $$(".lc-linha", linhas).length));
+    $(".lc-linha:last-child .lc-in", linhas).focus();
+  };
+  $(".lc-mais", caixa).onclick = adiciona;
+  linhas.addEventListener("input", sincroniza);
+  linhas.addEventListener("click", (e) => {
+    const b = e.target.closest(".lc-tira"); if (!b) return;
+    const l = b.closest(".lc-linha");
+    if ($$(".lc-linha", linhas).length > 1) l.remove(); else $$(".lc-in", l).forEach((i) => { i.value = ""; });
+    sincroniza();
+  });
+  // Enter no último campo de uma linha cria a próxima (em vez de enviar o formulário).
+  linhas.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !e.target.classList.contains("lc-in")) return;
+    e.preventDefault();
+    const l = e.target.closest(".lc-linha"), ins = $$(".lc-in", l), k = ins.indexOf(e.target);
+    if (k < ins.length - 1) return ins[k + 1].focus();
+    const prox = l.nextElementSibling;
+    if (prox) $(".lc-in", prox).focus(); else adiciona();
+  });
+}
+
+async function formCerebro(destino, { cor = null, aoSalvar, aoMudar } = {}) {
   const c = await api("/api/cerebro");
   let bloco = 0;
   const dados = { ...c.dados };
+  estado.camposLista = Object.fromEntries(c.blocos.flatMap((b) => b.campos).filter((x) => x.tipo === "lista").map((x) => [x.id, x]));
   const faltam = (b) => b.campos.filter((x) => !String(dados[x.id] || "").trim()).length;
   const desenha = () => {
     const b = c.blocos[bloco];
@@ -366,9 +442,9 @@ async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
       <div class="ini-blocos">${c.blocos.map((x, k) => `<button data-b="${k}" class="${k === bloco ? "ativo" : ""}"><span class="n">${x.n}</span>${esc(x.titulo)}<span class="falta ${faltam(x) ? "" : "zero"}">${faltam(x) ? faltam(x) + " pend." : "ok"}</span></button>`).join("")}</div>
       <form class="cartao ini-form" id="fc">
         <span class="kick">Bloco ${b.n} de 06</span><h3 style="font-size:24px">${esc(b.titulo)}</h3><p class="serifa" style="margin:0 0 18px">${esc(b.ajuda)}</p>
-        ${b.campos.map((x) => `<label class="campo"><span>${esc(x.rotulo)} <span class="var">${esc(x.variavel)}</span></span>
+        ${b.campos.map((x) => x.tipo === "lista" ? campoLista(x, dados[x.id]) : `<label class="campo"><span>${esc(x.rotulo)}</span>
           ${x.tipo === "linha" ? `<input name="${x.id}" value="${esc(dados[x.id] || "")}" placeholder="${esc(x.exemplo || "")}">`
-            : `<textarea name="${x.id}" placeholder="${esc(x.exemplo ? (x.tipo === "lista" ? "Um por linha. Ex.: " : "Ex.: ") + x.exemplo : x.tipo === "lista" ? "Um por linha." : "")}">${esc(dados[x.id] || "")}</textarea>`}</label>`).join("")}
+            : `<textarea name="${x.id}" placeholder="${esc(x.exemplo ? "Ex.: " + x.exemplo : "")}">${esc(dados[x.id] || "")}</textarea>`}</label>`).join("")}
         <div class="ini-nav">
           <button type="button" class="btn sec" id="ant" ${bloco === 0 ? "disabled" : ""}>Voltar</button>
           <div style="display:flex;gap:8px"><button type="submit" class="btn sec" data-ficar="1">Salvar</button>
@@ -377,6 +453,7 @@ async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
         <p class="vazio" style="margin:14px 0 0">Use só o que é verdade hoje. O que ficar em branco vira PREENCHER no cérebro e os agentes perguntam antes de usar.</p>
       </form></div>`;
     if (cor) destino.style.cssText = cor;
+    $$(".campo-lista", destino).forEach(ligaLista);
     $$("[data-b]", destino).forEach((x) => x.onclick = () => { coleta(); bloco = Number(x.dataset.b); desenha(); });
     $("#ant", destino).onclick = () => { coleta(); bloco--; desenha(); };
     $("#fc", destino).addEventListener("submit", async (e) => {
@@ -384,8 +461,11 @@ async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
       const ficar = e.submitter?.dataset.ficar;
       try {
         const r = await api("/api/cerebro", { method: "PUT", body: { dados } });
-        aviso(r.pendentes.length ? `Cérebro salvo · ${r.pendentes.length} campos pendentes.` : "Cérebro completo e salvo.");
-        estado.rebanho = null;
+        const antes = estado.rebanho?.empresa?.ok;
+        const rb = await carregaRebanho(true).catch(() => { estado.rebanho = null; return null; });
+        if (rb && rb.empresa.ok && antes === false) aviso("Pronto: o Shepherd foi liberado.");
+        else aviso(r.pendentes.length ? `Salvo · faltam ${r.pendentes.length} campos.` : "Minha empresa completa e salva.");
+        if (rb) { atualizaLateral(rb); aoMudar?.(rb, dados); }
         if (!ficar && bloco < c.blocos.length - 1) { bloco++; desenha(); window.scrollTo({ top: destino.offsetTop - 140, behavior: "smooth" }); }
         else if (!ficar) aoSalvar?.(r); else desenha();
       } catch (err) { aviso(err.message); }
@@ -397,52 +477,92 @@ async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
 }
 
 async function telaCerebroGeral() {
-  await carregaRebanho();
-  casca(`<section class="heroi com-ovelha"><div class="kick">Inicialização · a entrevista do primeiro dia</div>
-    <h1>O cérebro<br><span>da sua empresa.</span></h1>
-    <p>O segredo não é o Claude. É o cérebro que você dá a ele. Seis blocos de perguntas viram o CEREBRO.md que personaliza os oito agentes: quem vocês servem, quem ocupa cada cadeira, o que não pode falhar.</p>
+  await carregaRebanho(true);
+  casca(`<section class="heroi com-ovelha"><div class="kick">Passo 1 de 9 · Minha empresa</div>
+    <h1>Minha empresa,<br><span>o cérebro dos agentes.</span></h1>
+    <p>Seis blocos de perguntas sobre a sua empresa. As respostas viram o CEREBRO.md que personaliza os oito agentes: quem vocês servem, quem ocupa cada cadeira, o que não pode falhar. Dá para salvar e voltar.</p>
     <div class="passos-fichas" id="fichas"></div>
     <div class="acoes"><a class="btn sec" href="/baixar/cerebro">${I.baixar} Baixar o CEREBRO.md</a></div>
-    <img class="ovelha" src="/img/shepherd.webp" alt=""></section><div id="form"></div>`, "cerebro");
-  const c = await formCerebro($("#form"), { aoSalvar: () => ir("/agentes/shepherd/core") });
-  $("#fichas").innerHTML = c.blocos.map((b) => `<span class="ficha ${b.campos.every((x) => String(c.dados[x.id] || "").trim()) ? "feito" : ""}">${esc(b.titulo)}</span>`).join('<span class="tr">—</span>');
+    <img class="ovelha" src="/img/shepherd.webp" alt=""></section><div id="minimo"></div><div id="form"></div>`, "cerebro");
+  let c = null;
+  const fichas = (dados) => { $("#fichas").innerHTML = c.blocos.map((b) => `<span class="ficha ${b.campos.every((x) => String(dados[x.id] || "").trim()) ? "feito" : ""}">${esc(b.titulo)}</span>`).join('<span class="tr">—</span>'); };
+  const minimo = (rb) => {
+    const e = rb.empresa, sh = rb.agentes[0];
+    const blocoDe = (id) => c.blocos.findIndex((b) => b.campos.some((x) => x.id === id));
+    $("#minimo").innerHTML = !e.ok ? `<div class="minimo"><div class="minimo-txt"><span class="kick">Para liberar o Shepherd</span><h3>Preencha estes ${e.minimo.length} itens básicos</h3>
+        <p>O resto pode ficar para depois: onde faltar dado, o agente pergunta antes de usar.</p></div>
+        <ul>${e.minimo.map((m) => `<li class="${m.feito ? "m-ok" : ""}"><button type="button" data-ir-bloco="${blocoDe(m.id)}"><span class="mk">${m.feito ? "✓" : ""}</span>${esc(m.rotulo)}</button></li>`).join("")}</ul></div>`
+      : sh.progresso.status !== "Instalado" ? `<a class="minimo-ok" href="/agentes/shepherd/instalar" data-ir><img src="/img/${sh.imagem}" alt=""><div><span class="kick">Passo 2 de 9 · liberado</span>
+        <h3>O Shepherd está liberado</h3><p>Minha empresa já tem o básico. O resto você completa quando puder.</p></div><span class="btn">Instalar o Shepherd ${I.seta}</span></a>` : "";
+    $$("[data-ir-bloco]").forEach((b) => b.onclick = () => { $(`#form [data-b="${b.dataset.irBloco}"]`)?.click(); $("#form").scrollIntoView({ behavior: "smooth" }); });
+  };
+  c = await formCerebro($("#form"), {
+    aoSalvar: () => ir(estado.rebanho?.empresa.ok && estado.rebanho.agentes[0].progresso.status !== "Instalado" ? "/agentes/shepherd/instalar" : "/"),
+    aoMudar: (rb, dados) => { minimo(rb); fichas(dados); },
+  });
+  fichas(c.dados);
+  minimo(estado.rebanho);
 }
 
 // ---------- Página do agente ----------
-const ABAS = [
-  ["visao-geral", "Visão Geral"], ["arquitetura", "Arquitetura"], ["inicializacao", "Inicialização"], ["core", "Core"],
-  ["conversar", "Conversar"], ["como-instalar", "Como Instalar"], ["primeiro-teste", "Primeiro Teste"],
-  ["exemplos", "Exemplos"], ["templates", "Templates"], ["resultado-esperado", "Resultado Esperado"],
-];
+// Três abas: Instalar (um assistente, uma etapa por tela), Usar e Entender.
+const ABAS = [["instalar", "Instalar"], ["usar", "Usar"], ["entender", "Entender"]];
+const SUBS = {
+  usar: [["conversar", "Conversar"], ["primeiro-teste", "Primeiro teste"], ["exemplos", "Exemplos"]],
+  entender: [["visao-geral", "Visão geral"], ["arquitetura", "Como trabalha"], ["templates", "Arquivos e modelos"], ["resultado-esperado", "Resultado esperado"]],
+};
+// Endereços antigos (das dez abas) continuam abrindo no lugar certo.
+const ANTIGAS = { "como-instalar": "instalar", conversar: "usar", "primeiro-teste": "usar", exemplos: "usar", "visao-geral": "entender",
+  arquitetura: "entender", templates: "entender", "resultado-esperado": "entender", core: "entender", inicializacao: "entender" };
+const subsDe = (aba) => (SUBS[aba] || []).filter(([k]) => k !== "conversar" || estado.eu.ia);
 
-async function telaAgente(slug, aba) {
+function cabAgente(a) {
+  const pr = a.progresso, inst = pr.status === "Instalado", dep = a.depende, o = a.slug === "shepherd" ? "o" : "a";
+  const kick = inst ? "instalad" + o : !a.liberado ? "bloqueado" : pr.n ? "em instalação" : "agora";
+  return `<section class="ag-cab ${a.liberado ? "" : "ag-trava"}"><div>
+    <div class="kick">Passo ${a.passo} de 9 · ${kick}</div>
+    <h1>${esc(a.nome)} <span>· ${esc(a.engrenagem)}</span></h1>
+    <p>${esc(subtitulo(a))}</p>
+    <div class="chips"><span class="chip">⏱ Leva 3 a 5 min</span>
+      ${dep.falta === 0 ? `<span class="chip verde">✓ ${esc(dep.nome)}: feito</span>` : `<span class="chip trava">${CAD} Vem depois ${esc(deX(dep))}</span>`}
+      <span class="chip ${inst ? "verde" : ""}">${inst ? "✓ Instalad" + o : pr.n ? `Etapa ${pr.n + 1} de ${pr.total}` : "Não instalad" + o}</span></div></div>
+    <img src="/img/${a.imagem}" alt="${esc(a.nome)}"></section>`;
+}
+
+function travaCard(a) {
+  const r = estado.rebanho, dep = a.depende, ele = a.slug === "shepherd" ? "ele" : "ela";
+  const passos = passosJornada(r), k = passos.findIndex((x) => x.slug === r.proximo), atual = passos[k];
+  let texto, botao, href;
+  if (dep.slug === r.proximo || !atual) {
+    const falta = `falta${dep.falta > 1 ? "m" : ""} ${dep.falta}`;
+    texto = dep.slug === "minha-empresa"
+      ? `Preencha o básico de Minha empresa (${falta} de ${r.empresa.minimo.length} itens) e ${ele} fica disponível aqui.`
+      : `${maiuscula(ele)} usa o que ${oA(dep)} monta. Termine a instalação ${deX(dep)} (${falta} ${dep.falta > 1 ? "etapas" : "etapa"}) e ${oA(a)} fica disponível aqui.`;
+    botao = dep.slug === "minha-empresa" ? "Ir para Minha empresa" : `Continuar ${oA(dep)}`;
+    href = dep.slug === "minha-empresa" ? "/cerebro" : `/agentes/${dep.slug}/instalar`;
+  } else {
+    texto = `Um passo de cada vez: ${oA(a)} é o passo ${a.passo} de 9. Agora é a vez ${deX(atual)} (passo ${k + 1}).`;
+    botao = "Ir para o passo atual";
+    href = atual.slug === "minha-empresa" ? "/cerebro" : `/agentes/${atual.slug}/instalar`;
+  }
+  return `<div class="trava-card"><span class="cad">${CAD}</span><div><h3>${esc(maiuscula(oA(a)))} libera depois ${esc(deX(dep))}</h3><p>${esc(texto)}</p></div>
+    <a class="btn" href="${href}" data-ir>${esc(botao)} ${I.seta}</a></div>`;
+}
+
+async function telaAgente(slug, aba, sub) {
   await carregaRebanho();
   const a = await api(`/api/agentes/${slug}`);
   estado.agentes[slug] = a;
-  if (!ABAS.some(([k]) => k === aba)) aba = "visao-geral";
-  const pr = a.progresso;
-  casca(`<div style="${corVars(a)}">
-    <section class="dep-cabeca">
-      <div class="marca-dagua">${a.numero}</div>
-      <div class="linha1"><span class="kick">Agente ${a.numero}</span><span class="etiqueta">${esc(a.engrenagem)}</span>
-        <span class="selo ${pr.status === "Instalado" ? "verde" : pr.status === "Em instalação" ? "ambar" : "cinza"}"><span class="ponto"></span>${esc(pr.status)}${pr.status === "Em instalação" ? " · " + pr.pct + "%" : ""}</span></div>
-      <h1>${esc(a.nome)}</h1>
-      <p class="serifa">${esc(subtitulo(a))}</p>
-      <div class="status-linha">
-        <div><small>Status</small><b>${esc(pr.status)}</b></div>
-        <div><small>Versão</small><b>${esc(a.versao)}</b></div>
-        <div><small>Skill</small><b>${esc(a.status_skill)}</b></div>
-        <div><small>Tempo de instalação</small><b>3–5 min</b></div>
-        <div><small>Semana no plano</small><b>${esc(a.semana)}</b></div>
-      </div>
-      <img class="ovelha" src="/img/${a.imagem}" alt="${esc(a.nome)}">
-    </section>
-    <nav class="abas" id="abas">${ABAS.map(([k, n]) => `<button data-aba="${k}" class="${k === aba ? "ativo" : ""}">${n}${k === "core" && a.core.pendentes.length ? `<span class="bolinha">${a.core.pendentes.length}</span>` : ""}${k === "como-instalar" ? `<span class="bolinha" style="background:var(--verde-bg);color:var(--verde)">${pr.n}/${pr.total}</span>` : ""}</button>`).join("")}</nav>
-    <div id="aba"></div>
-    ${rodapeAgente(a)}
-  </div>`, slug);
-  $$("#abas button").forEach((b) => b.onclick = () => { history.replaceState({}, "", `/agentes/${slug}/${b.dataset.aba}`); mostraAba(a, b.dataset.aba); });
-  mostraAba(a, aba);
+  if (ANTIGAS[aba]) { if (SUBS[ANTIGAS[aba]]?.some(([k]) => k === aba)) sub = aba; aba = ANTIGAS[aba]; }
+  const inst = a.progresso.status === "Instalado";
+  if (!ABAS.some(([k]) => k === aba)) aba = !a.liberado ? "entender" : inst ? "usar" : "instalar";
+  if (!a.liberado) aba = "entender";
+  const travada = (k) => !a.liberado && k !== "entender";
+  casca(`<div style="${corVars(a)}">${cabAgente(a)}${a.liberado ? "" : travaCard(a)}
+    <nav class="abas3" id="abas">${ABAS.map(([k, n]) => `<button data-aba="${k}" class="${travada(k) ? "travada" : ""}">${travada(k) ? CAD : ""}${k === "entender" ? `Entender ${oA(a)}` : n}${k === "instalar" && a.liberado ? `<span class="c">${inst ? "✓" : a.progresso.n + "/" + a.progresso.total}</span>` : ""}</button>`).join("")}</nav>
+    <div id="subabas"></div><div id="aba"></div></div>`, slug);
+  $$("#abas button").forEach((b) => b.onclick = () => (b.classList.contains("travada") ? aviso(`Libera depois ${deX(a.depende)}.`) : mostraAba(a, b.dataset.aba)));
+  mostraAba(a, aba, sub);
 }
 
 function subtitulo(a) {
@@ -453,23 +573,18 @@ function subtitulo(a) {
   return `${tag}.${tag.toLowerCase().includes(pessoa) ? "" : ` Faz o trabalho de ${pessoa}.`}${rito}`;
 }
 
-function rodapeAgente(a) {
-  const r = estado.rebanho;
-  return `${a.proximo ? `<a class="instalar-prox" href="/agentes/${a.proximo.slug}" data-ir>
-      <div><div class="kick">${a.progresso.status === "Instalado" ? `${esc(a.nome)} instalad${a.slug === "shepherd" ? "o" : "a"}` : "Depois desta engrenagem"}</div><h3>Instalar o próximo · ${a.proximo.numero} ${esc(a.proximo.nome)} · ${esc(a.proximo.engrenagem)}</h3></div>
-      <span class="btn">Ir para ${esc(a.proximo.nome)} ${I.seta}</span></a>` : ""}
-    <div class="nav-fichas">${r.agentes.map((x) => `<a href="/agentes/${x.slug}" data-ir class="${x.slug === a.slug ? "atual" : ""}"><span class="ponto" style="background:${x.cor}"></span><span class="n">${x.numero}</span>${esc(x.nome)}</a>`).join("")}</div>`;
-}
-
-function mostraAba(a, aba) {
-  $$("#abas button").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === aba));
+function mostraAba(a, aba, sub) {
+  $$("#abas button").forEach((b) => b.classList.toggle("on", b.dataset.aba === aba));
+  const subs = subsDe(aba);
+  if (!subs.length) sub = null;
+  else if (!subs.some(([k]) => k === sub)) sub = subs[0][0];
+  history.replaceState({}, "", `/agentes/${a.slug}/${aba}${sub ? "/" + sub : ""}`);
+  $("#subabas").innerHTML = subs.length ? `<div class="subabas">${subs.map(([k, n]) => `<button data-sub="${k}" class="${k === sub ? "on" : ""}">${n}</button>`).join("")}</div>` : "";
+  $$("#subabas button").forEach((b) => b.onclick = () => mostraAba(a, aba, b.dataset.sub));
   const el = $("#aba");
-  const f = {
-    "visao-geral": abaVisao, arquitetura: abaArquitetura, inicializacao: abaInicializacao, core: abaCore, conversar: abaConversar,
-    "como-instalar": abaInstalar, "primeiro-teste": abaTeste, exemplos: abaExemplos, templates: abaTemplates, "resultado-esperado": abaResultado,
-  }[aba];
   el.innerHTML = "";
-  f(a, el);
+  ({ instalar: abaInstalar, conversar: abaConversar, "primeiro-teste": abaTeste, exemplos: abaExemplos, "visao-geral": abaVisao,
+    arquitetura: abaArquitetura, templates: abaTemplates, "resultado-esperado": abaResultado })[sub || aba](a, el);
   const abas = $("#abas");
   if (abas.getBoundingClientRect().top < 60) window.scrollTo({ top: abas.offsetTop - 70 });
 }
@@ -514,111 +629,84 @@ function abaArquitetura(a, el) {
       <div class="cartao"><span class="kick">Regras</span><ul class="lista-check texto-md" style="margin-top:12px">${a.regras.map((v) => `<li><span>${v}</span></li>`).join("")}</ul></div></div>` : ""}`;
 }
 
-async function abaInicializacao(a, el) {
-  el.innerHTML = `<section class="heroi" style="background:linear-gradient(150deg,var(--tom),#fff)"><span class="kick">Inicialização</span>
-    <h1 style="font-size:32px">Vamos escrever o cérebro<br><span>que ${a.slug === "shepherd" ? "o Shepherd" : "a " + esc(a.nome)} vai ler.</span></h1>
-    <p>Seis blocos de perguntas. As respostas viram o CEREBRO.md que vai junto com o Core: um só cérebro para os oito agentes. Responda no seu tempo; dá para salvar e voltar.</p>
-    <div class="passos-fichas" id="fichas-ini"></div></section><div id="form-ini"></div>`;
-  const c = await formCerebro($("#form-ini"), { aoSalvar: () => { estado.agentes[a.slug] = null; telaAgente(a.slug, "core"); } });
-  $("#fichas-ini").innerHTML = c.blocos.map((b) => `<span class="ficha ${b.campos.every((x) => String(c.dados[x.id] || "").trim()) ? "feito" : ""}">${esc(b.titulo)}</span>`).join('<span class="tr">—</span>');
-}
-
-function abaCore(a, el) {
-  const c = a.core;
-  const arquivos = { "SKILL.md": c.skill, "CEREBRO.md": c.cerebro };
-  let atual = "SKILL.md", aberto = false;
-  const nomeSkill = `${a.slug}/SKILL.md`;
-  el.innerHTML = `<div class="cartao" style="margin-bottom:14px"><span class="kick">Núcleo de inteligência</span><h3 style="font-size:24px">O Core ${a.slug === "shepherd" ? "do Shepherd" : "da " + esc(a.nome)}</h3>
-    <p style="color:var(--suave);margin:0">A skill fechada (o jeito de trabalhar, igual para todo cliente) mais o cérebro da sua empresa (o que muda de uma empresa para outra). Os dois juntos são o que o Claude lê.</p></div>
-    <div class="core-num">
-      <div class="numero"><span class="kick">Caracteres</span><b>${c.caracteres.toLocaleString("pt-BR")}</b><small>skill + cérebro</small></div>
-      <div class="numero"><span class="kick">${a.slug === "shepherd" ? "Partes" : "Funções"}</span><b>${c.funcoes}</b><small>na arquitetura</small></div>
-      <div class="numero"><span class="kick">Regras</span><b>${c.regras}</b><small>que não se quebram</small></div>
-      <div class="numero"><span class="kick">Venenos</span><b>${c.venenos}</b><small>que ${a.slug === "shepherd" ? "ele" : "ela"} recusa</small></div>
-    </div>
-    <div class="cartao" style="margin-bottom:18px"><span class="kick">Especializações</span><div class="fichas" style="margin-top:12px">${c.especializacoes.map((s) => `<span class="ficha">${esc(s)}</span>`).join("")}</div></div>
-    ${c.pendentes.length ? `<div class="alerta"><div style="flex:1"><span class="selo ambar">${c.pendentes.length} variável(is) pendente(s)</span>
-      <b style="margin-top:8px">Core incompleto: responda a Inicialização.</b>Onde falta dado, o cérebro diz PREENCHER e o agente pergunta antes de usar. Funciona, mas personaliza menos.
-      <div class="vars">${c.pendentes.map((p) => `<code>${esc(p.variavel)}</code>`).join("")}</div>
-      <button class="btn peq" id="abrir-ini">Abrir Inicialização ${I.seta}</button></div></div>`
-    : `<div class="alerta verde"><div><b>Core completo.</b>O cérebro não tem nenhum campo pendente.</div></div>`}
-    <div class="visor" id="visor"><div class="barra-visor"><span class="bolas"><i></i><i></i><i></i></span>
-      <span class="abas-visor"><button data-arq="SKILL.md" class="ativo">${esc(nomeSkill)}</button><button data-arq="CEREBRO.md">CEREBRO.md</button></span>
-      <span class="dir"><span id="linhas"></span><button class="btn peq" id="copiar-core">${I.copiar} Copiar</button><a class="btn peq" id="baixar-core" href="#">${I.baixar} Baixar</a></span></div>
-      <pre id="codigo"></pre><button class="expandir" id="expandir">EXPANDIR NÚCLEO COMPLETO</button></div>`;
-  const desenha = () => {
-    const txt = arquivos[atual];
-    $("#codigo").innerHTML = txt.split("\n").map((l) => {
-      const cls = l.includes("PREENCHER") ? "pend" : /^#{1,3} /.test(l) ? "h" : "";
-      return `<span class="${cls}">${esc(l) || " "}</span>`;
-    }).join("");
-    $("#linhas").textContent = `${txt.split("\n").length} linhas`;
-    $("#baixar-core").href = atual === "CEREBRO.md" ? "/baixar/cerebro" : `/baixar/skill/${a.slug}`;
-    $("#baixar-core").lastChild.textContent = atual === "CEREBRO.md" ? " Baixar" : " Baixar .zip";
-    $$("[data-arq]").forEach((b) => b.classList.toggle("ativo", b.dataset.arq === atual));
-  };
-  $$("[data-arq]").forEach((b) => b.onclick = () => { atual = b.dataset.arq; desenha(); });
-  $("#copiar-core").onclick = () => copiar(arquivos[atual], `${atual} copiado.`);
-  $("#expandir").onclick = () => { aberto = !aberto; $("#visor").classList.toggle("aberto", aberto); $("#expandir").textContent = aberto ? "RECOLHER NÚCLEO" : "EXPANDIR NÚCLEO COMPLETO"; };
-  $("#abrir-ini")?.addEventListener("click", () => $('[data-aba="inicializacao"]').click());
-  desenha();
-}
-
-async function abaInstalar(a, el) {
+function abaInstalar(a, el, revendo = false) {
+  const tudo = () => a.progresso.n >= a.etapas.length;
+  if (tudo() && !revendo) return telaPronto(a, el);
   let sel = Math.max(0, a.etapas.findIndex((e) => !a.progresso.feitas.includes(e.id)));
+  const teste = a.primeiro_teste[0]?.prompt || "";
+  const sup = estado.eu.suporte || "";
+  const linkSup = sup.includes("@") && !/^https?:/.test(sup) ? "mailto:" + sup : sup;
+  const acao = (e) => ({
+    abrir: `<div class="acao"><span class="ic">↗</span><div><b>Abrir o Claude</b><small>claude.ai · abre em outra aba</small></div><a class="btn" href="https://claude.ai" target="_blank" rel="noopener">Abrir ↗</a></div>`,
+    baixar: `<div class="acao"><span class="ic">ZIP</span><div><b>Skill ${esc(deX(a))}</b><small>${esc(a.zip)}</small></div><a class="btn" href="/baixar/skill/${a.slug}">${I.baixar} Baixar</a></div>`,
+    cerebro: `<div class="acao"><span class="ic">MD</span><div><b>CEREBRO.md${estado.eu.empresa ? " · " + esc(estado.eu.empresa) : ""}</b><small>feito a partir de Minha empresa</small></div><a class="btn" href="/baixar/cerebro">${I.baixar} Baixar</a></div>`,
+    testar: teste ? `<div class="acao acao-col"><b>Cole no chat do projeto:</b><pre class="acao-prompt">${esc(teste)}</pre><button class="btn sec peq" id="copiar-teste">${I.copiar} Copiar</button></div>` : "",
+  })[e.id] || "";
+  const marca = async (e, feito) => {
+    try {
+      const p = await api(`/api/agentes/${a.slug}/etapas/${e.id}`, { method: "POST", body: { feito } });
+      a.progresso = p;
+      const r = await carregaRebanho(true);
+      atualizaLateral(r);
+      if (feito && p.status === "Instalado") return telaAgente(a.slug, "instalar");
+      const c = $('#abas [data-aba="instalar"] .c'); if (c) c.textContent = `${p.n}/${p.total}`;
+      if (feito) { const k = a.etapas.findIndex((x, i) => i > sel && !p.feitas.includes(x.id)); sel = k >= 0 ? k : Math.max(0, a.etapas.findIndex((x) => !p.feitas.includes(x.id))); }
+      desenha();
+    } catch (err) { aviso(err.message); }
+  };
   const desenha = () => {
-    const feitas = a.progresso.feitas;
-    const e = a.etapas[sel];
-    const feita = feitas.includes(e.id);
-    const tudo = feitas.length >= a.etapas.length;
-    el.innerHTML = `<div class="cartao"><div class="inst-topo"><div><span class="kick">Instalação rápida · faça você mesmo</span>
-      <h3 style="font-size:24px">Instale ${a.slug === "shepherd" ? "o Shepherd" : "a " + esc(a.nome)} no Claude da empresa.</h3>
-      <p style="color:var(--suave);margin:0">Instalação guiada, incluída no seu acesso, sem custo adicional. Tempo estimado: 3 a 5 minutos.</p></div>
-      <button class="btn" id="continuar" ${tudo ? "disabled" : ""}>${tudo ? "Instalação concluída" : feitas.length ? "Continuar instalação" : "Começar instalação"} ${tudo ? "" : I.seta}</button></div>
-      <div class="grade g3" style="margin-top:18px">
-        <div class="numero" style="box-shadow:none;background:var(--fundo)"><span class="kick">Tempo estimado</span><b style="font-size:22px">3–5 min</b></div>
-        <div class="numero" style="box-shadow:none;background:var(--fundo)"><span class="kick">Nível</span><b style="font-size:22px">Iniciante</b></div>
-        <div class="numero" style="box-shadow:none;background:var(--fundo)"><span class="kick">Ferramenta</span><b style="font-size:22px">Claude</b></div>
-      </div>
-      <div class="barra clara" style="margin-top:18px"><i style="width:${a.progresso.pct}%"></i></div>
-      <div class="seletor">${a.etapas.map((x, k) => `<button data-e="${k}" class="${k === sel ? "ativo" : ""} ${feitas.includes(x.id) ? "feito" : ""}">${String(k + 1).padStart(2, "0")}</button>`).join("")}</div>
-    </div>
-    <div class="etapa ${feita ? "feita" : ""}" style="margin-top:14px"><span class="n">${feita ? "✓" : String(sel + 1).padStart(2, "0")}</span><div>
-      <span class="kick">Etapa ${String(sel + 1).padStart(2, "0")} de ${String(a.etapas.length).padStart(2, "0")}</span><h3>${esc(e.titulo)}</h3><p>${esc(e.texto)}</p>
-      <div class="acoes">
-        ${e.baixar ? `<a class="btn sec" href="/baixar/skill/${a.slug}">${I.baixar} ${esc(a.zip)}</a>` : ""}
-        ${e.cerebro ? `<a class="btn sec" href="/baixar/cerebro">${I.baixar} CEREBRO.md</a>` : ""}
-        ${e.id === "abrir" ? `<a class="btn sec" href="https://claude.ai" target="_blank" rel="noopener">Abrir o Claude ↗</a>` : ""}
-        ${e.id === "testar" ? `<button class="btn sec" data-ir-aba="primeiro-teste">Ver os prompts de teste</button>` : ""}
-        <button class="btn" id="concluir">${feita ? "Desmarcar etapa" : "Etapa concluída"} ${feita ? "" : I.seta}</button>
-      </div></div></div>
-    <div class="caixa-cc"><span class="kick">Usa o Claude Code no computador?</span>
-      <p style="margin:8px 0 0">Baixe o <a href="/baixar/pacote">pacote completo</a>, copie a pasta <code>claude-code/skills/${esc(a.slug)}</code> para a pasta de skills do seu usuário e abra o Claude Code na pasta da empresa. ${a.slug === "shepherd" ? "Digite <code>/shepherd</code>." : `Chame o Shepherd com <code>/shepherd</code>: ele chama a ${esc(a.nome)} na hora certa.`} O cérebro e as entregas ficam na pasta <code>motor/</code>.</p></div>`;
+    const feitas = a.progresso.feitas, e = a.etapas[sel], feita = feitas.includes(e.id), ultima = sel === a.etapas.length - 1;
+    const ok = (x) => feitas.includes(x.id);
+    el.innerHTML = `<div class="assist">
+      <div class="etapas-lista">${a.etapas.map((x, k) => `<button class="et ${ok(x) ? "s-ok" : ""} ${k === sel ? "s-agora" : ""}" data-e="${k}"><span class="en">${ok(x) ? "✓" : k + 1}</span>${esc(x.titulo)}</button>`).join("")}
+        <p class="et-prog">${a.progresso.n} de ${a.etapas.length} etapas feitas</p></div>
+      <div class="passo-card"><span class="kick">Etapa ${sel + 1} de ${a.etapas.length}${feita ? " · feita" : ""}</span>
+        <div class="barra-et">${a.etapas.map((x, k) => `<i class="${ok(x) ? "f" : k === sel ? "a" : ""}"></i>`).join("")}</div>
+        <h2>${esc(e.titulo)}</h2><p class="t">${esc(e.texto)}</p>${acao(e)}
+        <div class="rodape">${sel ? `<button class="btn sec" id="volta">Voltar</button>` : ""}
+          <button class="btn grande" id="feito">${feita ? (tudo() ? "Concluir" : "Próxima etapa") : ultima ? "Funcionou! Concluir" : "Feito, próxima etapa"} ${I.seta}</button>
+          ${feita ? `<button class="btn fantasma peq" id="desfaz">Marcar como não feita</button>` : `<span class="dica">Seu progresso fica salvo.</span>`}</div>
+        <div class="ajuda">Travou nesta etapa? Veja o <a href="/baixar/guia?ver=1" target="_blank" rel="noopener">guia de instalação</a>${sup ? ` ou <a href="${esc(linkSup)}" target="_blank" rel="noopener">fale com o suporte</a>` : ""}.</div>
+      </div></div>
+    <details class="caixa-cc"><summary>Usa o Claude Code no computador?</summary>
+      <p>Baixe o <a href="/baixar/pacote">pacote completo</a>, copie a pasta <code>claude-code/skills/${esc(a.slug)}</code> para a pasta de skills do seu usuário e abra o Claude Code na pasta da empresa. ${a.slug === "shepherd" ? "Digite <code>/shepherd</code>." : `Chame o Shepherd com <code>/shepherd</code>: ele chama a ${esc(a.nome)} na hora certa.`} O cérebro e as entregas ficam na pasta <code>motor/</code>.</p></details>`;
     $$("[data-e]", el).forEach((b) => b.onclick = () => { sel = Number(b.dataset.e); desenha(); });
-    $("#continuar").onclick = () => { sel = Math.max(0, a.etapas.findIndex((x) => !a.progresso.feitas.includes(x.id))); desenha(); $(".etapa", el).scrollIntoView({ behavior: "smooth", block: "center" }); };
-    $("[data-ir-aba]", el)?.addEventListener("click", () => $('[data-aba="primeiro-teste"]').click());
-    $("#concluir").onclick = async () => {
-      try {
-        const p = await api(`/api/agentes/${a.slug}/etapas/${e.id}`, { method: "POST", body: { feito: !feita } });
-        a.progresso = p;
-        if (estado.rebanho) estado.rebanho.agentes.find((x) => x.slug === a.slug).progresso = p;
-        if (!feita) { const prox = a.etapas.findIndex((x) => !p.feitas.includes(x.id)); if (prox >= 0) sel = prox; }
-        if (p.status === "Instalado" && !feita) { aviso(`${a.nome} instalad${a.slug === "shepherd" ? "o" : "a"}!`); estado.rebanho = null; return telaAgente(a.slug, "como-instalar"); }
-        desenha();
-        atualizaLateral();
-      } catch (err) { aviso(err.message); }
+    $("#volta", el)?.addEventListener("click", () => { sel--; desenha(); });
+    $("#copiar-teste", el)?.addEventListener("click", () => copiar(teste, "Prompt copiado."));
+    $("#desfaz", el)?.addEventListener("click", () => marca(e, false));
+    $("#feito", el).onclick = () => {
+      if (!feita) return marca(e, true);
+      if (tudo()) return telaPronto(a, el);
+      const k = a.etapas.findIndex((x, i) => i > sel && !feitas.includes(x.id));
+      sel = k >= 0 ? k : Math.min(sel + 1, a.etapas.length - 1);
+      desenha();
     };
   };
   desenha();
 }
 
-async function atualizaLateral() {
-  const r = await carregaRebanho(true);
-  const nav = $(".nav-ag");
-  if (!nav) return;
-  r.agentes.forEach((a) => { const st = $(`a[href="/agentes/${a.slug}"] .st`, nav); if (st) { st.className = `st ${stClasse(a.progresso)}`; st.textContent = stTexto(a.progresso); } });
-  const op = $(".cartao-op b"); if (op) op.textContent = `Instalação ${r.instalados} de ${r.total} concluída`;
-  const bar = $(".cartao-op .barra i"); if (bar) bar.style.width = Math.round((r.instalados / r.total) * 100) + "%";
+// Ao concluir: deu certo, e qual é o próximo passo.
+function telaPronto(a, el) {
+  const r = estado.rebanho;
+  const prox = r.agentes.find((x) => x.slug === r.proximo);
+  const o = a.slug === "shepherd" ? "o" : "a";
+  el.innerHTML = `<section class="pronto"><div class="grande-ok">✓</div><h1>${esc(a.nome)} instalad${o}!</h1>
+    <p>${a.slug === "shepherd" ? "O pastor já está no pasto. A partir de agora, chame só o Shepherd no seu Claude: ele sabe qual ovelha é a da vez."
+      : `A ${esc(a.nome)} já está no pasto, no mesmo projeto do Motor. O Shepherd chama a ${esc(a.nome)} na hora certa.`}</p>
+    ${prox ? `<a class="prox-mini" href="/agentes/${prox.slug}/instalar" data-ir><img src="/img/${prox.imagem}" alt=""><div><div class="kick">Próximo passo · ${prox.passo} de 9</div>
+      <h3>${esc(prox.nome)} · ${esc(prox.engrenagem)}</h3><p>Liberad${prox.slug === "shepherd" ? "o" : "a"} · leva 3 a 5 min</p></div><span class="btn">Instalar ${esc(oA(prox))} ${I.seta}</span></a>`
+      : !r.proximo ? `<div class="alerta verde pronto-fim"><div><b>O rebanho está completo.</b>Os oito agentes estão instalados.</div></div>` : ""}
+    <div class="pronto-acoes"><button class="btn sec" id="usar-agora">Usar ${esc(oA(a))} agora</button><button class="btn fantasma" id="rever">Rever as etapas</button></div></section>`;
+  $("#usar-agora", el).onclick = () => mostraAba(a, "usar");
+  $("#rever", el).onclick = () => abaInstalar(a, el, true);
+}
+
+async function atualizaLateral(r) {
+  r = r || (await carregaRebanho(true));
+  const j = $("#jor");
+  if (!j) return;
+  j.innerHTML = jornadaNav(r, estado.ativo);
+  $("#jor-titulo").textContent = tituloJornada(r);
 }
 
 function abaTeste(a, el) {
@@ -628,7 +716,7 @@ function abaTeste(a, el) {
       <div class="acoes"><button class="btn sec peq" data-copiar="${k}">${I.copiar} Copiar</button>${estado.eu.ia ? `<button class="btn peq" data-usar="${k}" style="background:var(--cor)">Testar aqui ${I.seta}</button>` : ""}</div></div>
       <pre>${esc(p.prompt)}</pre></div>`).join("")}`;
   $$("[data-copiar]", el).forEach((b) => b.onclick = () => copiar(a.primeiro_teste[b.dataset.copiar].prompt, "Prompt copiado."));
-  $$("[data-usar]", el).forEach((b) => b.onclick = () => { sessionStorage.setItem("rascunho:" + a.slug, a.primeiro_teste[b.dataset.usar].prompt); $('[data-aba="conversar"]').click(); });
+  $$("[data-usar]", el).forEach((b) => b.onclick = () => { sessionStorage.setItem("rascunho:" + a.slug, a.primeiro_teste[b.dataset.usar].prompt); mostraAba(a, "usar", "conversar"); });
 }
 
 function abaExemplos(a, el) {
@@ -640,7 +728,7 @@ function abaExemplos(a, el) {
 function abaTemplates(a, el) {
   const cartoes = [
     cartaoArquivo({ tipo: "zip", titulo: `Skill ${a.slug === "shepherd" ? "do Shepherd" : "da " + a.nome}`, nome: a.zip, texto: "Para enviar em Configurações › Capacidades › Skills do Claude.ai.", href: `/baixar/skill/${a.slug}` }),
-    cartaoArquivo({ tipo: "md", titulo: "Cérebro da empresa", nome: "CEREBRO.md", texto: "O que você respondeu na Inicialização, no formato que os agentes leem.", href: "/baixar/cerebro" }),
+    cartaoArquivo({ tipo: "md", titulo: "Cérebro da empresa", nome: "CEREBRO.md", texto: "O que você preencheu em Minha empresa, no formato que os agentes leem.", href: "/baixar/cerebro" }),
     ...a.modelos.map(cartaoModelo),
   ];
   el.innerHTML = `<div class="cartao" style="margin-bottom:14px"><span class="kick">Templates do agente</span><h3 style="font-size:24px">Arquivos ${a.slug === "shepherd" ? "do Shepherd" : "da " + esc(a.nome)}</h3>
@@ -652,7 +740,7 @@ function abaTemplates(a, el) {
 
 function abaResultado(a, el) {
   el.innerHTML = `<div class="grade g2">
-    <div class="cartao"><span class="kick">Critério de engate · semana ${esc(a.semana)}</span><h3>Só avance quando…</h3><p style="font-size:16px;margin:0">${esc(a.criterio)}</p></div>
+    <div class="cartao"><span class="kick">Para seguir para a próxima</span><h3>Só avance quando…</h3><p style="font-size:16px;margin:0">${esc(a.criterio)}</p></div>
     <div class="cartao" style="background:var(--tom)"><span class="kick">Sinal de que pegou</span><h3>Como você percebe sem medir</h3><p style="font-size:18px;margin:0;font-family:var(--serifa);font-style:italic;color:var(--marinho)">${esc(a.sinal && a.sinal !== "—" ? a.sinal : "A primeira reunião de cadência acontece na data marcada e o painel mostra a engrenagem da vez.")}</p></div>
   </div>
   <div class="cartao" style="margin-top:18px"><span class="kick">O que ${a.slug === "shepherd" ? "ele" : "ela"} entrega</span><div class="texto-md" style="margin-top:12px">${a.entrega_html || "<p>O painel do Motor atualizado, a próxima ovelha a chamar e as decisões do dono registradas.</p>"}</div></div>
@@ -665,8 +753,8 @@ async function abaConversar(a, el, conversaId = null) {
   if (!info.ia) {
     el.innerHTML = `<div class="cartao chat-off"><span class="kick">Conversar</span><h3 style="font-size:24px">Use ${a.slug === "shepherd" ? "o Shepherd" : "a " + esc(a.nome)} no seu Claude.</h3>
       <p>A conversa dentro do portal ainda não foi ligada nesta conta. ${a.slug === "shepherd" ? "O Shepherd" : "A " + esc(a.nome)} trabalha igual no Claude da sua empresa: instale em 3 a 5 minutos e cole o primeiro teste.</p>
-      <button class="btn" data-ir-aba="como-instalar">Como instalar ${I.seta}</button></div>`;
-    $("[data-ir-aba]", el).onclick = () => $('[data-aba="como-instalar"]').click();
+      <button class="btn" data-ir-aba="instalar">Instalar ${I.seta}</button></div>`;
+    $("[data-ir-aba]", el).onclick = () => mostraAba(a, "instalar");
     return;
   }
   el.innerHTML = `<div class="chat">
@@ -775,7 +863,7 @@ async function telaAdmin() {
     ${d.licencas.map((l) => `<tr><td><b>${esc(l.nome || "—")}</b><br><small>${esc(l.email)}</small></td><td>${esc(l.empresa || "—")}</td>
       <td>${!l.ativa ? '<span class="selo cinza">Suspensa</span>' : l.ativada ? '<span class="selo verde">Ativa</span>' : '<span class="selo ambar">Aguardando ativação</span>'}${l.codigo_pendente ? '<br><small>código pendente</small>' : ""}</td>
       <td>${l.etapas}/${d.total_etapas}</td><td>${data(l.validade)}</td><td>${data(l.ultimo_acesso)}</td>
-      <td style="white-space:nowrap"><button class="btn sec peq" data-cod="${l.id}">Novo código</button> <button class="btn fantasma peq" data-ativa="${l.id}" data-v="${l.ativa ? "0" : "1"}">${l.ativa ? "Suspender" : "Reativar"}</button></td></tr>`).join("")}
+      <td style="white-space:nowrap"><button class="btn fantasma peq" data-editar="${l.id}" data-nome="${esc(l.nome)}" data-empresa="${esc(l.empresa)}">Editar</button> <button class="btn sec peq" data-cod="${l.id}">Novo código</button> <button class="btn fantasma peq" data-ativa="${l.id}" data-v="${l.ativa ? "0" : "1"}">${l.ativa ? "Suspender" : "Reativar"}</button></td></tr>`).join("")}
     </tbody></table></div>`, "admin");
   const mostra = (r) => { $("#codigo-novo").innerHTML = `<div class="ok" style="margin:14px 0 0">Código de ativação de <b>${esc(r.email)}</b>:<br><span class="codigo-gerado">${esc(r.codigo)}</span><br>Ele aparece só agora. Mande ao cliente com o link ${esc(location.origin)}/ativar</div>`; };
   $("#nova-lic").addEventListener("submit", async (e) => {
@@ -784,6 +872,11 @@ async function telaAdmin() {
     catch (err) { aviso(err.message); }
   });
   $$("[data-cod]").forEach((b) => b.onclick = async () => { const r = await api(`/api/admin/licencas/${b.dataset.cod}/codigo`, { method: "POST" }); await telaAdmin(); mostra(r); window.scrollTo({ top: 0, behavior: "smooth" }); });
+  $$("[data-editar]").forEach((b) => b.onclick = async () => {
+    const nome = prompt("Nome do cliente:", b.dataset.nome); if (nome === null) return;
+    const empresa = prompt("Empresa:", b.dataset.empresa); if (empresa === null) return;
+    await api(`/api/admin/licencas/${b.dataset.editar}`, { method: "PATCH", body: { nome, empresa } }); telaAdmin();
+  });
   $$("[data-ativa]").forEach((b) => b.onclick = async () => { await api(`/api/admin/licencas/${b.dataset.ativa}`, { method: "PATCH", body: { ativa: b.dataset.v === "1" } }); telaAdmin(); });
 }
 

@@ -139,20 +139,51 @@ async function leCerebro(licenca) {
   return { dados, versao: rows[0]?.versao || 1, atualizado_em: rows[0]?.atualizado_em || null };
 }
 
-const resumo = (a, p) => ({
+// A jornada: Minha empresa (o mínimo) libera o Shepherd; cada agente instalado libera o próximo.
+// Quem já começou um agente mantém o acesso a ele, mesmo que a regra mude depois.
+export const MINIMO = ["empresa", "o_que_fazemos", "quem_servimos", "promessa", "cadeiras"];
+function jornada(p, dados) {
+  const minimo = MINIMO.map((id) => ({ id, rotulo: CAMPOS.find((c) => c.id === id).rotulo, feito: !!String(dados?.[id] || "").trim() }));
+  const empresaOk = minimo.every((m) => m.feito);
+  const lib = {};
+  let livre = empresaOk;
+  C.agentes.forEach((a, i) => {
+    const antes = i ? C.agentes[i - 1] : null;
+    lib[a.slug] = {
+      liberado: livre || p[a.slug].n > 0, passo: i + 2,
+      depende: antes
+        ? { slug: antes.slug, nome: antes.nome, falta: p[antes.slug].total - p[antes.slug].n }
+        : { slug: "minha-empresa", nome: "Minha empresa", falta: minimo.filter((m) => !m.feito).length },
+    };
+    livre = livre && p[a.slug].status === "Instalado";
+  });
+  return { empresa: { ok: empresaOk, minimo }, lib };
+}
+async function liberado(licenca, slug) {
+  const p = await progresso(licenca.id);
+  const cer = await leCerebro(licenca);
+  return jornada(p, cer.dados).lib[slug]?.liberado;
+}
+const TRAVADO = "Esse passo ainda não foi liberado. Termine o passo anterior da jornada.";
+
+const resumo = (a, p, j) => ({
   slug: a.slug, numero: a.numero, nome: a.nome, engrenagem: a.engrenagem, cor: a.cor, tom: a.tom, imagem: a.imagem,
   semana: a.semana, pessoa: a.pessoa, rito: a.rito, o_que_faz: a.o_que_faz, status_skill: a.status_skill,
-  progresso: p?.[a.slug],
+  progresso: p?.[a.slug], ...(j ? j.lib[a.slug] : {}),
 });
 
 app.get("/api/rebanho", exige, assincrono(async (req, res) => {
   const p = await progresso(req.licenca.id);
   const cer = await leCerebro(req.licenca);
   const instalados = C.agentes.filter((a) => p[a.slug].status === "Instalado").length;
-  const proximo = C.agentes.find((a) => p[a.slug].status !== "Instalado");
+  const j = jornada(p, cer.dados);
+  const proximo = j.empresa.ok ? C.agentes.find((a) => p[a.slug].status !== "Instalado") : { slug: "minha-empresa" };
+  const { rows: [u] } = await q(
+    `SELECT GREATEST((SELECT max(feito_em) FROM etapas WHERE licenca_id = $1),
+                     (SELECT atualizado_em FROM cerebros WHERE licenca_id = $1)) AS ultima`, [req.licenca.id]);
   res.json({
-    agentes: C.agentes.map((a) => resumo(a, p)),
-    instalados, total: C.agentes.length, proximo: proximo?.slug || null,
+    agentes: C.agentes.map((a) => resumo(a, p, j)), empresa: j.empresa,
+    instalados, total: C.agentes.length, proximo: proximo?.slug || null, ultima: u?.ultima || null,
     cerebro: { pendentes: pendentes(cer.dados).length, total: CAMPOS.length, versao: cer.versao },
     materiais: C.materiais, modelos: C.modelos,
   });
@@ -166,8 +197,9 @@ app.get("/api/agentes/:slug", exige, assincrono(async (req, res) => {
   const i = C.agentes.indexOf(a);
   const proximo = C.agentes.slice(i + 1).find((x) => p[x.slug].status !== "Instalado") || C.agentes[i + 1] || null;
   const core = cerebroMd(cer.dados, cer.versao);
+  const j = jornada(p, cer.dados);
   res.json({
-    ...resumo(a, p),
+    ...resumo(a, p, j), empresa: j.empresa,
     titulo: a.titulo, use_quando: a.use_quando, chame_quando: a.chame_quando, versao: a.versao,
     intro_html: md(a.intro),
     antes_html: md(a.antes),
@@ -195,6 +227,7 @@ app.get("/api/agentes/:slug", exige, assincrono(async (req, res) => {
 app.post("/api/agentes/:slug/etapas/:etapa", exige, assincrono(async (req, res) => {
   const a = agente(req.params.slug);
   if (!a || !etapas(a).some((e) => e.id === req.params.etapa)) return res.status(404).json({ erro: "Etapa não encontrada." });
+  if (req.body?.feito !== false && !(await liberado(req.licenca, a.slug))) return res.status(403).json({ erro: TRAVADO });
   if (req.body?.feito === false) await q("DELETE FROM etapas WHERE licenca_id=$1 AND agente=$2 AND etapa=$3", [req.licenca.id, a.slug, req.params.etapa]);
   else await q("INSERT INTO etapas (licenca_id, agente, etapa) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [req.licenca.id, a.slug, req.params.etapa]);
   res.json((await progresso(req.licenca.id))[a.slug]);
@@ -276,11 +309,12 @@ app.delete("/api/conversas/:id", exige, assincrono(async (req, res) => {
 app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
   const a = agente(req.params.slug);
   if (!a) return res.status(404).json({ erro: "Agente não encontrado." });
-  if (!iaLigada()) return res.status(503).json({ erro: "A conversa no portal ainda não foi ligada. Use o agente no seu Claude (aba Como Instalar)." });
+  if (!iaLigada()) return res.status(503).json({ erro: "A conversa no portal ainda não foi ligada. Use o agente no seu Claude (aba Instalar)." });
+  if (!(await liberado(req.licenca, a.slug))) return res.status(403).json({ erro: TRAVADO });
   const texto = String(req.body?.texto || "").trim().slice(0, 30000);
   if (!texto) return res.status(400).json({ erro: "Escreva a mensagem." });
   if ((await usoDoMes(req.licenca.id)) >= LIMITE_MES)
-    return res.status(429).json({ erro: `O limite de ${LIMITE_MES} mensagens deste mês foi atingido. Continue no seu Claude (aba Como Instalar).` });
+    return res.status(429).json({ erro: `O limite de ${LIMITE_MES} mensagens deste mês foi atingido. Continue no seu Claude (aba Instalar).` });
   if (limita(`conversar:${req.licenca.id}`, 20, 60e3)) return res.status(429).json({ erro: "Calma: espere um minuto antes da próxima mensagem." });
 
   let conversaId = Number(req.body?.conversa) || 0;
@@ -363,6 +397,8 @@ app.patch("/api/admin/licencas/:id", exige, exigeAdmin, assincrono(async (req, r
     await q("UPDATE licencas SET ativa=$1 WHERE id=$2", [req.body.ativa, id]);
     if (!req.body.ativa) await q("DELETE FROM sessoes WHERE licenca_id=$1", [id]);
   }
+  for (const campo of ["nome", "empresa"])
+    if (typeof req.body?.[campo] === "string") await q(`UPDATE licencas SET ${campo}=$1 WHERE id=$2`, [req.body[campo].trim().slice(0, 120), id]);
   if ("validade" in (req.body || {})) await q("UPDATE licencas SET validade=$1 WHERE id=$2", [req.body.validade || null, id]);
   res.json({ ok: true });
 }));
