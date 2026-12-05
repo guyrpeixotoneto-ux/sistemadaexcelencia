@@ -41,6 +41,8 @@ const I = {
   recolher: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
   busca: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   seta: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  clipe: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.6 8.6a2 2 0 0 1-2.8-2.8L15.5 7"/></svg>',
   baixo: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
   baixar: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
   olho: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -81,6 +83,11 @@ async function rota() {
   try {
     if (p === "/" || p === "/painel") return await telaPainel();
     if (p === "/rebanho") return await telaRebanho();
+    // Com a IA ligada e o Começar por fazer, o Shepherd entrevista; "?formulario" abre o formulário.
+    if (p === "/comecar" && !location.search.includes("formulario")) {
+      await carregaRebanho();
+      if (estado.motor?.ia && !estado.motor.marco.feito) return await telaEntrevista();
+    }
     if (p === "/comecar") return await telaComecar(location.hash === "#diagnostico" ? "#diagnostico" : null);
     if (p === "/rodada") return await telaRodada();
     const t = p.match(/^\/time\/([a-z-]+)$/);
@@ -985,6 +992,95 @@ function cartaoCloone(m) {
 }
 
 // ---------- Começar (o Marco Zero) ----------
+// ---------- A entrevista do Shepherd (o Começar em conversa) ----------
+// O dono conta como está a empresa, escrevendo ou falando; ao lado, vê o que o Shepherd já anotou.
+async function telaEntrevista() {
+  const E = await api("/api/entrevista");
+  if (!E.ia) return ir("/comecar?formulario", true);
+  entrevista(E);
+}
+
+function entrevista(E, { esperando = false } = {}) {
+  const sh = ovelha("shepherd");
+  const obrig = E.assuntos.filter((a) => !a.opcional), feitos = obrig.filter((a) => a.feito).length;
+  const bolha = (m) => m.papel === "dono"
+    ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}${m.diagnostico ? '<span class="tg">relatório do Diagnóstico</span>' : ""}</div></div>`
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(m.texto)}</div></div>`;
+  const ultima = E.mensagens[E.mensagens.length - 1];
+  const pedeDiag = !E.feito && ultima?.papel === "shepherd" && ultima.pede_diagnostico;
+  const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "";
+  const lado = `<div class="cartao en-sabe"><span class="kick">O que o Shepherd já sabe</span>
+      <div class="en-prog"><i style="width:${Math.round((feitos / obrig.length) * 100)}%"></i></div>
+      <p class="en-conta">${feitos} de ${obrig.length} assuntos</p>
+      <ul>${E.assuntos.map((a) => `<li class="${a.feito ? "ok" : ""}"><span class="en-ck">${a.feito ? I.check : ""}</span><div><b>${esc(a.titulo)}${a.opcional ? ' <i class="opc">opcional</i>' : ""}</b>${a.resumo ? `<small>${esc(a.resumo)}</small>` : ""}</div></li>`).join("")}</ul></div>
+    ${E.feito ? "" : `<a class="en-form" href="/comecar?formulario" data-ir>Prefiro preencher o formulário</a>`}`;
+  // Ao redesenhar no meio da conversa, a página fica onde estava (sem voltar para o topo).
+  const y = $("#msgs.en-msgs") ? window.scrollY : null;
+  casca(`<section class="heroi rd-heroi en-heroi"><div class="kick">Começar · uma conversa com o Shepherd</div>
+    <h1>Conte ao Shepherd<br><span>como está a sua empresa.</span></h1>
+    <p>Ele pergunta uma coisa por vez. Responda do jeito que vier, escrevendo ou falando. Dá para parar e continuar depois: fica tudo guardado.</p></section>
+    <div class="rd-grade">
+      <div class="rd-chat"><div class="rd-msgs en-msgs" id="msgs">${E.mensagens.map(bolha).join("")}${digitando}</div><div class="rd-resp" id="resp"></div></div>
+      <div class="rd-lado">${lado}</div>
+    </div>`, "comecar");
+  const msgs = $("#msgs"), resp = $("#resp");
+  // Rola para a última mensagem depois de montar a caixa de resposta (que encolhe a conversa) e quando os avatares carregam.
+  const fim = () => {
+    if (y != null) {
+      window.scrollTo(0, y);
+      const r = $(".rd-chat").getBoundingClientRect();
+      if (r.bottom > innerHeight || r.top < 0) $(".rd-chat").scrollIntoView({ block: innerHeight > r.height + 40 ? "end" : "start" });
+    }
+    msgs.scrollTop = msgs.scrollHeight;
+  };
+  msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
+  if (E.feito) {
+    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto: o Shepherd e a Aurora entraram no seu time.</b><p>A primeira rodada da semana já pode começar. O que você contou está em Minha empresa, para corrigir quando quiser.</p></div>
+      <a class="btn" href="/rodada" data-ir>Ir para a rodada da semana ${I.seta}</a></div>`;
+    fim();
+    return;
+  }
+  resp.innerHTML = `${pedeDiag ? `<div class="en-diag"><div><b>Tem o relatório do Diagnóstico?</b><span>O PDF ou o e-mail do resultado.</span></div>
+      <label class="btn peq" for="en-arq">Enviar o relatório</label><button class="btn sec peq" type="button" id="en-sem">Não tenho</button></div>` : ""}
+    <form class="rd-texto en-form-resp"><textarea rows="2" placeholder="${window.SpeechRecognition || window.webkitSpeechRecognition ? "Escreva aqui, ou toque no microfone e fale" : "Escreva aqui"}" maxlength="6000" ${esperando ? "disabled" : ""}></textarea>
+      <div class="rd-linha"><label class="en-anexo" for="en-arq" title="Enviar o relatório do Diagnóstico">${I.clipe || ""}Relatório do Diagnóstico</label>
+        <button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>
+    <input type="file" id="en-arq" accept=".pdf,.eml,.html,.htm,.txt,application/pdf,message/rfc822,text/html,text/plain" hidden>`;
+  fim();
+  if (esperando) return;
+  const f = $("form", resp), ta = $("textarea", f);
+  if (matchMedia("(pointer: fine)").matches) ta.focus({ preventScroll: true });
+  ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer: fine)").matches) { e.preventDefault(); f.requestSubmit(); } };
+  const envia = async (corpo, visivel) => {
+    E.mensagens.push({ papel: "dono", texto: visivel, diagnostico: !!corpo.diagnostico_relatorio });
+    entrevista(E, { esperando: true });
+    try {
+      const N = await api("/api/entrevista", { method: "POST", body: corpo });
+      if (N.feito) await carregaRebanho(true);
+      entrevista(N);
+    } catch (e) {
+      aviso(e.message);
+      E.mensagens.pop();
+      entrevista(E);
+      if (corpo.texto) $("#resp textarea").value = corpo.texto;
+    }
+  };
+  f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (!v) return aviso("Escreva ou fale a sua resposta."); envia({ texto: v }, v); };
+  if ($("#en-sem")) $("#en-sem").onclick = () => envia({ texto: "Não tenho o relatório do Diagnóstico." }, "Não tenho o relatório do Diagnóstico.");
+  $("#en-arq").onchange = async (e) => {
+    const arq = e.target.files[0];
+    if (!arq) return;
+    if (arq.size > 8 * 1024 * 1024) return aviso("Esse arquivo é grande demais (até 8 MB).");
+    aviso(`Lendo ${arq.name}…`);
+    try {
+      const r = await fetch("/api/diagnostico/ler", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: arq });
+      const lido = await r.json();
+      if (!r.ok) throw new Error(lido.erro || "Não deu para ler o arquivo.");
+      envia({ diagnostico_relatorio: lido.texto }, `Enviei o relatório do Diagnóstico${lido.total != null ? ` (nota ${lido.total}/100)` : ""}.`);
+    } catch (err) { aviso(err.message); }
+  };
+}
+
 async function telaComecar(abrir = null) {
   const [r, cer] = await Promise.all([carregaRebanho(true), api("/api/cerebro")]);
   const basicos = cer.blocos.flatMap((b) => b.campos).filter((x) => x.basico);
@@ -999,7 +1095,8 @@ async function telaComecar(abrir = null) {
   const obrig = m.marco.campos.filter((c) => c.obrigatorio), faltaMarco = obrig.filter((c) => !String(d[c.id] || "").trim()).length;
   const DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
   casca(`<section class="heroi"><div class="kick">Começar · uns 10 minutos</div><h1>Conte ao Shepherd<br><span>onde a empresa está hoje.</span></h1>
-    <p>Nada para instalar. Com estas respostas, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.</p></section>
+    <p>Nada para instalar. Com estas respostas, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.</p>
+    ${m.ia && !m.marco.feito ? `<a class="btn sec peq" href="/comecar" data-ir>Prefiro conversar com o Shepherd</a>` : ""}</section>
     <form class="cartao com-form com-etapa" id="fe" novalidate>
       <div class="com-passo sem"><span class="com-n ${r.empresa.ok ? "ok" : ""}">${r.empresa.ok ? "✓" : "1"}</span>
         <div><h3>O básico da empresa</h3><p>O nome, o que faz, quem atende, a promessa ao cliente e quem cuida de cada área. ${r.empresa.ok ? "Feito." : `Faltam ${faltaEmp} de ${r.empresa.minimo.length} itens.`}</p></div>

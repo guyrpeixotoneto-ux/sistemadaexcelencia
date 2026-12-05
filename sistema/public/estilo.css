@@ -908,3 +908,30 @@ details.caixa-cc p{margin:10px 0 0}
 @keyframes esbalanca{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 @keyframes esbrilho{to{background-position:-200% 0}}
 @media (max-width:640px){.es-ov{width:calc(50% - 7px)}}
+
+/* A entrevista do Shepherd (o Começar em conversa) */
+.en-eu .b{cursor:default}
+.en-eu .b .tg{display:block;font-weight:500;font-size:12px;color:#7a4f10;margin-top:2px}
+.en-sabe ul{list-style:none;margin:12px 0 0;padding:0}
+.en-sabe li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--linha)}
+.en-sabe li:first-child{border-top:0}
+.en-sabe li b{display:block;font-size:14px;color:var(--suave);font-weight:600}
+.en-sabe li.ok b{color:var(--marinho)}
+.en-sabe li small{display:block;font-size:12.5px;color:var(--suave);margin-top:1px;line-height:1.35}
+.en-ck{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--lilas);flex:none;display:grid;place-items:center;margin-top:1px}
+.en-sabe li.ok .en-ck{background:#1f9d55;border-color:#1f9d55;color:#fff;animation:enck .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes enck{from{transform:scale(.3)}}
+.en-prog{height:7px;border-radius:9px;background:var(--lavanda);margin-top:10px;overflow:hidden}
+.en-prog i{display:block;height:100%;border-radius:9px;background:var(--indigo);transition:width .6s ease}
+.en-conta{font-size:12.5px;color:var(--suave);margin:6px 0 0}
+.en-form{display:block;margin-top:12px;font-size:13.5px;font-weight:600;color:var(--indigo);text-align:center}
+.en-diag{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:var(--lavanda);border:1.5px dashed var(--lilas);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.en-diag div{flex:1;min-width:180px}
+.en-diag b{display:block;font-size:14.5px}
+.en-diag span{font-size:13px;color:var(--suave)}
+.en-diag label.btn{cursor:pointer}
+.en-anexo{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:600;color:var(--suave);cursor:pointer;margin-right:auto}
+.en-anexo:hover{color:var(--indigo)}
+.en-heroi h1{margin-bottom:6px}
+/* No celular, a conversa aparece já na primeira tela: o topo encolhe. */
+@media (max-width:700px){.en-heroi{padding:18px 20px}.en-heroi h1{font-size:26px;line-height:1.15}.en-heroi p{display:none}.en-heroi .kick{font-size:10px}}

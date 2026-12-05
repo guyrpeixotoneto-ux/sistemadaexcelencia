@@ -122,7 +122,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -551,6 +551,111 @@ comBanco("API", () => {
     }
   });
 
+  test("a entrevista do Shepherd: conversa, preenche o Começar e põe o Shepherd e a Aurora no time", async () => {
+    const { codigo } = await criaLicenca({ email: "entrevista@teste.com", nome: "Eduarda Lima", empresa: "Operalog" });
+    await chama("e", "POST", "/api/ativar", { email: "entrevista@teste.com", codigo, senha: "senha-boa-123" });
+    // Sem a chave da API, vale o formulário.
+    assert.equal((await chama("e", "GET", "/api/entrevista")).corpo.ia, false);
+    assert.equal((await chama("e", "POST", "/api/entrevista", { texto: "oi" })).status, 503);
+
+    const http = await import("node:http");
+    const pedidos = [];
+    const ROTEIRO = [
+      ["Entendi: vocês distribuem gás em 6 unidades. Quem é o cliente que mais traz resultado?", { o_que_fazemos: "Distribuição de gás GLP", unidades_turnos: "6 unidades" }],
+      ["Certo. E quem trabalha com você?", { quem_servimos: "Revendas do interior", promessa: "Entrega no dia", cadeiras: "Gerente · Paulo · a operação\nAssistente ·  · as notas" }],
+      ["Você fez o Diagnóstico da Excelência? Se tiver o relatório, toque em Enviar o relatório.", { escopo: "A empresa inteira", dor: "Despesa financeira com nota atrasada", dor_numero: "R$ 1 mil por mês" }, true],
+      ["Padrão está em 22%: é onde mais perde. Qual tarefa mais piora o problema?", {}],
+      ["Anotado. Mais alguma coisa sobre a reunião?", { processo: "Lançar as notas do dia", reuniao_dia: "segunda-feira", reuniao_hora: "8h" }],
+    ];
+    const fake = http.createServer((req, res) => {
+      let corpo = "";
+      req.on("data", (c) => (corpo += c));
+      req.on("end", () => {
+        const b = JSON.parse(corpo);
+        pedidos.push(b);
+        const ultima = b.messages[b.messages.length - 1].content;
+        const vez = b.messages.filter((m) => m.role === "user").length - 2; // a 1ª é a abertura fixa
+        const [msg, campos, pede] = !/ENTREVISTA DO COMEÇAR/.test(b.system[0].text) ? ["(sugestões)", {}] // a rodada aberta depois prepara sugestões
+          : /Encerre/.test(ultima) ? ["Pronto, Eduarda! Com isso, eu e a Aurora entramos no seu time.", {}] : ROTEIRO[vez];
+        const texto = `${msg}\n\n\`\`\`json\n${JSON.stringify({ campos, pedir_diagnostico: !!pede })}\n\`\`\``;
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        const ev = (tipo, d) => res.write(`event: ${tipo}\ndata: ${JSON.stringify({ type: tipo, ...d })}\n\n`);
+        ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: b.model, content: [], stop_reason: null, usage: { input_tokens: 100, output_tokens: 0 } } });
+        ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+        ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: texto } });
+        ev("content_block_stop", { index: 0 });
+        ev("message_delta", { delta: { stop_reason: "end_turn" }, usage: { output_tokens: 40 } });
+        ev("message_stop", {});
+        res.end();
+      });
+    });
+    await new Promise((ok) => fake.listen(0, ok));
+    Object.assign(process.env, { ANTHROPIC_API_KEY: "sk-teste", ANTHROPIC_BASE_URL: `http://localhost:${fake.address().port}` });
+    try {
+      assert.equal((await chama("anon", "GET", "/api/entrevista")).status, 401);
+      // A abertura é fixa (sem chamar a IA) e usa o nome e a empresa.
+      let E = (await chama("e", "GET", "/api/entrevista")).corpo;
+      assert.equal(E.ia, true);
+      assert.equal(E.feito, false);
+      assert.equal(E.mensagens.length, 1);
+      assert.match(E.mensagens[0].texto, /^Oi, Eduarda! Eu sou o Shepherd[\s\S]*o que a Operalog faz\?/);
+      assert.equal(pedidos.length, 0);
+      assert.equal((await chama("e", "GET", "/api/entrevista")).corpo.mensagens.length, 1); // abrir de novo não repete
+      assert.equal((await chama("e", "POST", "/api/entrevista", { texto: "  " })).status, 400);
+
+      E = (await chama("e", "POST", "/api/entrevista", { texto: "a gente distribui gas em seis unidades" })).corpo;
+      assert.equal(E.mensagens.length, 3);
+      assert.equal(E.mensagens[1].papel, "dono");
+      assert.equal(E.assuntos.find((a) => a.id === "empresa").feito, true);
+      assert.equal(E.assuntos.find((a) => a.id === "empresa").resumo, "Operalog");
+      // O Shepherd recebe a conversa (começando por uma mensagem do usuário) e o que já sabe e o que falta.
+      assert.equal(pedidos[0].messages[0].role, "user");
+      assert.equal(pedidos[0].messages[1].role, "assistant");
+      assert.match(pedidos[0].system[0].text, /ENTREVISTA DO COMEÇAR/);
+      assert.equal(pedidos[0].system[0].cache_control.type, "ephemeral");
+      assert.match(pedidos[0].system[1].text, /Como a empresa se chama\? \(empresa\): Operalog/);
+      assert.match(pedidos[0].system[1].text, /Ainda falta[\s\S]*O que a empresa faz/);
+
+      await chama("e", "POST", "/api/entrevista", { texto: "revendas do interior, entrega no dia; o Paulo é gerente" });
+      E = (await chama("e", "POST", "/api/entrevista", { texto: "a empresa toda; perco uns mil por mes com nota atrasada" })).corpo;
+      assert.equal(E.mensagens.at(-1).pede_diagnostico, true);
+      assert.equal(E.assuntos.find((a) => a.id === "equipe").resumo, "2 pessoa(s)");
+
+      // O relatório do Diagnóstico no meio da conversa: o que não é o resultado é recusado.
+      assert.equal((await chama("e", "POST", "/api/entrevista", { diagnostico_relatorio: "um texto qualquer" })).status, 422);
+      E = (await chama("e", "POST", "/api/entrevista", { diagnostico_relatorio: EMAIL_DIAGNOSTICO })).corpo;
+      assert.equal(E.assuntos.find((a) => a.id === "diagnostico").feito, true);
+      assert.match(E.mensagens.at(-2).texto, /^Enviei o relatório do Diagnóstico \(nota 62\/100 · Sincronização\)\.$/);
+      assert.equal(E.mensagens.at(-2).diagnostico, true);
+      assert.match(pedidos.at(-1).messages.at(-1).content, /O portal leu o relatório: Tarefas do dia a dia 30%[\s\S]*Passo a passo 22%/);
+      assert.equal(E.feito, false);
+
+      // A última resposta completa o Começar: o Shepherd ainda perguntou, então o portal pede o encerramento.
+      E = (await chama("e", "POST", "/api/entrevista", { texto: "lancar as notas; reuniao segunda as 8h" })).corpo;
+      assert.equal(E.feito, true);
+      assert.equal(E.falta, 0);
+      assert.match(E.mensagens.at(-1).texto, /^Pronto, Eduarda!/);
+      assert.equal(E.mensagens.at(-1).pede_diagnostico, false);
+      // Preencheu o mesmo cérebro e o mesmo Marco Zero do formulário.
+      const cer = (await chama("e", "GET", "/api/cerebro")).corpo.dados;
+      assert.equal(cer.empresa, "Operalog");
+      assert.match(cer.cadeiras, /Gerente · Paulo/);
+      const m = (await chama("e", "GET", "/api/motor")).corpo;
+      assert.equal(m.marco.feito, true);
+      assert.equal(m.marco.dados.reuniao_dia, "Segunda");
+      assert.equal(m.marco.dados.diagnostico.padrao, 22);
+      assert.equal(m.marco.dados.dor_numero, "R$ 1 mil por mês");
+      assert.ok(m.time.find((t) => t.slug === "aurora-rotina").ativa);
+      assert.equal((await chama("e", "GET", "/api/rodada")).status, 200);
+      // Terminada, a entrevista não continua (corrigir é em Minha empresa).
+      assert.equal((await chama("e", "POST", "/api/entrevista", { texto: "mais uma" })).status, 409);
+    } finally {
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.ANTHROPIC_BASE_URL;
+      fake.close();
+    }
+  });
+
   test("enviar o arquivo do Diagnóstico: lê o PDF e recusa o que não é o resultado", async () => {
     const envia = async (quem, corpo) => {
       const r = await fetch(base + "/api/diagnostico/ler", { method: "POST", headers: { "Content-Type": "application/octet-stream", ...(jar[quem] ? { Cookie: jar[quem] } : {}) }, body: corpo });
@@ -578,13 +683,13 @@ comBanco("API", () => {
       const { mandaLembretes } = await import("../motor.js");
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-08T12:00:00Z")), 0); // terça: nada
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T10:00:00Z")), 0); // segunda, 7h em Brasília: cedo
-      assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T12:00:00Z")), 1); // segunda, 9h: só quem fez o Começar
+      assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T12:00:00Z")), 2); // segunda, 9h: só quem fez o Começar (no formulário ou na entrevista)
       assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-07T13:00:00Z")), 0);
-      assert.deepEqual(emails[0].to, ["motor@teste.com"]);
-      assert.match(emails[0].text, /Bom dia, Rita![\s\S]*https:\/\/p\.exemplo\.com\/rodada/);
+      assert.deepEqual(emails.map((e) => e.to[0]).sort(), ["entrevista@teste.com", "motor@teste.com"]);
+      assert.match(emails.find((e) => e.to[0] === "motor@teste.com").text, /Bom dia, Rita![\s\S]*https:\/\/p\.exemplo\.com\/rodada/);
       // Quarta: a rodada daquela semana ainda não foi fechada, então vai o lembrete.
-      assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-09T13:00:00Z")), 1);
-      assert.match(emails[1].subject, /ainda está aberta/);
+      assert.equal(await mandaLembretes("https://p.exemplo.com", new Date("2026-12-09T13:00:00Z")), 2);
+      assert.match(emails[2].subject, /ainda está aberta/);
     } finally {
       for (const k of ["RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE"]) delete process.env[k];
       fake.close();

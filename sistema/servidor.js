@@ -19,6 +19,7 @@ import {
 } from "./vendas.js";
 import { timingSafeEqual } from "node:crypto";
 import { rotasDoMotor, ovelhaAtiva, mandaLembretes, marcoMd } from "./motor.js";
+import { rotasDaEntrevista } from "./entrevista.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PRODUCAO = process.env.NODE_ENV === "production";
@@ -539,6 +540,7 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
 
 // ---------- O Motor no portal (Começar, o time, a rodada, as pesquisas) ----------
 rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, portalDe });
+rotasDaEntrevista(app, { assincrono });
 
 // ---------- Páginas ----------
 app.use(express.static(join(AQUI, "public"), { index: false, maxAge: PRODUCAO ? "1h" : 0 }));
