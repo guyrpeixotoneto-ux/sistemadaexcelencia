@@ -8,7 +8,8 @@ nada de `client/`, `server/` ou `shared/`) e no visual do site do Cloone.
 
 - **Entrar** com e-mail e senha. **Primeiro acesso** com o e-mail da compra e o
   código de ativação (ele cria a senha). **Esqueceu a senha:** pede um código
-  novo ao suporte e usa o mesmo caminho do primeiro acesso.
+  novo em `/esqueci` (chega por e-mail, com o Resend ligado) ou ao suporte, e usa
+  o mesmo caminho do primeiro acesso.
 - **Painel:** a saudação, os números (agentes instalados, etapas, cérebro,
   materiais), o próximo agente a instalar, o rebanho e a biblioteca.
 - **Cérebro da empresa (Inicialização):** os 6 blocos da entrevista do Shepherd
@@ -71,6 +72,15 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `ANTHROPIC_API_KEY` | liga a aba Conversar. Sem ela, a aba manda o cliente instalar no Claude dele |
 | `CLAUDE_MODEL` | modelo da conversa (padrão `claude-opus-5-5`) |
 | `LIMITE_MENSAGENS_MES` | mensagens por licença por mês na aba Conversar (padrão 300) |
+| `ASAAS_WEBHOOK_TOKEN` | liga a venda pelo Asaas: o mesmo token que você põe no webhook do Asaas |
+| `ASAAS_API_KEY` | chave da API do Asaas (o portal lê o e-mail e o nome do cliente) |
+| `ASAAS_API_URL` | padrão `https://api.asaas.com/v3`; no teste, `https://api-sandbox.asaas.com/v3` |
+| `ASAAS_LINKS` | ids dos links de pagamento do rebanho, separados por vírgula. Vazio: toda venda da conta vira licença |
+| `MESES_AVULSO` | pagamento único: meses de acesso. Vazio: acesso sem prazo |
+| `DIAS_TOLERANCIA` | assinatura: dias além do ciclo antes de travar quem atrasou (padrão 7) |
+| `RESEND_API_KEY` | liga o e-mail pelo Resend |
+| `EMAIL_DE` | remetente, num domínio verificado no Resend. Ex.: `Rebanho do Shepherd <rebanho@cloone.app>` |
+| `PORTAL_URL` | endereço do portal nos links do e-mail (padrão: o endereço que recebeu o pedido) |
 
 ## A conversa com os agentes (aba Conversar)
 
@@ -142,3 +152,37 @@ gere a capa: `pdftoppm -f 1 -l 1 -r 40 -png <pdf> capa` e converta para
 - Webhook do Asaas para criar a licença sozinha na compra (hoje é manual, pela
   tela de Licenças ou pelo script).
 - E-mail automático com o código de ativação e para "Esqueceu sua senha?".
+
+## Venda pelo Asaas e e-mail pelo Resend
+
+Com as variáveis ligadas, a venda anda sozinha:
+
+1. O cliente paga no link de pagamento do Asaas (pagamento único ou assinatura).
+2. O Asaas avisa o portal em `POST /api/asaas/webhook`.
+3. O portal lê o cliente na API do Asaas, cria a licença com o e-mail dele e
+   o Resend manda o link `/ativar` e o código de ativação.
+
+| Aviso do Asaas | O que o portal faz |
+|---|---|
+| `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED` | cria a licença e manda o código (no cartão chegam os dois: vale o primeiro). Se o e-mail já tem licença ativada, só estende o prazo |
+| `PAYMENT_REFUNDED`, contestação aberta | suspende a licença e derruba as sessões |
+| `PAYMENT_CHARGEBACK_REVERSAL` | reativa |
+| os outros | registra e ignora |
+
+**Prazo do acesso.** Na assinatura, cada pagamento dá um ciclo a partir do
+vencimento, mais `DIAS_TOLERANCIA`. Quem cancela perde o acesso quando o
+prazo acaba. No pagamento único, `MESES_AVULSO` (vazio: para sempre).
+
+**Esqueceu a senha.** Com o e-mail ligado, o cliente pede o código novo em
+`/esqueci` e ele chega por e-mail. Na tela Licenças, "Criar" e "Novo código"
+também mandam o e-mail. A mesma tela mostra os últimos avisos do Asaas e o que
+o portal fez com cada um.
+
+**Ligar.**
+1. Resend: verifique o domínio do remetente e crie uma API key.
+2. Asaas: em Integrações › Webhooks, crie um webhook com a URL
+   `https://<portal>/api/asaas/webhook`, um token seu (o mesmo de
+   `ASAAS_WEBHOOK_TOKEN`) e os eventos de cobrança. Crie também uma chave de API.
+3. Ponha as variáveis nos Segredos do Replit e publique de novo.
+4. Faça uma compra de teste no sandbox (`ASAAS_API_URL` do sandbox) antes de
+   apontar para a conta de produção.

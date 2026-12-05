@@ -71,7 +71,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -188,6 +188,79 @@ comBanco("API", () => {
     assert.equal((await chama("y", "POST", "/api/ativar", { email: "novo@teste.com", codigo: "minha-chave-2026", senha: "outra-senha-99" })).status, 400);
     delete process.env.CODIGO_ADMIN;
     process.env.ADMIN_EMAILS = "dono@teste.com";
+  });
+
+  test("venda pelo Asaas cria a licença e o Resend manda o código", async () => {
+    const http = await import("node:http");
+    const emails = [];
+    const clientes = { cus_1: { email: "Comprador@Teste.com", name: "Bia Lima", company: "Operalog" }, cus_2: { email: "assina@teste.com", name: "Caio" } };
+    const fake = http.createServer((req, res) => {
+      let corpo = "";
+      req.on("data", (c) => (corpo += c));
+      req.on("end", () => {
+        res.setHeader("Content-Type", "application/json");
+        if (req.url === "/emails") { emails.push({ auth: req.headers.authorization, ...JSON.parse(corpo) }); return res.end('{"id":"em_1"}'); }
+        const m = req.url.match(/^\/v3\/customers\/(\w+)$/);
+        if (m) { assert.equal(req.headers.access_token, "chave-asaas"); return res.end(JSON.stringify(clientes[m[1]])); }
+        if (req.url === "/v3/subscriptions/sub_1") return res.end('{"id":"sub_1","cycle":"MONTHLY"}');
+        res.statusCode = 404; res.end("{}");
+      });
+    });
+    await new Promise((ok) => fake.listen(0, ok));
+    const url = `http://localhost:${fake.address().port}`;
+    Object.assign(process.env, { ASAAS_WEBHOOK_TOKEN: "tok-secreto", ASAAS_API_KEY: "chave-asaas", ASAAS_API_URL: url + "/v3", ASAAS_LINKS: "lnk_rebanho",
+      RESEND_API_KEY: "re_teste", RESEND_API_URL: url, EMAIL_DE: "Rebanho <rebanho@exemplo.com>", PORTAL_URL: "https://portal.exemplo.com" });
+    const aviso = (token, corpo) => fetch(base + "/api/asaas/webhook", { method: "POST", headers: { "Content-Type": "application/json", "asaas-access-token": token }, body: JSON.stringify(corpo) });
+    try {
+      const pag = { id: "pay_1", customer: "cus_1", paymentLink: "lnk_rebanho", dueDate: "2026-12-05" };
+      assert.equal((await aviso("errado", { id: "evt_0", event: "PAYMENT_CONFIRMED", payment: pag })).status, 401);
+      // Venda de outro produto: registrada e ignorada.
+      assert.equal((await aviso("tok-secreto", { id: "evt_x", event: "PAYMENT_CONFIRMED", payment: { ...pag, id: "pay_x", paymentLink: "lnk_outro" } })).status, 200);
+      assert.equal(emails.length, 0);
+      // Pagamento único: licença sem validade e e-mail com o código.
+      assert.equal((await aviso("tok-secreto", { id: "evt_1", event: "PAYMENT_CONFIRMED", payment: pag })).status, 200);
+      assert.equal(emails.length, 1);
+      assert.equal(emails[0].auth, "Bearer re_teste");
+      assert.deepEqual(emails[0].to, ["comprador@teste.com"]);
+      assert.match(emails[0].text, /https:\/\/portal\.exemplo\.com\/ativar/);
+      const codigo = emails[0].text.match(/o código ([A-Z0-9]{4}-[A-Z0-9]{4})/)[1];
+      // O mesmo pagamento chega de novo (RECEIVED) e o mesmo evento é reenviado: nada muda.
+      await aviso("tok-secreto", { id: "evt_2", event: "PAYMENT_RECEIVED", payment: pag });
+      assert.equal((await (await aviso("tok-secreto", { id: "evt_1", event: "PAYMENT_CONFIRMED", payment: pag })).json()).repetido, true);
+      assert.equal(emails.length, 1);
+      assert.equal((await chama("v", "POST", "/api/ativar", { email: "comprador@teste.com", codigo, senha: "senha-da-bia-1" })).status, 200);
+      assert.equal((await chama("v", "GET", "/api/eu")).corpo.empresa, "Operalog");
+      // Estorno suspende; a contestação desfeita reativa.
+      await aviso("tok-secreto", { id: "evt_3", event: "PAYMENT_REFUNDED", payment: pag });
+      assert.equal((await chama("v", "GET", "/api/eu")).status, 401);
+      await aviso("tok-secreto", { id: "evt_4", event: "PAYMENT_CHARGEBACK_REVERSAL", payment: pag });
+      assert.equal((await chama("v", "POST", "/api/entrar", { email: "comprador@teste.com", senha: "senha-da-bia-1" })).status, 200);
+      // Assinatura mensal: validade = vencimento + 1 mês + 7 dias de tolerância; a renovação estende sem novo e-mail.
+      const ass = { id: "pay_10", customer: "cus_2", paymentLink: "lnk_rebanho", subscription: "sub_1", dueDate: "2026-12-05" };
+      await aviso("tok-secreto", { id: "evt_10", event: "PAYMENT_CONFIRMED", payment: ass });
+      assert.equal(emails.length, 2);
+      const lista = async () => (await chama("d", "GET", "/api/admin/licencas")).corpo;
+      const valida = async () => (await lista()).licencas.find((x) => x.email === "assina@teste.com").validade.slice(0, 10);
+      assert.equal(await valida(), "2027-01-12");
+      await aviso("tok-secreto", { id: "evt_11", event: "PAYMENT_CONFIRMED", payment: { ...ass, id: "pay_11", paymentLink: null, dueDate: "2027-01-05" } });
+      assert.equal(await valida(), "2027-02-12");
+      assert.equal(emails.length, 3); // ainda não ativou: o código vai de novo
+      const l = await lista();
+      assert.equal(l.vendas.asaas, true);
+      assert.match(l.vendas.eventos.find((e) => e.evento === "PAYMENT_CONFIRMED" && e.email === "comprador@teste.com").resultado, /licença criada; e-mail enviado/);
+      // Esqueci a senha: o código novo chega por e-mail; e-mail desconhecido recebe a mesma resposta.
+      const r1 = await chama("anon", "POST", "/api/esqueci", { email: "comprador@teste.com" });
+      const r2 = await chama("anon", "POST", "/api/esqueci", { email: "ninguem@teste.com" });
+      assert.equal(r1.status, 200);
+      assert.deepEqual(r1.corpo, r2.corpo);
+      assert.equal(emails.length, 4);
+      assert.match(emails[3].subject, /senha nova/);
+    } finally {
+      for (const k of ["ASAAS_WEBHOOK_TOKEN", "ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_LINKS", "RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE", "PORTAL_URL"]) delete process.env[k];
+      fake.close();
+    }
+    assert.equal((await chama("anon", "POST", "/api/esqueci", { email: "comprador@teste.com" })).status, 503);
+    assert.equal((await aviso("tok-secreto", { id: "evt_99", event: "PAYMENT_CONFIRMED" })).status, 404);
   });
 
   test("pedido de outra origem é recusado", async () => {

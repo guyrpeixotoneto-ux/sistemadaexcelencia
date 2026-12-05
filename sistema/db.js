@@ -64,5 +64,16 @@ export async function criaSchema() {
       criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS mensagens_conversa ON mensagens(conversa_id, id);
+    ALTER TABLE licencas ADD COLUMN IF NOT EXISTS asaas_cliente TEXT;
+    ALTER TABLE licencas ADD COLUMN IF NOT EXISTS asaas_assinatura TEXT;
+    CREATE TABLE IF NOT EXISTS asaas_eventos (
+      id          TEXT PRIMARY KEY,
+      evento      TEXT NOT NULL,
+      pagamento   TEXT,
+      licenca_id  INTEGER REFERENCES licencas(id) ON DELETE SET NULL,
+      resultado   TEXT NOT NULL DEFAULT '',
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS asaas_eventos_pagamento ON asaas_eventos(pagamento);
   `);
 }

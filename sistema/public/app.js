@@ -130,9 +130,13 @@ function telaLogin(p) {
   else form = `
     <span class="kick">Recuperar acesso</span>
     <h2>Esqueceu sua senha?</h2>
-    <p class="sub">Peça um código novo ao suporte${estado.eu?.suporte ? ` (<a href="mailto:${esc(estado.eu.suporte)}">${esc(estado.eu.suporte)}</a>)` : ""}, informando o e-mail da compra. Com o código em mãos, crie a senha nova em “Ativar minha licença”: é o mesmo caminho do primeiro acesso.</p>
-    <a class="btn" href="/ativar" data-ir>Já tenho o código novo ${I.seta}</a>
-    <div class="login-links"><a href="/entrar" data-ir>Voltar para entrar</a></div>`;
+    <p class="sub">Digite o e-mail da compra. Mandamos um código novo para ele; com o código, você cria a senha nova em “Ativar minha licença”.</p>
+    <div id="msg"></div>
+    <form id="f" novalidate>
+      <label class="campo"><span>E-mail da compra</span><input name="email" type="email" autocomplete="email" required autofocus></label>
+      <button class="btn" type="submit">Mandar código ${I.seta}</button>
+    </form>
+    <div class="login-links"><a href="/ativar" data-ir>Já tenho o código</a><a href="/entrar" data-ir>Voltar para entrar</a></div>`;
   app.innerHTML = `<div class="login">${arte}<div class="login-form"><div style="max-width:420px;width:100%">${form}
     <p class="rodape-login">Rebanho do Shepherd ${esc(estado.eu?.versao || "v1.1")} · Método da Excelência · Cloone</p></div></div></div>`;
   const f = $("#f");
@@ -143,6 +147,15 @@ function telaLogin(p) {
     const msg = $("#msg");
     if (p === "/ativar" && d.senha !== d.senha2) { msg.innerHTML = `<div class="erro">As duas senhas não são iguais.</div>`; return; }
     const b = $("button[type=submit]", f); b.disabled = true;
+    if (p === "/esqueci") {
+      try {
+        const r = await api("/api/esqueci", { method: "POST", body: d });
+        msg.innerHTML = `<div class="ok">${esc(r.mensagem)}</div>`;
+        b.textContent = "Código pedido";
+        $(".login-links a").outerHTML = `<a class="btn sec" href="/ativar" data-ir>Já chegou: criar a senha nova</a>`;
+      } catch (err) { msg.innerHTML = `<div class="erro">${esc(err.message)}</div>`; b.disabled = false; }
+      return;
+    }
     try {
       await api(p === "/entrar" ? "/api/entrar" : "/api/ativar", { method: "POST", body: d });
       estado.eu = await api("/api/eu");
@@ -898,7 +911,8 @@ async function telaAdmin() {
   const d = await api("/api/admin/licencas");
   const data = (x) => (x ? new Date(x).toLocaleDateString("pt-BR") : "—");
   casca(`<section class="heroi"><div class="kick">Administração</div><h1>Licenças<br><span>do rebanho.</span></h1>
-    <p>Crie a licença com o e-mail da compra e mande o código de ativação ao cliente junto com o link do portal. O código vale 14 dias. Para trocar uma senha esquecida, gere um código novo.</p></section>
+    <p>${d.vendas.asaas ? "Quem compra pelo Asaas recebe a licença e o código por e-mail, sem você fazer nada. " : ""}${d.vendas.email ? "Ao criar uma licença ou gerar um código novo aqui, o código também vai por e-mail ao cliente." : "Crie a licença com o e-mail da compra e mande o código de ativação ao cliente junto com o link do portal."} O código vale 14 dias.</p>
+    <div class="lista-ovelhas" style="margin-top:14px"><span class="selo ${d.vendas.asaas ? "verde" : "cinza"}">Venda pelo Asaas ${d.vendas.asaas ? "ligada" : "desligada"}</span><span class="selo ${d.vendas.email ? "verde" : "cinza"}">E-mail pelo Resend ${d.vendas.email ? "ligado" : "desligado"}</span></div></section>
     <form class="cartao" id="nova-lic" style="margin-bottom:18px"><span class="kick">Nova licença</span>
       <div class="form-linha" style="margin-top:12px">
         <label class="campo"><span>E-mail da compra</span><input name="email" type="email" required></label>
@@ -909,11 +923,18 @@ async function telaAdmin() {
       </div><div id="codigo-novo"></div></form>
     <div class="cartao" style="overflow-x:auto"><table class="tabela"><thead><tr><th>Cliente</th><th>Empresa</th><th>Situação</th><th>Instalação</th><th>Validade</th><th>Último acesso</th><th></th></tr></thead><tbody>
     ${d.licencas.map((l) => `<tr><td><b>${esc(l.nome || "—")}</b><br><small>${esc(l.email)}</small></td><td>${esc(l.empresa || "—")}</td>
-      <td>${!l.ativa ? '<span class="selo cinza">Suspensa</span>' : l.ativada ? '<span class="selo verde">Ativa</span>' : '<span class="selo ambar">Aguardando ativação</span>'}${l.codigo_pendente ? '<br><small>código pendente</small>' : ""}</td>
+      <td>${l.asaas ? '<small>Asaas</small><br>' : ""}${!l.ativa ? '<span class="selo cinza">Suspensa</span>' : l.ativada ? '<span class="selo verde">Ativa</span>' : '<span class="selo ambar">Aguardando ativação</span>'}${l.codigo_pendente ? '<br><small>código pendente</small>' : ""}</td>
       <td>${l.etapas}/${d.total_etapas}</td><td>${data(l.validade)}</td><td>${data(l.ultimo_acesso)}</td>
       <td style="white-space:nowrap"><button class="btn fantasma peq" data-editar="${l.id}" data-nome="${esc(l.nome)}" data-empresa="${esc(l.empresa)}">Editar</button> <button class="btn sec peq" data-cod="${l.id}">Novo código</button> <button class="btn fantasma peq" data-ativa="${l.id}" data-v="${l.ativa ? "0" : "1"}">${l.ativa ? "Suspender" : "Reativar"}</button></td></tr>`).join("")}
-    </tbody></table></div>`, "admin");
-  const mostra = (r) => { $("#codigo-novo").innerHTML = `<div class="ok" style="margin:14px 0 0">Código de ativação de <b>${esc(r.email)}</b>:<br><span class="codigo-gerado">${esc(r.codigo)}</span><br>Ele aparece só agora. Mande ao cliente com o link ${esc(location.origin)}/ativar</div>`; };
+    </tbody></table></div>
+    ${d.vendas.asaas || d.vendas.eventos.length ? `<div class="cartao" style="margin-top:18px;overflow-x:auto"><span class="kick">Últimos avisos do Asaas</span>
+      ${d.vendas.eventos.length ? `<table class="tabela" style="margin-top:10px"><thead><tr><th>Quando</th><th>Evento</th><th>Cliente</th><th>O que o portal fez</th></tr></thead><tbody>
+      ${d.vendas.eventos.map((e) => `<tr><td>${new Date(e.criado_em).toLocaleString("pt-BR")}</td><td><small>${esc(e.evento)}</small></td><td>${esc(e.email || "—")}</td><td>${esc(e.resultado)}</td></tr>`).join("")}
+      </tbody></table>` : `<p class="apagado" style="margin:10px 0 0">Nenhum aviso ainda. Assim que o Asaas mandar o primeiro, ele aparece aqui.</p>`}</div>` : ""}`, "admin");
+  const mostra = (r) => {
+    const foi = r.envio === "e-mail enviado";
+    $("#codigo-novo").innerHTML = `<div class="ok" style="margin:14px 0 0">${foi ? `Enviamos o código por e-mail para <b>${esc(r.email)}</b>. Se precisar, ele está aqui` : `Código de ativação de <b>${esc(r.email)}</b>`}:<br><span class="codigo-gerado">${esc(r.codigo)}</span><br>${foi ? "Ele aparece só agora." : `Ele aparece só agora. Mande ao cliente com o link ${esc(location.origin)}/ativar`}${r.envio && r.envio.startsWith("e-mail falhou") ? `<br><b>O e-mail não saiu:</b> ${esc(r.envio.slice(15))}` : ""}</div>`;
+  };
   $("#nova-lic").addEventListener("submit", async (e) => {
     e.preventDefault();
     try { const r = await api("/api/admin/licencas", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); await telaAdmin(); mostra(r); }
