@@ -269,6 +269,30 @@ comBanco("API", () => {
     assert.equal((await chama("c", "POST", "/api/entrar", { email: "cliente@teste.com", senha: "senha-boa-123" })).status, 200);
   });
 
+  test("o site: na raiz para quem não entrou, o painel para quem entrou, e os links dos Segredos", async () => {
+    process.env.SITE_LINK_ESSENCIAL = "https://www.asaas.com/c/ess-mes";
+    process.env.SITE_LINK_ESSENCIAL_ANUAL = "https://www.asaas.com/c/ess-ano";
+    process.env.SITE_CONTATO = 'https://wa.me/5500000000000?text=Oi"x';
+    try {
+      const site = await fetch(base + "/");
+      const html = await site.text();
+      assert.equal(site.status, 200);
+      assert.match(html, /Veja funcionando/);
+      assert.match(html, /href="https:\/\/www\.asaas\.com\/c\/ess-mes" data-href-mes="https:\/\/www\.asaas\.com\/c\/ess-mes" data-href-ano="https:\/\/www\.asaas\.com\/c\/ess-ano"/);
+      assert.match(html, /Oi&quot;x/); // o link do contato não quebra o atributo
+      assert.doesNotMatch(html, /\{\{[A-Z_]+\}\}/);
+      // Sem link do Crescimento, o botão vai para o contato.
+      assert.match(html, /href="https:\/\/wa\.me\/5500000000000\?text=Oi&quot;x" data-href-mes="https:\/\/wa\.me/);
+      assert.match(await (await fetch(base + "/site")).text(), /Uma semana do rebanho/);
+      // Com o cookie da sessão, a raiz é o portal.
+      const app = await fetch(base + "/", { headers: { cookie: "rebanho_sessao=qualquer" } });
+      assert.doesNotMatch(await app.text(), /Veja funcionando/);
+      assert.equal((await fetch(base + "/entrar")).status, 200);
+    } finally {
+      for (const k of ["SITE_LINK_ESSENCIAL", "SITE_LINK_ESSENCIAL_ANUAL", "SITE_CONTATO"]) delete process.env[k];
+    }
+  });
+
   test("sem sessão, nada de conteúdo nem download", async () => {
     assert.equal((await chama("anon", "GET", "/api/rebanho")).status, 401);
     assert.equal((await chama("anon", "GET", "/baixar/material/01")).status, 401);

@@ -23,6 +23,7 @@ import { rotasDoMotor, ovelhaAtiva, mandaLembretes, marcoMd, contextoDaConversa 
 import { rotasDaEntrevista } from "./entrevista.js";
 import { rotasDoPlano } from "./plano.js";
 import { rotasDosCiclos } from "./ciclos.js";
+import { rotasDoSite } from "./site.js";
 import { jornadaDe, funil } from "./jornada.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -605,6 +606,7 @@ rotasDosCiclos(app, { assincrono });
 // ---------- Páginas ----------
 app.use(express.static(join(AQUI, "public"), { index: false, maxAge: PRODUCAO ? "1h" : 0 }));
 app.get("/saude", (_req, res) => res.json({ ok: true }));
+rotasDoSite(app);
 app.use("/api", (_req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
 app.get(/^\/(?!baixar\/).*/, (_req, res) => res.sendFile(join(AQUI, "public", "index.html")));
 
