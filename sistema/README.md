@@ -229,6 +229,7 @@ repositório (`materiais/` e `arquivos/`), então o servidor não precisa de Pyt
 | `db.js` | Postgres e o schema |
 | `ia.js` | a conversa e as entregas da rodada pela API do Claude |
 | `acoes.js` | as ações do plano no dia a dia: o prazo, a marca de feito e o atraso |
+| `dependencias.js` | o que o método diz de cada engrenagem, com a fonte (livro e skills): o Critério de Engate literal, as partes, o tipo de regra, o sinal de manutenção e as dependências em três classes (para começar, para o critério, de desempenho). A `LIBERA` e os prompts saem daqui |
 | `plano.js` | o Plano da Excelência: as partes das ovelhas, o plano de 13 semanas, o ajuste e a aprovação |
 | `ciclos.js` | recomeçar do zero, guardando o ciclo anterior |
 | `entrevista.js` | o Começar em conversa: a entrevista do Shepherd, que preenche o cérebro e o Marco Zero |

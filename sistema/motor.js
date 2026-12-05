@@ -9,6 +9,7 @@ import { exige, limita } from "./auth.js";
 import { iaLigada, entregaDaRodada, sugestoesDaRodada, tentaDeNovo } from "./ia.js";
 import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
+import { criterioMd } from "./dependencias.js";
 import { leDiagnostico } from "./diagnostico.js";
 import { comEstado, marcaAcao, estadoDaResposta, hojeSP, naData } from "./acoes.js";
 import { textoDoArquivo, arrumaTexto } from "./arquivoDiagnostico.js";
@@ -263,7 +264,7 @@ export async function preparaSugestoes({ C, licenca, rodada, marco, cerebroMd })
 ${ps.map((p) => `- id "${p.id}": ${p.texto}${p.tipo === "opcoes" ? `\n  Opções: ${p.opcoes.map((o) => `"${o.replace("…", "")}"`).join(", ")}` : ""}${p.ajuda ? `\n  (o que o dono vê de ajuda: ${p.ajuda})` : ""}`).join("\n")}
 
 ## O que a sua parte precisa deixar pronto (o critério para liberar a próxima ovelha)
-${LIBERA[slug]}
+${criterioMd(slug)}
 
 Escreva agora as sugestões. Pule só a pergunta em que você não teria nada concreto a sugerir sem inventar.`;
     sugestoesDaRodada({ agente: a, empresa, contexto, mensagem })
@@ -350,7 +351,7 @@ ${planoMd(slug)}${pr ? "Na sua entrega, ajude o dono a fazer as suas ações des
 ${antes.length ? antes.map((e) => `--- ${dataBR(isoData(e.criado_em))}\n${e.texto.slice(0, 3000)}`).join("\n\n") : "Nenhuma: esta é a primeira."}
 
 ## O critério para liberar a próxima ovelha (o Critério de Engate da sua parte)
-${LIBERA[slug]}
+${criterioMd(slug)}
 
 Faça agora a sua entrega da semana.`;
     try {

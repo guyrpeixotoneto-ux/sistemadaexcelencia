@@ -101,6 +101,52 @@ describe("conteúdo", () => {
     assert.deepEqual(["Feito", "Em parte: metade", "Não feito: faltou", "Sim"].map(estadoDaResposta), ["feito", "em_parte", "nao", null]);
   });
 
+  test("os critérios de engate são os do livro, literais, com as partes e a fonte", async () => {
+    const { ENGRENAGENS, ENGRENAGEM, DEPENDENCIAS, TIPOS, dependenciasDe, faltaPara, criterioMd } = await import("../dependencias.js");
+    const { ORDEM, LIBERA } = await import("../perguntas.js");
+    assert.deepEqual(ENGRENAGENS.map((e) => e.slug), ORDEM);
+    const fs = await import("node:fs/promises");
+    const livro = await fs.readFile(new URL("../../livro/texto.md", import.meta.url), "utf8").catch(() => null);
+    const linhas = livro?.split("\n");
+    const sem = (t) => t.replace(/\*/g, "");
+    for (const e of ENGRENAGENS) {
+      assert.ok(TIPOS[e.tipo], `${e.slug}: tipo`);
+      assert.ok(e.partes.length >= 2 && e.partes.every((p) => p.id && p.texto && ["dado", "ia"].includes(p.confere)), `${e.slug}: partes`);
+      const l = Number(e.fonte.match(/^livro l\.(\d+)/)[1]);
+      if (linhas) assert.equal(sem(linhas[l - 1]), `Critério de Engate — só avance quando: ${e.criterio}`, `${e.slug}: o texto do livro na linha ${l}`);
+      if (e.slug !== "shepherd") assert.equal(LIBERA[e.slug], e.simples);
+      assert.match(criterioMd(e.slug), /literal: "Só avance quando: /);
+    }
+    // As partes que a versão simples tinha perdido estão de volta.
+    assert.match(LIBERA["mimosa-equipe"], /alerta, ele já virou ação com responsável e prazo/);
+    assert.match(LIBERA["lupita-auditoria"], /prioridade/);
+    assert.match(LIBERA["lupita-auditoria"], /com quem confere já definido/);
+    assert.match(LIBERA["estrela-meta"], /comparando com o esperado para o período/);
+    assert.match(LIBERA["clara-cliente"], /deixou contato/);
+    // Dependências: toda linha tem fonte, aponta para engrenagens que existem e usa uma classe conhecida.
+    for (const d of DEPENDENCIAS) {
+      assert.ok(["comecar", "criterio", "desempenho"].includes(d.classe));
+      assert.ok(d.fonte, "fonte");
+      assert.ok(d.para === "*" || ENGRENAGEM[d.para], d.para);
+      if (d.classe === "desempenho") assert.ok(ENGRENAGEM[d.de] && d.o_que);
+      else assert.ok(/^(cerebro|marco_zero|mapa_de_cargos|padrao_aprovado|auditor_definido|criterio:[a-z-]+)$/.test(d.precisa), d.precisa);
+      if (d.precisa?.startsWith("criterio:")) assert.ok(ENGRENAGEM[d.precisa.slice(9)]);
+    }
+    // Para começar: todas pedem cérebro e Marco Zero; a Aurora, o mapa de cargos; a Lupita, um padrão aprovado.
+    assert.deepEqual(dependenciasDe("aurora-rotina", "comecar").map((d) => d.precisa), ["cerebro", "marco_zero", "mapa_de_cargos"]);
+    assert.deepEqual(dependenciasDe("lupita-auditoria", "comecar").map((d) => d.precisa), ["cerebro", "marco_zero", "padrao_aprovado"]);
+    assert.deepEqual(dependenciasDe("clara-cliente", "comecar").map((d) => d.precisa), ["cerebro", "marco_zero"]);
+    assert.equal(dependenciasDe("shepherd", "comecar").length, 0);
+    // Para o critério: a Estrela, as seis anteriores (o Teste da Ordem); a Lupita, quem audita definido.
+    assert.equal(dependenciasDe("estrela-meta", "criterio").length, 6);
+    assert.deepEqual(faltaPara("estrela-meta", "criterio", ["criterio:aurora-rotina", "criterio:mimosa-equipe"]).map((d) => d.precisa),
+      ["criterio:clara-cliente", "criterio:firmina-acoes", "criterio:dolly-padrao", "criterio:lupita-auditoria"]);
+    assert.deepEqual(faltaPara("lupita-auditoria", "criterio", ["auditor_definido"]), []);
+    // As de desempenho nunca bloqueiam: não aparecem em "comecar" nem em "criterio".
+    assert.ok(dependenciasDe("firmina-acoes", "comecar").every((d) => d.classe === "comecar"));
+    assert.ok(dependenciasDe("firmina-acoes", "desempenho").length >= 4);
+  });
+
   test("seis etapas de instalação por agente", () => {
     for (const a of C.agentes) assert.equal(etapas(a).length, 6);
   });

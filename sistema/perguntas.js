@@ -6,6 +6,8 @@
 // tipo: "opcoes" (um clique; a opção que termina em "…" pede um detalhe) ou "texto".
 // prova: depois da resposta, pergunta se o dono viu, ouviu contar ou tem prova.
 
+import { ENGRENAGENS } from "./dependencias.js";
+
 export const ORDEM = ["shepherd", "aurora-rotina", "mimosa-equipe", "clara-cliente", "firmina-acoes", "dolly-padrao", "lupita-auditoria", "estrela-meta"];
 
 // As semanas do Plano de 90 dias: só um ritmo sugerido. Quem manda é o Critério de Engate.
@@ -13,16 +15,9 @@ export const SEMANA_SUGERIDA = {
   shepherd: 0, "aurora-rotina": 1, "mimosa-equipe": 3, "clara-cliente": 5, "firmina-acoes": 7, "dolly-padrao": 9, "lupita-auditoria": 11, "estrela-meta": 13,
 };
 
-// O que libera a próxima ovelha, em palavras simples (o Critério de Engate do livro).
-export const LIBERA = {
-  "aurora-rotina": "Pelo menos 8 de cada 10 tarefas feitas no horário e com prova, sem falhar nenhuma das que não podem falhar, por duas semanas seguidas e sem você precisar lembrar ninguém.",
-  "mimosa-equipe": "Toda tarefa importante com um responsável com nome; a equipe ouvida, com a resposta devolvida e a próxima escuta marcada; e qualquer problema que apareceu com alguém resolvendo.",
-  "clara-cliente": "Pelo menos 30 respostas de clientes em duas semanas, com os motivos; as reclamações juntadas por assunto; e cada reclamação que pedia conserto com responsável, prazo e resposta ao cliente.",
-  "firmina-acoes": "Tudo o que foi combinado numa lista só, cada item com responsável, prazo e a causa do problema; a cobrança feita nas duas semanas; e cada item dado como feito com prova e uma data para conferir se resolveu.",
-  "dolly-padrao": "O passo a passo sendo usado no dia a dia; alguém novo conseguiu fazer só com ele, e o que confundiu foi corrigido; e duas pessoas, olhando o mesmo trabalho, chegaram à mesma conclusão.",
-  "lupita-auditoria": "Pelo menos duas conferências nos dias marcados; cada coisa que tirou 0 ou 1 virou tarefa com responsável e prazo; e o que já foi corrigido foi conferido de novo.",
-  "estrela-meta": "O número anotado todo dia a partir do caixa, do sistema ou da planilha; você sabe hoje se, nesse ritmo, bate a meta; e cada meta tem ao lado a tarefa que mais ajuda a movê-la.",
-};
+// O que libera a próxima ovelha, em palavras simples: o Critério de Engate do livro, sem tirar nenhuma parte.
+// O texto literal, as partes e a fonte ficam em dependencias.js.
+export const LIBERA = Object.fromEntries(ENGRENAGENS.filter((e) => e.slug !== "shepherd").map((e) => [e.slug, e.simples]));
 
 const SIM_NAO_QUAL = ["Não", "Sim, qual…"];
 

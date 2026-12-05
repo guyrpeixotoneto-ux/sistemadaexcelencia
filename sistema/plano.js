@@ -7,7 +7,7 @@ import { exige, limita } from "./auth.js";
 import { iaLigada, parteDoPlano, planoDoShepherd, tentaDeNovo } from "./ia.js";
 import { emailLigado, avisaDono } from "./vendas.js";
 import { leMarco, marcoMd, segundaDe } from "./motor.js";
-import { LIBERA } from "./perguntas.js";
+import { criterioMd } from "./dependencias.js";
 import { comEstado, marcaAcao, hojeSP as hojeAcoes, naData } from "./acoes.js";
 
 export const SEMANAS = 13;
@@ -107,7 +107,7 @@ export function rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd, portalD
         const r = await tentaDeNovo(async () => {
           const r = await parteDoPlano({
             agente: a, empresa, contexto,
-            mensagem: `O Shepherd está montando o Plano da Excelência e pediu a sua parte: ${f.de === f.ate ? `a semana ${f.de}` : `as semanas ${f.de} a ${f.ate}`} dos 90 dias.${antes.length ? ` Antes de você entram ${antes.join(", ")}, que continuam rodando.` : " Você é a primeira."}\n\n## O calendário das suas semanas\n${calendario(inicio, f.de, f.ate)}\n\n## Quando a sua parte pegou (para liberar a próxima ovelha)\n${LIBERA[f.ovelha]}\n\nEscreva agora a sua parte.`,
+            mensagem: `O Shepherd está montando o Plano da Excelência e pediu a sua parte: ${f.de === f.ate ? `a semana ${f.de}` : `as semanas ${f.de} a ${f.ate}`} dos 90 dias.${antes.length ? ` Antes de você entram ${antes.join(", ")}, que continuam rodando.` : " Você é a primeira."}\n\n## O calendário das suas semanas\n${calendario(inicio, f.de, f.ate)}\n\n## Quando a sua parte pegou (para liberar a próxima ovelha)\n${criterioMd(f.ovelha)}\n\nEscreva agora a sua parte.`,
           });
           entrada += r.entrada; saida += r.saida;
           if (!Array.isArray(r.json?.semanas)) throw new Error("sem json");
