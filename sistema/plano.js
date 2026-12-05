@@ -1,0 +1,231 @@
+// O Plano da Excelência: os 90 dias, semana a semana, montados pelo Shepherd depois do Começar.
+// O Shepherd consulta as ovelhas dos 90 dias ao mesmo tempo (cada uma escreve a sua parte) e costura
+// um plano só. O dono aprova ou ajusta conversando com ele. As datas são previsões: a próxima
+// ovelha só entra quando a anterior pegou (o Critério de Engate do livro).
+import { q } from "./db.js";
+import { exige, limita } from "./auth.js";
+import { iaLigada, parteDoPlano, planoDoShepherd } from "./ia.js";
+import { leMarco, marcoMd, segundaDe } from "./motor.js";
+import { LIBERA } from "./perguntas.js";
+
+export const SEMANAS = 13;
+// A ordem do livro: Aurora, Mimosa, e a Clara começa no fim. As outras ficam para depois dos 90 dias.
+export const FASES = [
+  { ovelha: "aurora-rotina", de: 1, ate: 4 },
+  { ovelha: "mimosa-equipe", de: 5, ate: 8 },
+  { ovelha: "clara-cliente", de: 9, ate: 13 },
+];
+export const DEPOIS = ["firmina-acoes", "dolly-padrao", "lupita-auditoria", "estrela-meta"];
+const PRESO_MS = 10 * 60e3; // preparando há mais que isso: deu errado no meio
+const MAX_CONVERSA = 60;
+
+const hojeSP = (agora = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
+const somaDias = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const isoDe = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+// A semana 1 é a semana de hoje, se ainda dá tempo (segunda a quarta); senão, a próxima.
+export function inicioDoPlano(agora = new Date()) {
+  const seg = segundaDe(agora);
+  const dias = Math.round((Date.parse(hojeSP(agora)) - Date.parse(seg)) / 864e5);
+  return dias <= 2 ? seg : somaDias(seg, 7);
+}
+export const semanaDoPlano = (inicio, agora = new Date()) => Math.floor((Date.parse(hojeSP(agora)) - Date.parse(inicio)) / (7 * 864e5)) + 1;
+
+const calendario = (inicio, de, ate) => {
+  const l = [];
+  for (let n = de; n <= ate; n++) {
+    const s = somaDias(inicio, 7 * (n - 1));
+    l.push(`- Semana ${n}: de ${ddmm(s)} a ${ddmm(somaDias(s, 6))} (segunda ${ddmm(s)}, quarta ${ddmm(somaDias(s, 2))}, sexta ${ddmm(somaDias(s, 4))})`);
+  }
+  return l.join("\n");
+};
+
+// O que a IA devolveu vira um plano com as 13 semanas, a ovelha de cada fase e as datas.
+export function normalizaPlano(p, inicio) {
+  const lista = Array.isArray(p?.semanas) ? p.semanas : [];
+  const semanas = [];
+  for (let n = 1; n <= SEMANAS; n++) {
+    const w = lista.find((x) => Number(x?.semana) === n) || {};
+    const acoes = (Array.isArray(w.acoes) ? w.acoes : [])
+      .map((a) => ({ texto: str(a?.texto, 400), quem: str(a?.quem, 120), ate: str(a?.ate, 80), prova: str(a?.prova, 240) }))
+      .filter((a) => a.texto).slice(0, 3)
+      .map((a, i) => ({ id: `s${n}a${i + 1}`, ...a }));
+    semanas.push({ semana: n, inicio: somaDias(inicio, 7 * (n - 1)), foco: str(w.foco, 160), ovelha: FASES.find((f) => n >= f.de && n <= f.ate).ovelha, acoes });
+  }
+  if (semanas.filter((s) => s.acoes.length).length < 7) throw new Error("plano incompleto");
+  return { manchete: str(p.manchete, 240) || "O seu caminho dos próximos 90 dias", meta: str(p.meta, 300), depois: str(p.depois, 400), semanas };
+}
+
+// O plano como o Shepherd lê de volta (sem ids e datas calculadas).
+const planoParaIA = (d) => JSON.stringify({ manchete: d.manchete, meta: d.meta, semanas: d.semanas.map((s) => ({ semana: s.semana, foco: s.foco, acoes: s.acoes.map(({ texto, quem, ate, prova }) => ({ texto, quem, ate, prova })) })), depois: d.depois });
+
+async function lePlano(licencaId) {
+  const { rows } = await q(`SELECT estado, inicio::text AS inicio, dados, partes, conversa, erro, aprovado_em, atualizado_em FROM planos WHERE licenca_id = $1`, [licencaId]);
+  return rows[0] || null;
+}
+const preso = (p) => p?.estado === "preparando" && Date.now() - new Date(p.atualizado_em).getTime() > PRESO_MS;
+
+export function rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd }) {
+  const ag = (slug) => C.agentes.find((a) => a.slug === slug);
+
+  async function contextoDe(licenca) {
+    const cer = await leCerebro(licenca);
+    const marco = await leMarco(licenca.id);
+    return { marco, empresa: cer.dados.empresa || licenca.empresa, contexto: `<cerebro_da_empresa>\n${cerebroMd(cer.dados, cer.versao)}\n\n${marcoMd(marco.dados)}\n</cerebro_da_empresa>` };
+  }
+
+  // Monta o plano em segundo plano: as ovelhas ao mesmo tempo, depois o Shepherd costura.
+  // geracao: cada montagem tem a sua; uma montagem antiga que termine depois não grava por cima da nova.
+  async function monta(licenca, geracao) {
+    const { rows: [p] } = await q("SELECT inicio::text AS inicio FROM planos WHERE licenca_id = $1", [licenca.id]);
+    const inicio = p.inicio;
+    const { empresa, contexto } = await contextoDe(licenca);
+    let entrada = 0, saida = 0;
+    const partes = await Promise.all(FASES.map(async (f) => {
+      const a = ag(f.ovelha);
+      try {
+        const r = await parteDoPlano({
+          agente: a, empresa, contexto,
+          mensagem: `O Shepherd está montando o Plano da Excelência e pediu a sua parte: as semanas ${f.de} a ${f.ate} dos 90 dias.\n\n## O calendário das suas semanas\n${calendario(inicio, f.de, f.ate)}\n\n## Quando a sua parte pegou (para liberar a próxima ovelha)\n${LIBERA[f.ovelha]}\n\nEscreva agora a sua parte.`,
+        });
+        entrada += r.entrada; saida += r.saida;
+        if (!Array.isArray(r.json?.semanas)) throw new Error("sem json");
+        const parte = { estado: "pronta", objetivo: str(r.json.objetivo, 240), pega_quando: str(r.json.pega_quando, 300) };
+        await q("UPDATE planos SET partes = partes || $2::jsonb, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $3", [licenca.id, JSON.stringify({ [f.ovelha]: parte }), geracao]);
+        return { f, a, json: r.json };
+      } catch (err) {
+        console.error("plano:", f.ovelha, err?.status || "", err?.message);
+        await q("UPDATE planos SET partes = partes || $2::jsonb WHERE licenca_id = $1 AND geracao = $3", [licenca.id, JSON.stringify({ [f.ovelha]: { estado: "erro" } }), geracao]);
+        return { f, a, json: null };
+      }
+    }));
+    const sh = ag("shepherd");
+    const r = await planoDoShepherd({
+      agente: sh, empresa, contexto,
+      mensagens: [{ role: "user", content: `Monte agora o plano de 90 dias, a partir do que o dono contou no Começar e das partes das ovelhas.
+
+## O calendário
+${calendario(inicio, 1, SEMANAS)}
+
+## As partes das ovelhas
+${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): semanas ${f.de} a ${f.ate}\n${json ? JSON.stringify(json) : "Não respondeu a tempo: monte esta parte você mesmo, pela skill dela."}`).join("\n\n")}
+
+## Depois dos 90 dias
+${DEPOIS.map((s) => `- ${ag(s).nome} (${ag(s).engrenagem})`).join("\n")}` }],
+    });
+    entrada += r.entrada; saida += r.saida;
+    if (!r.plano) throw new Error(r.cortado ? "resposta cortada" : "sem plano no json");
+    const dados = normalizaPlano(r.plano, inicio);
+    const conversa = [{ papel: "shepherd", texto: r.texto || "Pronto: aqui está o seu plano. Leia com calma e me diga o que quer mudar.", em: new Date().toISOString() }];
+    await q(`UPDATE planos SET estado = 'pronto', dados = $2, conversa = $3, partes = partes || '{"shepherd":{"estado":"pronta"}}'::jsonb, erro = NULL,
+             tokens_entrada = tokens_entrada + $4, tokens_saida = tokens_saida + $5, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $6`,
+      [licenca.id, JSON.stringify(dados), JSON.stringify(conversa), entrada, saida, geracao]);
+  }
+
+  // Começa (ou recomeça) a montagem. Usado pela rota e pelo fim da entrevista do Começar.
+  async function comeca(licenca) {
+    if (!iaLigada()) return false;
+    const marco = await leMarco(licenca.id);
+    if (!marco.feito) return false;
+    const atual = await lePlano(licenca.id);
+    if (atual?.estado === "preparando" && !preso(atual)) return false;
+    const { rows: [g] } = await q(`INSERT INTO planos (licenca_id, estado, inicio) VALUES ($1, 'preparando', $2)
+             ON CONFLICT (licenca_id) DO UPDATE SET estado = 'preparando', inicio = $2, dados = NULL, partes = '{}'::jsonb, conversa = '[]'::jsonb,
+               erro = NULL, aprovado_em = NULL, geracao = planos.geracao + 1, atualizado_em = now() RETURNING geracao`, [licenca.id, inicioDoPlano()]);
+    monta(licenca, g.geracao).catch(async (err) => {
+      console.error("plano:", err?.status || "", err?.message);
+      await q("UPDATE planos SET estado = 'erro', erro = $2, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $3",
+        [licenca.id, "O Shepherd não conseguiu montar o plano agora. Tente de novo em instantes.", g.geracao]).catch(() => {});
+    });
+    return true;
+  }
+
+  async function estadoPublico(licenca) {
+    const marco = await leMarco(licenca.id);
+    const p = await lePlano(licenca.id);
+    const base = {
+      ia: iaLigada(), comecar_feito: marco.feito,
+      fases: FASES.map((f) => ({ ...f, nome: ag(f.ovelha).nome, engrenagem: ag(f.ovelha).engrenagem })),
+      depois: DEPOIS.map((s) => ({ ovelha: s, nome: ag(s).nome, engrenagem: ag(s).engrenagem })),
+    };
+    if (!p) return { ...base, estado: null };
+    const estado = preso(p) ? "erro" : p.estado;
+    const fim = somaDias(p.inicio, 7 * SEMANAS - 1);
+    return {
+      ...base, estado,
+      erro: preso(p) ? "A montagem do plano demorou demais. Tente de novo." : p.erro,
+      inicio: p.inicio, inicio_br: ddmm(p.inicio), fim_br: ddmm(fim), semana_atual: semanaDoPlano(p.inicio),
+      partes: p.partes || {},
+      fases: base.fases.map((f) => ({ ...f, inicio_br: ddmm(somaDias(p.inicio, 7 * (f.de - 1))), fim_br: ddmm(somaDias(p.inicio, 7 * f.ate - 1)), objetivo: p.partes?.[f.ovelha]?.objetivo || "", pega_quando: p.partes?.[f.ovelha]?.pega_quando || "" })),
+      plano: p.dados ? { ...p.dados, semanas: p.dados.semanas.map((s) => ({ ...s, inicio_br: ddmm(s.inicio) })) } : null,
+      conversa: (p.conversa || []).map((m) => ({ papel: m.papel, texto: m.texto, mudou: !!m.mudou })),
+      aprovado_em: p.aprovado_em,
+    };
+  }
+
+  app.get("/api/plano", exige, assincrono(async (req, res) => res.json(await estadoPublico(req.licenca))));
+
+  app.post("/api/plano", exige, assincrono(async (req, res) => {
+    if (!iaLigada()) return res.status(503).json({ erro: "O plano é montado pelo Shepherd com a API do Claude, que não está ligada neste portal." });
+    const marco = await leMarco(req.licenca.id);
+    if (!marco.feito) return res.status(409).json({ erro: "Primeiro faça o Começar.", comecar: true });
+    const atual = await lePlano(req.licenca.id);
+    if (atual?.estado === "preparando" && !preso(atual)) return res.status(409).json({ erro: "O plano já está sendo montado." });
+    if (limita(`plano:${req.licenca.id}`, 6, 60 * 60e3)) return res.status(429).json({ erro: "Você já pediu muitos planos nesta hora. Tente mais tarde." });
+    await comeca(req.licenca);
+    res.json(await estadoPublico(req.licenca));
+  }));
+
+  app.post("/api/plano/aprovar", exige, assincrono(async (req, res) => {
+    const { rows } = await q("UPDATE planos SET estado = 'aprovado', aprovado_em = now(), atualizado_em = now() WHERE licenca_id = $1 AND estado = 'pronto' RETURNING 1", [req.licenca.id]);
+    if (!rows[0]) return res.status(409).json({ erro: "Não há plano pronto para aprovar." });
+    res.json(await estadoPublico(req.licenca));
+  }));
+
+  // O dono conversa com o Shepherd para ajustar o plano (antes ou depois de aprovar).
+  app.post("/api/plano/ajuste", exige, assincrono(async (req, res) => {
+    if (!iaLigada()) return res.status(503).json({ erro: "A API do Claude não está ligada neste portal." });
+    const texto = typeof req.body?.texto === "string" ? req.body.texto.trim().slice(0, 4000) : "";
+    if (!texto) return res.status(400).json({ erro: "Escreva ou fale o que quer mudar." });
+    const p = await lePlano(req.licenca.id);
+    if (!p || !p.dados || !["pronto", "aprovado"].includes(p.estado)) return res.status(409).json({ erro: "O plano ainda não está pronto." });
+    if (limita(`plano-ajuste:${req.licenca.id}`, 12, 60e3)) return res.status(429).json({ erro: "Calma: espere um minuto e tente de novo." });
+    const { empresa, contexto } = await contextoDe(req.licenca);
+    const conversa = p.conversa || [];
+    let r;
+    try {
+      r = await planoDoShepherd({
+        agente: ag("shepherd"), empresa, contexto,
+        mensagens: [{ role: "user", content: `## O plano de 90 dias que você montou (como está agora)
+${planoParaIA(p.dados)}
+
+## O calendário
+${calendario(p.inicio, 1, SEMANAS)}
+
+## A conversa até aqui
+${conversa.slice(-20).map((m) => `${m.papel === "dono" ? "Dono" : "Shepherd"}: ${m.texto}`).join("\n\n") || "(nenhuma)"}
+
+## O que o dono pede agora
+${texto}
+
+Responda ao dono. Se ele pediu uma mudança, faça e devolva o plano inteiro já mudado. Se for só uma pergunta, responda e use {"plano":null}.` }],
+      });
+    } catch (err) {
+      console.error("plano ajuste:", err?.status || "", err?.message);
+      return res.status(502).json({ erro: "O Shepherd não conseguiu responder agora. Tente de novo em instantes." });
+    }
+    let dados = p.dados, mudou = false;
+    if (r.plano) {
+      try { dados = normalizaPlano(r.plano, p.inicio); mudou = true; } catch { /* plano incompleto: mantém o de antes */ }
+    }
+    const em = new Date().toISOString();
+    const nova = [...conversa, { papel: "dono", texto, em }, { papel: "shepherd", texto: r.texto || (mudou ? "Pronto, mudei o plano." : "Certo."), mudou, em }].slice(-MAX_CONVERSA);
+    await q(`UPDATE planos SET dados = $2, conversa = $3, tokens_entrada = tokens_entrada + $4, tokens_saida = tokens_saida + $5, atualizado_em = now() WHERE licenca_id = $1 AND estado IN ('pronto','aprovado')`,
+      [req.licenca.id, JSON.stringify(dados), JSON.stringify(nova), r.entrada, r.saida]);
+    res.json(await estadoPublico(req.licenca));
+  }));
+
+  return { comeca };
+}

@@ -41,6 +41,8 @@ const I = {
   recolher: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
   busca: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   seta: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  plano: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>',
+  pessoa: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
   clipe: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.6 8.6a2 2 0 0 1-2.8-2.8L15.5 7"/></svg>',
   baixo: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
@@ -90,6 +92,8 @@ async function rota() {
     }
     if (p === "/comecar") return await telaComecar(location.hash === "#diagnostico" ? "#diagnostico" : null);
     if (p === "/rodada") return await telaRodada();
+    if (p === "/plano") return await telaPlano();
+    if (p.startsWith("/ciclos/")) return await telaCiclo(Number(p.split("/")[2]) || 0);
     const t = p.match(/^\/time\/([a-z-]+)$/);
     if (t) return await telaTime(t[1]);
     if (p === "/cerebro") return await telaCerebroGeral();
@@ -209,6 +213,7 @@ function casca(html, ativo = "") {
       <a class="marca" href="/" data-ir><img src="/img/cloone-indigo.svg" alt=""><span><b>Rebanho</b><small>Método da Excelência · ${esc(eu.versao)}</small></span></a>
       <nav class="nav">
         ${nav("/", I.painel, "Painel", "painel")}
+        ${m?.marco.feito && (m.ia || m.plano) ? nav("/plano", I.plano, "Plano da Excelência", "plano", m.plano === "pronto" ? `<span class="rd-selo">novo</span>` : "") : ""}
         ${m?.marco.feito ? nav("/rodada", I.rodada, "Rodada da semana", "rodada", seloRodada(m)) : nav("/comecar", I.rodada, "Começar", "comecar", `<span class="rd-selo">agora</span>`)}
         ${nav(m?.marco.feito ? "/comecar" : "/cerebro", I.cerebro, "Minha empresa", m?.marco.feito ? "comecar" : "cerebro")}
         ${nav("/materiais", I.livro, "Materiais", "materiais")}
@@ -885,7 +890,8 @@ async function telaAdmin() {
   const data = (x) => (x ? new Date(x).toLocaleDateString("pt-BR") : "—");
   casca(`<section class="heroi"><div class="kick">Administração</div><h1>Licenças<br><span>do rebanho.</span></h1>
     <p>${d.vendas.asaas ? "Quem compra pelo Asaas recebe a licença e o código por e-mail, sem você fazer nada. " : ""}${d.vendas.email ? "Ao criar uma licença ou gerar um código novo aqui, o código também vai por e-mail ao cliente." : "Crie a licença com o e-mail da compra e mande o código de ativação ao cliente junto com o link do portal."} O código vale 14 dias.</p>
-    <div class="lista-ovelhas" style="margin-top:14px"><span class="selo ${d.vendas.asaas ? "verde" : "cinza"}">Venda pelo Asaas ${d.vendas.asaas ? "ligada" : "desligada"}</span><span class="selo ${d.vendas.email ? "verde" : "cinza"}">E-mail pelo Resend ${d.vendas.email ? "ligado" : "desligado"}</span></div></section>
+    <div class="lista-ovelhas" style="margin-top:14px"><span class="selo ${d.vendas.asaas ? "verde" : "cinza"}">Venda pelo Asaas ${d.vendas.asaas ? "ligada" : "desligada"}</span><span class="selo ${d.vendas.email ? "verde" : "cinza"}">E-mail pelo Resend ${d.vendas.email ? "ligado" : "desligado"}</span></div>
+    <div class="adm-zera"><div><b>Testar do zero</b><span>Recomeça a sua conta: o que foi feito fica guardado em Minha empresa, em Ciclos anteriores, e você volta ao Começar. O login continua.</span></div><button class="btn sec peq" id="recomeca-eu">Recomeçar a minha conta</button></div></section>
     <form class="cartao" id="nova-lic" style="margin-bottom:18px"><span class="kick">Nova licença</span>
       <div class="form-linha" style="margin-top:12px">
         <label class="campo"><span>E-mail da compra</span><input name="email" type="email" required></label>
@@ -898,7 +904,7 @@ async function telaAdmin() {
     ${d.licencas.map((l) => `<tr><td><b>${esc(l.nome || "—")}</b><br><small>${esc(l.email)}</small></td><td>${esc(l.empresa || "—")}</td>
       <td>${l.asaas ? '<small>Asaas</small><br>' : ""}${!l.ativa ? '<span class="selo cinza">Suspensa</span>' : l.ativada ? '<span class="selo verde">Ativa</span>' : '<span class="selo ambar">Aguardando ativação</span>'}${l.codigo_pendente ? '<br><small>código pendente</small>' : ""}</td>
       <td>${l.etapas}/${d.total_etapas}</td><td>${data(l.validade)}</td><td>${data(l.ultimo_acesso)}</td>
-      <td style="white-space:nowrap"><button class="btn fantasma peq" data-editar="${l.id}" data-nome="${esc(l.nome)}" data-empresa="${esc(l.empresa)}">Editar</button> <button class="btn sec peq" data-cod="${l.id}">Novo código</button> <button class="btn fantasma peq" data-ativa="${l.id}" data-v="${l.ativa ? "0" : "1"}">${l.ativa ? "Suspender" : "Reativar"}</button></td></tr>`).join("")}
+      <td style="white-space:nowrap"><button class="btn fantasma peq" data-editar="${l.id}" data-nome="${esc(l.nome)}" data-empresa="${esc(l.empresa)}">Editar</button> <button class="btn sec peq" data-cod="${l.id}">Novo código</button> <button class="btn fantasma peq" data-ativa="${l.id}" data-v="${l.ativa ? "0" : "1"}">${l.ativa ? "Suspender" : "Reativar"}</button> <button class="btn fantasma peq" data-recomeca="${l.id}" data-email="${esc(l.email)}">Recomeçar</button></td></tr>`).join("")}
     </tbody></table></div>
     ${d.vendas.asaas || d.vendas.eventos.length ? `<div class="cartao" style="margin-top:18px;overflow-x:auto"><span class="kick">Últimos avisos do Asaas</span>
       ${d.vendas.eventos.length ? `<table class="tabela" style="margin-top:10px"><thead><tr><th>Quando</th><th>Evento</th><th>Cliente</th><th>O que o portal fez</th></tr></thead><tbody>
@@ -920,6 +926,18 @@ async function telaAdmin() {
     await api(`/api/admin/licencas/${b.dataset.editar}`, { method: "PATCH", body: { nome, empresa } }); telaAdmin();
   });
   $$("[data-ativa]").forEach((b) => b.onclick = async () => { await api(`/api/admin/licencas/${b.dataset.ativa}`, { method: "PATCH", body: { ativa: b.dataset.v === "1" } }); telaAdmin(); });
+  // Recomeçar uma conta (para testar do zero). O que foi feito fica guardado como ciclo anterior.
+  const recomeca = async (id, quem) => {
+    if (!confirm(`Recomeçar ${quem}?\n\nO Começar, a entrevista, o plano, as rodadas e o time voltam a zero. O que foi feito fica guardado em Minha empresa, em Ciclos anteriores. A licença, o login e os links de pesquisa continuam.`)) return;
+    try {
+      await api(`/api/admin/licencas/${id}/recomecar`, { method: "POST" });
+      if (id === "eu") { await carregaRebanho(true); aviso("Pronto: a sua conta recomeçou. Comece pelo Começar."); return ir("/comecar"); }
+      aviso(`Pronto: ${quem} recomeçou.`);
+      telaAdmin();
+    } catch (err) { aviso(err.message); }
+  };
+  $("#recomeca-eu").onclick = () => recomeca("eu", "a sua conta");
+  $$("[data-recomeca]").forEach((b) => b.onclick = () => recomeca(b.dataset.recomeca, `a conta de ${b.dataset.email}`));
 }
 
 rota();
@@ -952,6 +970,13 @@ function cartaoMotor(m) {
     return sec("Seu primeiro passo", "Começar", "Conte o básico da empresa e o problema que mais te custa hoje. Na hora, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.",
       ["Nada para instalar", "⏱ Uns 10 minutos", "Dá para salvar e voltar"], "/comecar", "Começar");
   const r = m.rodada;
+  // O Plano da Excelência vem antes da rodada: montando, pronto para aprovar ou ainda por montar.
+  if (m.plano === "preparando")
+    return sec("Plano da Excelência · 90 dias", "O Shepherd está montando o seu plano.", "Cada ovelha está escrevendo a parte dela, e o Shepherd junta tudo em 13 semanas. Costuma levar uns dois minutos.", ["Pode fechar esta página"], "/plano", "Acompanhar");
+  if (m.plano === "pronto")
+    return sec("Plano da Excelência · 90 dias", "O seu plano está pronto.", "Os próximos 90 dias, semana a semana, com quem faz, até quando e como você sabe que foi feito. Leia, ajuste conversando com o Shepherd e aprove.", ["13 semanas", "2 a 3 ações por semana"], "/plano", "Ver o plano");
+  if (!m.plano && m.ia && r.estado === "aberta" && r.faltam === r.total)
+    return sec("Plano da Excelência · 90 dias", "Monte o seu plano de 90 dias.", "O Shepherd pergunta a cada ovelha o que ela faria na sua empresa e junta tudo num caminho só, semana a semana. Depois, toda segunda, a rodada confere o que foi feito.", ["Uns dois minutos", "Você aprova ou ajusta"], "/plano", "Montar o plano");
   if (r.estado === "processando")
     return sec(`Rodada da semana · ${r.semana_br}`, "As ovelhas estão preparando a semana.", "As ovelhas estão lendo as suas respostas e montando o que fazer, todas ao mesmo tempo. Costuma levar menos de um minuto.", ["Pode fechar esta página"], "/rodada", "Acompanhar");
   if (r.estado === "fechada")
@@ -992,11 +1017,235 @@ function cartaoCloone(m) {
 }
 
 // ---------- Começar (o Marco Zero) ----------
+// ---------- Recomeçar e os ciclos anteriores ----------
+// Em Minha empresa: o dono pode recomeçar do zero (nova entrevista, novo plano); o que foi feito
+// fica guardado como ciclo anterior, para consultar.
+const dataLonga = (x) => (x ? new Date(x).toLocaleDateString("pt-BR") : "");
+
+async function mostraCiclos(feito) {
+  const caixa = $("#ciclos");
+  if (!caixa) return;
+  let C = { ciclos: [] };
+  try { C = await api("/api/ciclos"); } catch { /* sem a lista, mostra só o recomeçar */ }
+  if (!feito && !C.ciclos.length) return;
+  caixa.innerHTML = `${feito ? `<section class="cartao ci-recomeca"><div><span class="kick">Recomeçar</span>
+      <h3>Quer começar um ciclo novo, do zero?</h3>
+      <p>Uma nova conversa com o Shepherd, um plano novo e o time recomeçando pela Aurora. O que você fez até aqui fica guardado logo abaixo, em Ciclos anteriores. Os links de pesquisa continuam os mesmos.</p></div>
+      <button class="btn sec" id="ci-recomeca">Recomeçar do zero</button></section>` : ""}
+    ${C.ciclos.length ? `<section class="ci-lista"><span class="kick apagado">Ciclos anteriores</span>
+      ${C.ciclos.map((c) => `<a class="cartao ci-item" href="/ciclos/${c.id}" data-ir><div><b>${esc(c.empresa || "Ciclo")} · até ${dataLonga(c.guardado_em)}</b>
+        <small>${[c.comecar_em && `começou em ${dataLonga(c.comecar_em)}`, c.dor && `problema: ${c.dor}${c.dor_numero ? ` (${c.dor_numero})` : ""}`, c.plano && (c.plano.aprovado ? "plano aprovado" : "plano não aprovado"), `${c.rodadas_fechadas} rodada(s) fechada(s)`].filter(Boolean).map(esc).join(" · ")}</small></div>${I.seta}</a>`).join("")}</section>` : ""}`;
+  if ($("#ci-recomeca")) $("#ci-recomeca").onclick = async () => {
+    if (!confirm("Recomeçar do zero?\n\nVocê volta ao Começar, com uma nova conversa com o Shepherd e um plano novo. O time recomeça pela Aurora.\n\nO que foi feito até aqui (o Começar, o plano, as rodadas e as entregas) fica guardado em Ciclos anteriores.")) return;
+    try {
+      await api("/api/recomecar", { method: "POST", body: { confirmo: true } });
+      await carregaRebanho(true);
+      aviso("Pronto: um ciclo novo começou. O anterior está guardado em Minha empresa.");
+      ir("/comecar");
+    } catch (err) { aviso(err.message); }
+  };
+}
+
+async function telaCiclo(id) {
+  await carregaRebanho();
+  const c = await api(`/api/ciclos/${id}`);
+  const d = c.dados, mz = d.marco?.dados || {};
+  const nome = (s) => estado.motor.time.find((t) => t.slug === s)?.nome || s;
+  const item = (rot, v) => (v ? `<div><dt>${rot}</dt><dd>${esc(v)}</dd></div>` : "");
+  const P = d.plano?.dados;
+  casca(`<section class="heroi rd-heroi"><div class="kick">Ciclo anterior · guardado em ${dataLonga(c.guardado_em)}</div>
+      <h1>${esc(c.empresa || "A sua empresa")}<br><span>como estava neste ciclo.</span></h1>
+      <p>${[c.comecar_em && `Começar feito em ${dataLonga(c.comecar_em)}`, `${c.rodadas_fechadas} rodada(s) fechada(s)`, d.time?.length && `time: ${d.time.map((t) => nome(t.agente)).join(", ")}`].filter(Boolean).map(esc).join(" · ")}</p>
+      <a class="btn sec peq" href="/comecar" data-ir>Voltar para Minha empresa</a></section>
+    <div class="ci-grade">
+      <section class="cartao"><span class="kick">O ponto de partida</span><dl class="ci-dl">
+        ${item("O problema que mais custava", [mz.dor, mz.dor_numero].filter(Boolean).join(" · "))}${item("A tarefa que mais piorava", mz.processo)}
+        ${item("Por onde começou", mz.escopo)}${item("A reunião semanal", [mz.reuniao_dia, mz.reuniao_hora, mz.reuniao_quem].filter(Boolean).join(" · "))}
+        ${item("Diagnóstico da Excelência", mz.diagnostico_total != null ? `nota ${mz.diagnostico_total}/100${mz.diagnostico_estagio ? ` · ${mz.diagnostico_estagio}` : ""}` : "")}</dl></section>
+      ${P ? `<section class="cartao"><span class="kick">O plano de 90 dias ${d.plano.aprovado_em ? `· aprovado em ${dataLonga(d.plano.aprovado_em)}` : "· não aprovado"}</span>
+        <h3 class="ci-h">${esc(P.manchete)}</h3>${P.meta ? `<p class="ci-meta">${esc(P.meta)}</p>` : ""}
+        <ol class="ci-sems">${P.semanas.filter((s) => s.acoes.length).map((s) => `<li><b>Semana ${s.semana}</b>${s.foco ? ` · ${esc(s.foco)}` : ""}<ul>${s.acoes.map((a) => `<li>${esc(a.texto)}${a.quem ? ` <small>(${esc(a.quem)})</small>` : ""}</li>`).join("")}</ul></li>`).join("")}</ol></section>` : ""}
+      ${d.rodadas?.length ? `<section class="cartao"><span class="kick">As rodadas da semana</span>
+        ${d.rodadas.slice().reverse().map((r) => `<details class="ci-rod"><summary><b>Semana de ${r.semana.split("-").reverse().join("/")}</b><small>${r.estado === "fechada" ? "fechada" : "não fechada"}${r.prioridade ? ` · prioridade: ${esc(r.prioridade)}` : ""}</small></summary>
+          ${r.resumo ? `<p class="ci-txt">${esc(r.resumo)}</p>` : ""}
+          ${r.entregas.filter((e) => e.agente !== "shepherd").map((e) => `<details class="ci-ent"><summary>A entrega da ${esc(nome(e.agente))}</summary><p class="ci-txt">${esc(e.texto)}</p></details>`).join("")}</details>`).join("")}</section>` : ""}
+      ${d.entrevista?.length ? `<section class="cartao"><details class="ci-rod"><summary><b>A entrevista do Começar</b><small>${d.entrevista.length} mensagens</small></summary>
+        ${d.entrevista.map((m) => `<p class="ci-fala ${m.papel === "dono" ? "eu" : ""}"><b>${m.papel === "dono" ? "Você" : "Shepherd"}:</b> ${esc(m.texto)}</p>`).join("")}</details></section>` : ""}
+    </div>`, "comecar");
+}
+
+// ---------- O Plano da Excelência (os 90 dias) ----------
+// Depois do Começar, o Shepherd consulta as ovelhas e monta o caminho semana a semana.
+// O dono lê, ajusta conversando com o Shepherd (escrevendo ou falando) e aprova.
+const FAZ_PLANO = {
+  "aurora-rotina": ["Lendo o que você contou", "Escolhendo as tarefas do dia a dia", "Marcando quem faz e até quando"],
+  "mimosa-equipe": ["Olhando quem é quem", "Pensando em como ouvir a equipe", "Marcando as conversas"],
+  "clara-cliente": ["Pensando no seu cliente", "Montando como ouvir os clientes", "Marcando as primeiras respostas"],
+  shepherd: ["Esperando as ovelhas", "Juntando as partes", "Cortando o que sobra", "Pondo nas 13 semanas"],
+};
+
+async function telaPlano() {
+  await carregaRebanho();
+  if (!estado.motor.marco.feito) return ir("/comecar", true);
+  plano(await api("/api/plano"));
+}
+
+function plano(P, opcoes = {}) {
+  if (P.estado === "preparando") return planoPreparando(P);
+  planoPreparando.desde = null;
+  if (P.estado === "pronto" || P.estado === "aprovado") return planoPronto(P, opcoes);
+  planoComeco(P);
+}
+
+function planoComeco(P) {
+  casca(`<section class="heroi rd-heroi pl-heroi"><div class="kick">Plano da Excelência · 90 dias</div>
+    <h1>O caminho dos próximos 90 dias,<br><span>semana a semana.</span></h1>
+    <p>O Shepherd pergunta a cada ovelha o que ela faria na sua empresa e junta tudo num plano só: poucas ações por semana, cada uma com quem faz, até quando e como você sabe que foi feito. Você lê, ajusta conversando com ele e aprova.</p>
+    ${P.erro ? `<p class="pl-erro">${esc(P.erro)}</p>` : ""}
+    ${P.ia ? `<button class="btn" id="pl-monta">${P.erro ? "Tentar de novo" : "Montar o meu plano"} ${I.seta}</button>`
+      : `<p class="pl-erro">O plano é montado pelo Shepherd com a API do Claude, que não está ligada neste portal. Siga pela rodada da semana.</p><a class="btn" href="/rodada" data-ir>Ir para a rodada da semana ${I.seta}</a>`}
+  </section>`, "plano");
+  if ($("#pl-monta")) $("#pl-monta").onclick = async (e) => {
+    e.currentTarget.disabled = true;
+    try { plano(await api("/api/plano", { method: "POST" })); } catch (err) { aviso(err.message); e.currentTarget.disabled = false; }
+  };
+}
+
+function planoPreparando(P) {
+  const todas = [...P.fases.map((f) => f.ovelha), "shepherd"];
+  const estadoDe = (s) => P.partes?.[s]?.estado;
+  const prontas = P.fases.filter((f) => estadoDe(f.ovelha)).length;
+  const desde = (planoPreparando.desde ??= Date.now());
+  const tempo = Math.min(0.92, (Date.now() - desde) / 120000);
+  const pct = Math.round(Math.max(prontas / todas.length, tempo) * 100);
+  const passo = planoPreparando.passo || 0;
+  const cartao = (s) => {
+    const t = ovelha(s), e = estadoDe(s);
+    const espera = s === "shepherd" && prontas < P.fases.length;
+    const frases = FAZ_PLANO[s];
+    const frase = e === "pronta" ? "Parte pronta!" : e === "erro" ? "O Shepherd cobre esta parte" : s === "shepherd" ? frases[espera ? 0 : 1 + (passo % 3)] + "…" : frases[passo % frases.length] + "…";
+    return `<div class="es-ov ${e === "pronta" ? "ok" : e === "erro" ? "aguarda" : espera ? "aguarda" : "trab"}" style="--c:${t.cor};--t:${t.tom}">
+      <div class="es-av"><img src="/img/${t.imagem}" alt=""><span class="es-ok">${I.check}</span></div>
+      <b>${esc(t.nome)}</b><small class="es-faz">${frase}</small></div>`;
+  };
+  const html = `<div class="es-pasto">${todas.map(cartao).join("")}</div>
+    <div class="es-barra"><i style="width:${pct}%"></i></div>
+    <p class="es-conta">${prontas ? `${prontas} de ${P.fases.length} ovelhas já mandaram a sua parte` : "As ovelhas estão começando…"}</p>`;
+  if ($("#espera.pl-espera")) $("#espera").innerHTML = html;
+  else casca(`<section class="heroi rd-heroi es-heroi"><div class="kick">Plano da Excelência · 90 dias</div>
+    <h1>O Shepherd está montando<br><span>o seu plano.</span></h1>
+    <p>Cada ovelha está escrevendo a parte dela, todas ao mesmo tempo. Depois o Shepherd junta tudo em 13 semanas. Costuma levar uns dois minutos. Pode fechar a página: fica tudo guardado.</p>
+    <div id="espera" class="es pl-espera">${html}</div></section>`, "plano");
+  clearTimeout(planoPreparando.t);
+  planoPreparando.t = setTimeout(async () => {
+    if (location.pathname !== "/plano") { planoPreparando.desde = null; return; }
+    planoPreparando.passo = passo + 1;
+    try {
+      const N = await api("/api/plano");
+      if (N.estado !== "preparando") { await carregaRebanho(true); return plano(N); }
+      planoPreparando(N);
+    } catch { planoPreparando(P); }
+  }, 2500);
+}
+
+function planoPronto(P, { esperando = false, ultimo = null } = {}) {
+  const y = $("#pl-msgs") ? window.scrollY : null;
+  const S = P.plano;
+  const atual = P.semana_atual;
+  const faseAtual = P.fases.find((f) => atual >= f.de && atual <= f.ate) || P.fases[0];
+  const sh = ovelha("shepherd");
+  const meta = (a) => [a.quem && `<span>${I.pessoa}${esc(a.quem)}</span>`, a.ate && `<span>${I.relogio}${esc(a.ate)}</span>`, a.prova && `<span>${I.check}${esc(a.prova)}</span>`].filter(Boolean).join("");
+  const semana = (s) => `<article class="pl-sem ${s.semana === atual ? "agora" : ""}" id="sem-${s.semana}">
+      <header><b>Semana ${s.semana}</b><span class="pl-data">${s.inicio_br}</span>${s.semana === atual ? '<span class="pl-tag">esta semana</span>' : ""}${s.foco ? `<em>${esc(s.foco)}</em>` : ""}</header>
+      ${s.acoes.length ? `<ul>${s.acoes.map((a) => `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${meta(a)}</div></div></li>`).join("")}</ul>` : '<p class="pl-vazia">Semana de folga: só a reunião semanal.</p>'}
+    </article>`;
+  const fase = (f) => {
+    const t = ovelha(f.ovelha), sems = S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
+    const n = sems.reduce((x, s) => x + s.acoes.length, 0);
+    return `<details class="pl-fase" style="--c:${t.cor};--t:${t.tom}" ${f === faseAtual ? "open" : ""}>
+      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}</b><small>Semanas ${f.de} a ${f.ate} · ${f.inicio_br} a ${f.fim_br} · ${n} ações</small>${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
+      <div class="pl-sems">${sems.map(semana).join("")}</div>
+      ${f.pega_quando ? `<p class="pl-pega"><b>Quando a ${esc(f.nome)} pegou:</b> ${esc(f.pega_quando)}</p>` : ""}
+    </details>`;
+  };
+  const linha = `<div class="pl-linha">${P.fases.map((f) => {
+      const t = ovelha(f.ovelha), agora = f === faseAtual && atual >= 1;
+      return `<div class="pl-tr ${agora ? "agora" : ""}" style="--c:${t.cor};--t:${t.tom};flex:${f.ate - f.de + 1}"><i></i><b>${esc(f.nome)}</b><small>${f.inicio_br} a ${f.fim_br}</small></div>`;
+    }).join("")}<div class="pl-tr depois" style="flex:3"><i></i><b>Depois dos 90 dias</b><small>${P.depois.map((d) => esc(d.nome)).join(", ")}</small></div></div>`;
+  const bolha = (m) => m.papel === "dono"
+    ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}</div></div>`
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(m.texto)}${m.mudou ? '<span class="tg pl-mudou">plano atualizado</span>' : ""}</div></div>`;
+  const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "";
+  const aprovado = P.estado === "aprovado";
+  const aprovadoEm = aprovado && P.aprovado_em ? new Date(P.aprovado_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "";
+  casca(`<section class="heroi rd-heroi pl-heroi"><div class="kick">Plano da Excelência · 90 dias · ${P.inicio_br} a ${P.fim_br}</div>
+      <h1>${esc(S.manchete)}</h1>
+      ${S.meta ? `<p class="pl-alvo">${I.alvo}<span>${esc(S.meta)}</span></p>` : ""}
+      <div class="pl-acoes">${aprovado
+        ? `<span class="pl-ok">${I.check} Aprovado${aprovadoEm ? ` em ${aprovadoEm}` : ""}</span><a class="btn" href="/rodada" data-ir>Ir para a rodada da semana ${I.seta}</a>`
+        : `<button class="btn" id="pl-aprova" ${esperando ? "disabled" : ""}>${I.check} Aprovar o plano</button><a class="btn sec" href="#pl-ajuste" id="pl-vai">Ajustar com o Shepherd</a>`}</div>
+      ${linha}
+    </section>
+    <div class="pl-grade">
+      <div class="pl-col">
+        ${P.fases.map(fase).join("")}
+        <section class="pl-depois"><span class="kick apagado">Depois dos 90 dias</span>
+          <p>${esc(S.depois || "As outras ovelhas entram depois, uma de cada vez.")}</p>
+          <div class="pl-depois-ovs">${P.depois.map((d) => `<span>${avatarDe(d.ovelha)}<b>${esc(d.nome)}</b><small>${esc(d.engrenagem)}</small></span>`).join("")}</div></section>
+        <p class="pl-nota">As datas são previsões. A próxima ovelha só entra quando a anterior pegou: duas semanas seguidas com prova. Toda segunda, a rodada da semana confere o que foi feito.</p>
+      </div>
+      <aside class="pl-lado" id="pl-ajuste">
+        <div class="cartao pl-chat"><span class="kick">Ajustar com o Shepherd</span>
+          <p class="pl-dica">Peça do seu jeito: "a Marina entra de férias em janeiro", "quero começar pela equipe", "por que isso vem antes?".</p>
+          <div class="rd-msgs pl-msgs" id="pl-msgs">${P.conversa.map(bolha).join("")}${digitando}</div>
+          <form class="rd-texto" id="pl-form"><textarea rows="2" maxlength="4000" placeholder="${window.SpeechRecognition || window.webkitSpeechRecognition ? "Escreva aqui, ou toque no microfone e fale" : "Escreva aqui"}" ${esperando ? "disabled" : ""}></textarea>
+            <div class="rd-linha"><button type="button" class="pl-refaz" id="pl-refaz">Montar de novo do zero</button><button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>
+        </div>
+      </aside>
+    </div>`, "plano");
+  const msgs = $("#pl-msgs");
+  msgs.scrollTop = msgs.scrollHeight;
+  msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
+  if (y != null) window.scrollTo(0, y);
+  if (ultimo) $(".pl-chat").scrollIntoView({ block: "nearest" });
+  if ($("#pl-vai")) $("#pl-vai").onclick = (e) => { e.preventDefault(); $("#pl-ajuste").scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => $("#pl-form textarea")?.focus({ preventScroll: true }), 400); };
+  if (esperando) return;
+  if ($("#pl-aprova")) $("#pl-aprova").onclick = async (e) => {
+    e.currentTarget.disabled = true;
+    try { const N = await api("/api/plano/aprovar", { method: "POST" }); await carregaRebanho(true); aviso("Plano aprovado. Toda segunda, a rodada confere o que foi feito."); plano(N); window.scrollTo(0, 0); }
+    catch (err) { aviso(err.message); e.currentTarget.disabled = false; }
+  };
+  $("#pl-refaz").onclick = async () => {
+    if (!confirm("Montar o plano de novo, do zero? O plano atual e esta conversa serão substituídos.")) return;
+    try { plano(await api("/api/plano", { method: "POST" })); window.scrollTo(0, 0); } catch (err) { aviso(err.message); }
+  };
+  const f = $("#pl-form"), ta = $("textarea", f);
+  ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer: fine)").matches) { e.preventDefault(); f.requestSubmit(); } };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = ta.value.trim();
+    if (!v) return aviso("Escreva ou fale o que quer mudar.");
+    P.conversa.push({ papel: "dono", texto: v });
+    planoPronto(P, { esperando: true });
+    try {
+      const N = await api("/api/plano/ajuste", { method: "POST", body: { texto: v } });
+      if (N.conversa.at(-1)?.mudou) aviso("O Shepherd atualizou o plano.");
+      plano(N, { ultimo: true });
+    } catch (err) {
+      aviso(err.message);
+      P.conversa.pop();
+      planoPronto(P);
+      $("#pl-form textarea").value = v;
+    }
+  };
+}
+
 // ---------- A entrevista do Shepherd (o Começar em conversa) ----------
 // O dono conta como está a empresa, escrevendo ou falando; ao lado, vê o que o Shepherd já anotou.
 async function telaEntrevista() {
-  const E = await api("/api/entrevista");
+  const [E, C] = await Promise.all([api("/api/entrevista"), api("/api/ciclos").catch(() => ({ ciclos: [] }))]);
   if (!E.ia) return ir("/comecar?formulario", true);
+  estado.cicloAnterior = C.ciclos[0] || null;
   entrevista(E);
 }
 
@@ -1013,7 +1262,8 @@ function entrevista(E, { esperando = false } = {}) {
       <div class="en-prog"><i style="width:${Math.round((feitos / obrig.length) * 100)}%"></i></div>
       <p class="en-conta">${feitos} de ${obrig.length} assuntos</p>
       <ul>${E.assuntos.map((a) => `<li class="${a.feito ? "ok" : ""}"><span class="en-ck">${a.feito ? I.check : ""}</span><div><b>${esc(a.titulo)}${a.opcional ? ' <i class="opc">opcional</i>' : ""}</b>${a.resumo ? `<small>${esc(a.resumo)}</small>` : ""}</div></li>`).join("")}</ul></div>
-    ${E.feito ? "" : `<a class="en-form" href="/comecar?formulario" data-ir>Prefiro preencher o formulário</a>`}`;
+    ${E.feito ? "" : `<a class="en-form" href="/comecar?formulario" data-ir>Prefiro preencher o formulário</a>`}
+    ${estado.cicloAnterior ? `<a class="en-form" href="/ciclos/${estado.cicloAnterior.id}" data-ir>Ver o ciclo anterior (até ${dataLonga(estado.cicloAnterior.guardado_em)})</a>` : ""}`;
   // Ao redesenhar no meio da conversa, a página fica onde estava (sem voltar para o topo).
   const y = $("#msgs.en-msgs") ? window.scrollY : null;
   casca(`<section class="heroi rd-heroi en-heroi"><div class="kick">Começar · uma conversa com o Shepherd</div>
@@ -1035,8 +1285,8 @@ function entrevista(E, { esperando = false } = {}) {
   };
   msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
   if (E.feito) {
-    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto: o Shepherd e a Aurora entraram no seu time.</b><p>A primeira rodada da semana já pode começar. O que você contou está em Minha empresa, para corrigir quando quiser.</p></div>
-      <a class="btn" href="/rodada" data-ir>Ir para a rodada da semana ${I.seta}</a></div>`;
+    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto: o Shepherd e a Aurora entraram no seu time.</b><p>Agora o Shepherd está montando com as ovelhas o seu plano de 90 dias. O que você contou está em Minha empresa, para corrigir quando quiser.</p></div>
+      <a class="btn" href="/plano" data-ir>Ver o meu plano ${I.seta}</a></div>`;
     fim();
     return;
   }
@@ -1136,7 +1386,9 @@ async function telaComecar(abrir = null) {
         <div class="com-diag">${m.marco.engrenagens.map(([k, n]) => `<label><span>${esc(n)}</span><span class="pct"><input name="diag_${k}" inputmode="numeric" value="${diag[k] ?? ""}" maxlength="3">%</span></label>`).join("")}</div></fieldset>
       <div class="com-rodape"><button class="btn" type="submit">${m.marco.feito ? "Salvar" : "Salvar e começar"} ${I.seta}</button><span id="fm-st" class="vazio"></span></div>
       </div>
-    </form>`, "comecar");
+    </form>
+    <div id="ciclos"></div>`, "comecar");
+  mostraCiclos(m.marco.feito);
   // As duas etapas começam recolhidas: cada uma abre quando o dono toca em Preencher, Continuar ou Rever.
   const alterna = (form, aberta) => {
     const c = $(".com-campos", form), b = $(".abre", form);

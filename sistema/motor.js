@@ -414,7 +414,8 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
       const l = await leRodada(req.licenca.id, r, marco.dados, md);
       rodada = { id: l.id, semana_br: l.semana_br, atrasada: l.atrasada, estado: l.estado, faltam: l.faltam, total: l.perguntas.length };
     }
-    res.json({ marco: { ...marco, campos: MARCO, engrenagens: ENGRENAGENS, completo: marcoCompleto(marco.dados) }, ...t, rodada, ia: iaLigada() });
+    const { rows: [pl] } = await q("SELECT estado FROM planos WHERE licenca_id = $1", [req.licenca.id]);
+    res.json({ marco: { ...marco, campos: MARCO, engrenagens: ENGRENAGENS, completo: marcoCompleto(marco.dados) }, ...t, rodada, plano: pl?.estado || null, ia: iaLigada() });
   }));
 
   app.put("/api/marco-zero", exige, assincrono(async (req, res) => {

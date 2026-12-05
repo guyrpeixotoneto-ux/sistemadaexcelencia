@@ -167,6 +167,31 @@ export async function criaSchema() {
       criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
       atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    -- O Plano da Excelência: os 90 dias, semana a semana. estado: preparando, pronto, aprovado ou erro.
+    -- partes: o que cada ovelha respondeu ({"aurora-rotina":{"estado":"pronta","objetivo":"..."}}). dados: o plano.
+    CREATE TABLE IF NOT EXISTS planos (
+      licenca_id  INTEGER PRIMARY KEY REFERENCES licencas(id) ON DELETE CASCADE,
+      estado      TEXT NOT NULL DEFAULT 'preparando' CHECK (estado IN ('preparando','pronto','aprovado','erro')),
+      inicio      DATE NOT NULL,
+      dados       JSONB,
+      partes      JSONB NOT NULL DEFAULT '{}'::jsonb,
+      conversa    JSONB NOT NULL DEFAULT '[]'::jsonb,
+      erro        TEXT,
+      tokens_entrada INTEGER NOT NULL DEFAULT 0,
+      tokens_saida   INTEGER NOT NULL DEFAULT 0,
+      aprovado_em TIMESTAMPTZ,
+      geracao     INTEGER NOT NULL DEFAULT 1,
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    -- Os ciclos anteriores: o que o dono fez antes de Recomeçar (cérebro, Marco Zero, entrevista, plano, rodadas).
+    CREATE TABLE IF NOT EXISTS ciclos (
+      id          SERIAL PRIMARY KEY,
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      dados       JSONB NOT NULL,
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS ciclos_licenca ON ciclos(licenca_id, criado_em DESC);
     CREATE TABLE IF NOT EXISTS lembretes (
       licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
       tipo        TEXT NOT NULL,

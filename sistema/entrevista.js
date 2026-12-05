@@ -129,7 +129,7 @@ const salvaConversa = (licencaId, mensagens, entrada = 0, saida = 0) => q(
      tokens_saida = entrevistas.tokens_saida + $4, atualizado_em = now()`,
   [licencaId, JSON.stringify(mensagens.slice(-MAX_MENSAGENS)), entrada, saida]);
 
-export function rotasDaEntrevista(app, { assincrono }) {
+export function rotasDaEntrevista(app, { assincrono, aoTerminar }) {
   app.get("/api/entrevista", exige, assincrono(async (req, res) => {
     const { cerebro, marco, mensagens } = await leTudo(req.licenca);
     // A primeira mensagem do Shepherd é fixa: abre a conversa na hora, sem esperar a IA.
@@ -194,7 +194,11 @@ export function rotasDaEntrevista(app, { assincrono }) {
 
     if (Object.keys(cer).length) await salvaCerebro(req.licenca.id, novoCer);
     const feitoEm = await salvaMarco(req.licenca.id, dados, completo);
-    if (feitoEm) await ativaComeco(req.licenca.id);
+    if (feitoEm) {
+      await ativaComeco(req.licenca.id);
+      // Terminada a entrevista, o Shepherd já começa a montar o Plano da Excelência.
+      if (aoTerminar) await aoTerminar(req.licenca).catch((e) => console.error("plano:", e?.message));
+    }
     await salvaConversa(req.licenca.id, mensagens, entrada, saida);
     res.json(estadoPublico(novoCer, { dados, feito: !!feitoEm }, mensagens));
   }));
