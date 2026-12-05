@@ -1433,12 +1433,44 @@ async function telaEntrevista() {
   entrevista(E);
 }
 
-function entrevista(E, { esperando = false } = {}) {
+// O Shepherd "escreve" a mensagem nova, como numa conversa: primeiro os três pontinhos, depois o
+// texto aparecendo. Vale para a abertura (só na primeira vez neste navegador) e para cada resposta nova.
+function escreveUltima(msgs) {
+  const tx = msgs.querySelector(".rd-m:last-child .tx[data-texto]");
+  if (!tx) return;
+  const texto = tx.dataset.texto, espera = "rapido" in tx.dataset ? 120 : 900; // na resposta, os pontinhos já apareceram enquanto ele pensava
+  delete tx.dataset.texto;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { tx.textContent = texto; return; }
+  tx.innerHTML = '<span class="rd-dig"><i></i><i></i><i></i></span>';
+  msgs.scrollTop = msgs.scrollHeight;
+  let i = 0, fim = false;
+  const passo = Math.max(1, Math.round(texto.length / 160)); // textos longos andam mais rápido (uns 3 segundos no máximo)
+  const termina = () => { fim = true; tx.textContent = texto; msgs.scrollTop = msgs.scrollHeight; };
+  tx.closest(".b").addEventListener("click", termina, { once: true });
+  setTimeout(() => {
+    if (fim) return;
+    const t = setInterval(() => {
+      if (fim || !tx.isConnected) return clearInterval(t);
+      i = Math.min(texto.length, i + passo);
+      tx.textContent = texto.slice(0, i);
+      msgs.scrollTop = msgs.scrollHeight;
+      if (i >= texto.length) { clearInterval(t); fim = true; }
+    }, 18);
+  }, espera);
+}
+
+function entrevista(E, { esperando = false, escreve = false } = {}) {
   const sh = ovelha("shepherd");
+  // Primeira vez nesta tela: a abertura do Shepherd aparece sendo escrita.
+  if (!escreve && !E.feito && E.mensagens.length === 1 && E.mensagens[0].papel === "shepherd" && !localStorage.getItem("rebanho-ola-visto")) {
+    escreve = true;
+    localStorage.setItem("rebanho-ola-visto", "1");
+  }
   const obrig = E.assuntos.filter((a) => !a.opcional), feitos = obrig.filter((a) => a.feito).length;
-  const bolha = (m) => m.papel === "dono"
+  const novaDoShepherd = escreve && !esperando && E.mensagens[E.mensagens.length - 1]?.papel === "shepherd";
+  const bolha = (m, i) => m.papel === "dono"
     ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}${m.diagnostico ? '<span class="tg">relatório do Diagnóstico</span>' : ""}</div></div>`
-    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(m.texto)}</div></div>`;
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${novaDoShepherd && i === E.mensagens.length - 1 ? `<span class="tx" data-texto="${esc(m.texto)}"${escreve === "resposta" ? " data-rapido" : ""}></span>` : esc(m.texto)}</div></div>`;
   const ultima = E.mensagens[E.mensagens.length - 1];
   const pedeDiag = !E.feito && ultima?.papel === "shepherd" && ultima.pede_diagnostico;
   const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "";
@@ -1480,6 +1512,7 @@ function entrevista(E, { esperando = false } = {}) {
         <button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>
     <input type="file" id="en-arq" accept=".pdf,.eml,.html,.htm,.txt,application/pdf,message/rfc822,text/html,text/plain" hidden>`;
   fim();
+  escreveUltima(msgs);
   if (esperando) return;
   const f = $("form", resp), ta = $("textarea", f);
   if (matchMedia("(pointer: fine)").matches) ta.focus({ preventScroll: true });
@@ -1490,7 +1523,7 @@ function entrevista(E, { esperando = false } = {}) {
     try {
       const N = await api("/api/entrevista", { method: "POST", body: corpo });
       if (N.feito) await carregaRebanho(true);
-      entrevista(N);
+      entrevista(N, { escreve: N.feito ? false : "resposta" });
     } catch (e) {
       aviso(e.message);
       E.mensagens.pop();
