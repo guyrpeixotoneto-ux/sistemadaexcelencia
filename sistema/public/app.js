@@ -1,5 +1,5 @@
 // Portal do Rebanho do Shepherd · app do navegador (JS puro, sem build).
-import { pastoHtml } from "./pasto.js";
+import { pastoTimeHtml } from "./pasto.js";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
@@ -50,6 +50,10 @@ const I = {
   engrenagem: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   relogio: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   elos: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
+  rodada: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M9 12l2 2 4-4"/></svg>',
+  claude: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>',
+  zap: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>',
+  imprimir: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
   lixo: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
 };
 
@@ -77,6 +81,10 @@ async function rota() {
   try {
     if (p === "/" || p === "/painel") return await telaPainel();
     if (p === "/rebanho") return await telaRebanho();
+    if (p === "/comecar") return await telaComecar();
+    if (p === "/rodada") return await telaRodada();
+    const t = p.match(/^\/time\/([a-z-]+)$/);
+    if (t) return await telaTime(t[1]);
     if (p === "/cerebro") return await telaCerebroGeral();
     if (p === "/materiais") return await telaMateriais();
     if (p === "/admin" && estado.eu.admin) return await telaAdmin();
@@ -167,7 +175,7 @@ function telaLogin(p) {
 
 // ---------- Casca ----------
 async function carregaRebanho(forcar = false) {
-  if (!estado.rebanho || forcar) estado.rebanho = await api("/api/rebanho");
+  if (!estado.rebanho || forcar) [estado.rebanho, estado.motor] = await Promise.all([api("/api/rebanho"), api("/api/motor")]);
   return estado.rebanho;
 }
 // ---------- A jornada: Minha empresa e os oito agentes, um passo de cada vez ----------
@@ -175,23 +183,17 @@ const CAD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke=
 const oA = (x) => (x.slug === "minha-empresa" ? "Minha empresa" : x.slug === "shepherd" ? "o Shepherd" : "a " + x.nome);
 const deX = (x) => (x.slug === "minha-empresa" ? "de Minha empresa" : x.slug === "shepherd" ? "do Shepherd" : "da " + x.nome);
 const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-const ESTADO_TXT = { "s-ok": "Feito", "s-agora": "Agora", "s-livre": "Em andamento", "s-trava": "Bloqueado" };
-
-function passosJornada(r) {
-  const lista = [{ slug: "minha-empresa", nome: "Minha empresa", engrenagem: "O cérebro", href: "/cerebro", feito: r.empresa.ok, liberado: true, passo: 1 },
-    ...r.agentes.map((a) => ({ ...a, href: `/agentes/${a.slug}`, feito: a.progresso.status === "Instalado" }))];
-  return lista.map((x) => ({ ...x, st: x.feito ? "s-ok" : x.slug === r.proximo ? "s-agora" : x.liberado ? "s-livre" : "s-trava" }));
-}
-const tituloJornada = (r) => `SUA JORNADA · ${passosJornada(r).filter((x) => x.feito).length} DE 9`;
-const iconePasso = (x) => (x.slug === "minha-empresa" ? `<span class="ji ji-emp">${I.cerebro}</span>` : `<span class="ji" style="${corVars(x)}"><img src="/img/${x.imagem}" alt=""></span>`);
-const seloPasso = (x) => (x.st === "s-ok" ? `<span class="jst jst-ok">OK</span>` : x.st === "s-agora" ? `<span class="jst jst-agora">AGORA</span>`
-  : x.st === "s-livre" ? `<span class="jst jst-vem">${x.progresso.pct}%</span>` : `<span class="jst jst-trava" title="Bloqueado">${CAD}</span>`);
-const jornadaNav = (r, ativo) => passosJornada(r).map((x, i) => `<a href="${x.href}" data-ir class="${x.st} ${ativo === x.slug || (x.slug === "minha-empresa" && ativo === "cerebro") ? "ativo" : ""}" title="${esc(x.nome)} · ${esc(x.engrenagem)}">
-  <span class="jn">${i + 1}</span>${iconePasso(x)}<span class="jt">${esc(x.nome)}<small>${esc(x.engrenagem)}</small></span>${seloPasso(x)}</a>`).join("");
+// ---------- O time: as ovelhas ativas e a próxima a entrar ----------
+const tituloTime = (m) => `SEU TIME · ${m.time.filter((t) => t.ativa).length} DE ${m.time.length} ATIVAS`;
+const seloTime = (t, m) => (t.ativa ? `<span class="jst jst-ok">ATIVA</span>` : t.slug === m.proxima && m.marco.feito ? `<span class="jst jst-vem">PRÓXIMA</span>` : `<span class="jst jst-trava" title="Apagada">${CAD}</span>`);
+const timeNav = (m, ativo) => m.time.map((t) => `<a href="/time/${t.slug}" data-ir class="${t.ativa ? "s-ok" : "s-trava"} ${ativo === t.slug ? "ativo" : ""}" title="${esc(t.nome)} · ${esc(t.engrenagem)}">
+  <span class="ji" style="${corVars(t)}"><img src="/img/${t.imagem}" alt=""></span><span class="jt">${esc(t.nome)}<small>${esc(t.engrenagem)}</small></span>${seloTime(t, m)}</a>`).join("");
+const seloRodada = (m) => (!m.rodada ? "" : m.rodada.estado === "aberta" && m.rodada.faltam ? `<span class="rd-selo">${m.rodada.atrasada ? "atrasada" : "hoje"}</span>`
+  : m.rodada.estado === "processando" ? `<span class="rd-selo">…</span>` : "");
 const corVars = (a) => `--cor:${a.cor};--tom:${a.tom}`;
 
 function casca(html, ativo = "") {
-  const r = estado.rebanho;
+  const m = estado.motor;
   const eu = estado.eu;
   const nav = (href, ico, txt, chave, selo = "") => `<a href="${href}" data-ir class="${ativo === chave ? "ativo" : ""}"><span class="ico">${ico}</span><span>${txt}</span>${selo}</a>`;
   estado.ativo = ativo;
@@ -200,10 +202,13 @@ function casca(html, ativo = "") {
       <a class="marca" href="/" data-ir><img src="/img/cloone-indigo.svg" alt=""><span><b>Rebanho</b><small>Método da Excelência · ${esc(eu.versao)}</small></span></a>
       <nav class="nav">
         ${nav("/", I.painel, "Painel", "painel")}
+        ${m?.marco.feito ? nav("/rodada", I.rodada, "Rodada da semana", "rodada", seloRodada(m)) : nav("/comecar", I.rodada, "Começar", "comecar", `<span class="rd-selo">agora</span>`)}
+        ${nav(m?.marco.feito ? "/comecar" : "/cerebro", I.cerebro, "Minha empresa", m?.marco.feito ? "comecar" : "cerebro")}
         ${nav("/materiais", I.livro, "Materiais e modelos", "materiais")}
         ${eu.admin ? nav("/admin", I.chave, "Licenças", "admin") : ""}
       </nav>
-      ${r ? `<div class="nav-titulo" id="jor-titulo">${tituloJornada(r)}</div><nav class="nav jor" id="jor">${jornadaNav(r, ativo)}</nav>` : ""}
+      ${m ? `<div class="nav-titulo" id="jor-titulo">${tituloTime(m)}</div><nav class="nav jor" id="jor">${timeNav(m, ativo)}</nav>
+      <div class="nav-titulo">OPCIONAL</div><nav class="nav">${nav("/rebanho", I.claude, "Usar no seu Claude", "rebanho")}</nav>` : ""}
     </aside>
     <div class="principal">
       <header class="topo">
@@ -277,50 +282,20 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- Painel ----------
-// Uma decisão só no topo (o próximo passo), a trilha da jornada e o pasto como retrato.
-function cartaoPasso(r) {
-  const passos = passosJornada(r);
-  const i = passos.findIndex((x) => x.slug === r.proximo);
-  if (i < 0) return `<section class="passo"><div><div class="kick">Jornada completa · 9 de 9</div><h1>O rebanho está no pasto.</h1>
-    <p>Os oito agentes estão instalados. Chame só o Shepherd no seu Claude: ele sabe qual ovelha é a da vez.</p>
-    <a class="btn" href="/agentes/shepherd/usar" data-ir>Usar o Shepherd ${I.seta}</a></div><img src="/img/shepherd.webp" alt=""></section>`;
-  const x = passos[i], ant = passos[i - 1];
-  let titulo, texto, chips, href, img, botao;
-  if (x.slug === "minha-empresa") {
-    const falta = r.empresa.minimo.filter((m) => !m.feito).length;
-    titulo = falta === r.empresa.minimo.length ? "Cadastrar Minha empresa" : "Completar Minha empresa";
-    texto = "Responda o básico sobre a sua empresa: o nome, o que faz, quem atende, a promessa e quem ocupa cada cadeira. As respostas viram o cérebro que personaliza os oito agentes e liberam o Shepherd.";
-    chips = ["⏱ Leva uns 10 min", `Faltam ${falta} de ${r.empresa.minimo.length} itens básicos`, "Dá para salvar e voltar"];
-    href = "/cerebro"; img = "shepherd.webp"; botao = falta === r.empresa.minimo.length ? "Começar" : "Continuar";
-  } else {
-    const pr = x.progresso;
-    titulo = `${pr.n ? "Continuar" : "Instalar"} ${oA(x)}`;
-    texto = x.slug === "shepherd" ? "Minha empresa está pronta. Agora instale o Shepherd, o pastor que conduz as outras sete ovelhas na ordem do Motor."
-      : `${maiuscula(oA(ant))} já está no pasto. Agora é a vez ${deX(x)} (${x.engrenagem}): ${x.pessoa.toLowerCase()}. Um passo de cada vez, em poucos minutos.`;
-    chips = ["⏱ Leva 3 a 5 min", pr.n ? `Etapa ${pr.n + 1} de ${pr.total}` : `${pr.total} etapas guiadas`, `✓ ${ant.nome} ${ant.slug === "minha-empresa" ? "feita" : ant.slug === "shepherd" ? "instalado" : "instalada"}`];
-    href = `/agentes/${x.slug}/instalar`; img = x.imagem; botao = pr.n ? "Continuar" : "Começar";
-  }
-  return `<section class="passo"><div><div class="kick">Seu próximo passo · Passo ${i + 1} de 9</div><h1>${esc(titulo)}</h1><p>${esc(texto)}</p>
-    <div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>
-    <a class="btn" href="${href}" data-ir>${botao} ${I.seta}</a></div><img src="/img/${img}" alt=""></section>`;
-}
-
-const trilhaHtml = (r) => `<div class="cartao trilha-cartao"><div class="kick">Sua jornada · um passo de cada vez</div>
-  <div class="trilha">${passosJornada(r).map((x) => `<a class="tr ${x.st}" href="${x.href}" data-ir title="${esc(x.nome)} · ${ESTADO_TXT[x.st]}">
-    <span class="bola">${x.slug === "minha-empresa" ? I.cerebro : `<img src="/img/${x.imagem}" alt="">`}${x.st === "s-ok" ? '<span class="selo-ok">✓</span>' : ""}</span>
-    <b>${esc(x.nome)}</b><small>${ESTADO_TXT[x.st]}</small></a>`).join("")}</div></div>`;
-
+// Uma decisão só no topo (Começar ou a rodada da semana), a próxima ovelha e o pasto do time.
 async function telaPainel() {
   const r = await carregaRebanho(true);
+  const m = estado.motor;
   const eu = estado.eu;
   const hora = new Date().getHours();
   const saud = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
   const primeiro = (eu.nome || "").split(" ")[0];
   casca(`
     <p class="saudacao">${saud}${primeiro ? ", " + esc(primeiro) : ""}.${eu.empresa ? ` <span>${esc(eu.empresa)}</span>` : ""}</p>
-    ${cartaoPasso(r)}
-    ${trilhaHtml(r)}
-    ${pastoHtml(r, eu.empresa)}
+    ${cartaoMotor(m)}
+    ${cartaoProxima(m)}
+    ${pastoTimeHtml(m, r, eu.empresa)}
+    ${cartaoCloone(m)}
     <div class="titulo-sec"><div><span class="kick">Biblioteca</span><h2>Materiais do Método</h2></div><a class="btn fantasma" href="/materiais" data-ir>Ver a biblioteca ${I.seta}</a></div>
     <div class="mat-grade">${r.materiais.slice(0, 6).map(cartaoMaterial).join("")}</div>
   `, "painel");
@@ -338,8 +313,8 @@ const gradeAgentes = (lista) => `<div class="ag-grade">${lista.map((a) => `
 
 async function telaRebanho() {
   const r = await carregaRebanho(true);
-  casca(`<section class="heroi"><div class="kick">O rebanho do Shepherd</div><h1>Uma engrenagem<br><span>de cada vez.</span></h1>
-    <p>O Shepherd conduz; cada ovelha cuida de uma engrenagem do Motor da Excelência e substitui uma pessoa que a sua empresa ainda não tem. A entrega de uma é a entrada da próxima.</p></section>
+  casca(`<section class="heroi"><div class="kick">Opcional · usar no seu Claude</div><h1>As ovelhas também<br><span>no seu Claude.</span></h1>
+    <p>Tudo funciona aqui no portal, sem instalar nada. Se você já usa o Claude no dia a dia e quiser conversar com as ovelhas por lá também, instale cada uma em 3 a 5 minutos. É opcional.</p></section>
     ${gradeAgentes(r.agentes)}`, "rebanho");
 }
 
@@ -587,23 +562,10 @@ function cabAgente(a) {
 }
 
 function travaCard(a) {
-  const r = estado.rebanho, dep = a.depende, ele = a.slug === "shepherd" ? "ele" : "ela";
-  const passos = passosJornada(r), k = passos.findIndex((x) => x.slug === r.proximo), atual = passos[k];
-  let texto, botao, href;
-  if (dep.slug === r.proximo || !atual) {
-    const falta = `falta${dep.falta > 1 ? "m" : ""} ${dep.falta}`;
-    texto = dep.slug === "minha-empresa"
-      ? `Preencha o básico de Minha empresa (${falta} de ${r.empresa.minimo.length} itens) e ${ele} fica disponível aqui.`
-      : `${maiuscula(ele)} usa o que ${oA(dep)} monta. Termine a instalação ${deX(dep)} (${falta} ${dep.falta > 1 ? "etapas" : "etapa"}) e ${oA(a)} fica disponível aqui.`;
-    botao = dep.slug === "minha-empresa" ? "Ir para Minha empresa" : `Continuar ${oA(dep)}`;
-    href = dep.slug === "minha-empresa" ? "/cerebro" : `/agentes/${dep.slug}/instalar`;
-  } else {
-    texto = `Um passo de cada vez: ${oA(a)} é o passo ${a.passo} de 9. Agora é a vez ${deX(atual)} (passo ${k + 1}).`;
-    botao = "Ir para o passo atual";
-    href = atual.slug === "minha-empresa" ? "/cerebro" : `/agentes/${atual.slug}/instalar`;
-  }
-  return `<div class="trava-card"><span class="cad">${CAD}</span><div><h3>${esc(maiuscula(oA(a)))} libera depois ${esc(deX(dep))}</h3><p>${esc(texto)}</p></div>
-    <a class="btn" href="${href}" data-ir>${esc(botao)} ${I.seta}</a></div>`;
+  const ele = a.slug === "shepherd" ? "ele" : "ela";
+  return `<div class="trava-card"><span class="cad">${CAD}</span><div><h3>${esc(maiuscula(oA(a)))} ainda não está no seu time</h3>
+    <p>Quando ${ele} entrar no seu time, dá para usar também no seu Claude. As ovelhas entram uma de cada vez, quando a anterior pegar.</p></div>
+    <a class="btn" href="/time/${a.slug}" data-ir>Ver no seu time ${I.seta}</a></div>`;
 }
 
 async function telaAgente(slug, aba, sub) {
@@ -762,12 +724,12 @@ function telaPronto(a, el) {
   $("#rever", el).onclick = () => abaInstalar(a, el, true);
 }
 
-async function atualizaLateral(r) {
-  r = r || (await carregaRebanho(true));
+async function atualizaLateral() {
+  await carregaRebanho(true);
   const j = $("#jor");
   if (!j) return;
-  j.innerHTML = jornadaNav(r, estado.ativo);
-  $("#jor-titulo").textContent = tituloJornada(r);
+  j.innerHTML = timeNav(estado.motor, estado.ativo);
+  $("#jor-titulo").textContent = tituloTime(estado.motor);
 }
 
 function abaTeste(a, el) {
@@ -950,3 +912,363 @@ async function telaAdmin() {
 }
 
 rota();
+
+// =====================================================================
+// O Motor no portal: Começar, a rodada da semana e a página de cada ovelha.
+// =====================================================================
+const dataCurta = (iso) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "");
+const ovelha = (slug) => estado.motor.time.find((t) => t.slug === slug);
+const textoPuro = (html) => { const d = document.createElement("div"); d.innerHTML = html; return d.innerText.replace(/\n{3,}/g, "\n\n").trim(); };
+const zap = (texto) => `https://wa.me/?text=${encodeURIComponent(texto)}`;
+// O que cada ovelha faz, sem o jargão do método (o dono pode não ter lido o livro).
+const PAPEL = {
+  shepherd: "Organiza a semana: abre a rodada, junta o que cada ovelha preparou e ajuda você a escolher a coisa mais importante.",
+  "aurora-rotina": "Monta as tarefas do dia a dia de cada função, com horário e prova, para ninguém precisar lembrar ninguém.",
+  "mimosa-equipe": "Cuida da equipe: quem é responsável por quê, como ouvir o time e o que fazer com o que ele diz.",
+  "clara-cliente": "Ouve os clientes: uma pesquisa por link e QR code, as reclamações juntadas por assunto e a resposta a quem reclamou.",
+  "firmina-acoes": "Junta tudo o que foi combinado numa lista só, com responsável, prazo e prova, e ajuda a cobrar toda semana.",
+  "dolly-padrao": "Escreve o passo a passo das tarefas mais importantes, a partir de quem faz melhor, para qualquer um conseguir fazer.",
+  "lupita-auditoria": "Confere se o combinado está sendo feito, com uma nota simples e foto, e transforma cada falha em tarefa.",
+  "estrela-meta": "Cuida do número que mais importa: uma meta, o número de cada dia e a tarefa que mais ajuda a mexer nele.",
+};
+const PROVA = { visto: "Eu vi", contado: "Me contaram", prova: "Tenho prova" };
+
+function cartaoMotor(m) {
+  const sec = (kick, titulo, texto, chips, href, botao, img = "shepherd.webp") => `<section class="passo"><div><div class="kick">${kick}</div><h1>${esc(titulo)}</h1><p>${esc(texto)}</p>
+    <div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>
+    <a class="btn" href="${href}" data-ir>${esc(botao)} ${I.seta}</a></div><img src="/img/${img}" alt=""></section>`;
+  if (!m.marco.feito)
+    return sec("Seu primeiro passo", "Começar", "Conte o básico da empresa e o problema que mais te custa hoje. Na hora, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.",
+      ["Nada para instalar", "⏱ Uns 10 minutos", "Dá para salvar e voltar"], "/comecar", "Começar");
+  const r = m.rodada;
+  if (r.estado === "processando")
+    return sec(`Rodada da semana · ${r.semana_br}`, "As ovelhas estão preparando a semana.", "Cada ovelha está lendo as suas respostas e montando o que fazer. Leva de 1 a 3 minutos.", ["Pode fechar esta página"], "/rodada", "Acompanhar");
+  if (r.estado === "fechada")
+    return sec(`Rodada da semana · ${r.semana_br}`, "A sua semana está pronta.", "Veja o que cada ovelha preparou e escolha a coisa mais importante da semana. A próxima rodada abre na segunda.", ["✓ Rodada feita"], "/rodada", "Ver a semana");
+  const feitas = r.total - r.faltam;
+  return sec(`Rodada da semana · ${r.semana_br}${r.atrasada ? " · atrasada" : ""}`, feitas ? "Continuar a rodada da semana" : "Fazer a rodada da semana",
+    "As ovelhas do seu time têm algumas perguntas sobre a semana. Dá para responder do celular. Se não souber alguma, elas deixam a pergunta pronta para você mandar a quem sabe.",
+    [`${feitas} de ${r.total} respondidas`, "⏱ Uns 5 minutos"], "/rodada", feitas ? "Continuar" : "Começar a rodada");
+}
+
+function cartaoProxima(m) {
+  if (!m.marco.feito || !m.proxima) return "";
+  const t = ovelha(m.proxima), dep = ovelha(t.depende.slug);
+  const texto = t.recomendada ? `${dep.nome} já pegou. ${maiuscula(oA(t))} pode entrar no time.`
+    : `Entra quando ${oA(dep)} pegar: ${dep.libera.charAt(0).toLowerCase() + dep.libera.slice(1)}`;
+  return `<a class="cartao prox-ov" href="/time/${t.slug}" data-ir style="${corVars(t)}"><img src="/img/${t.imagem}" alt="">
+    <div><span class="kick">Próxima a entrar · ${esc(t.engrenagem)}</span><h3>${esc(t.nome)}</h3><p>${esc(texto)}</p></div>
+    <span class="btn ${t.recomendada ? "" : "sec"} peq">${t.recomendada ? "Ativar" : "Ver"} ${I.seta}</span></a>`;
+}
+
+// O Rebanho é a porta de entrada; quando a equipe começa a usar de verdade, o próximo passo é o Cloone.
+function cartaoCloone(m) {
+  if (!ovelha("firmina-acoes")?.ativa) return "";
+  return `<div class="cartao cloone-up"><div><span class="kick">Quando a equipe entrar no jogo</span><h3>A sua equipe já está usando o Motor?</h3>
+    <p>O Rebanho trabalha só com você. No Cloone, cada pessoa da equipe marca as tarefas, as fotos e as conferências, e o Motor se mede sozinho.</p></div>
+    <a class="btn sec" href="https://cloone.app" target="_blank" rel="noopener">Conhecer o Cloone ${I.seta}</a></div>`;
+}
+
+// ---------- Começar (o Marco Zero) ----------
+async function telaComecar() {
+  const r = await carregaRebanho(true);
+  const m = estado.motor, d = m.marco.dados, diag = d.diagnostico || {};
+  const campo = (id, extra = "") => {
+    const c = m.marco.campos.find((x) => x.id === id);
+    return `<label class="campo ${extra}"><span>${esc(c.rotulo)}${c.obrigatorio ? "" : ' <i class="opc">opcional</i>'}</span>
+      <input name="${id}" value="${esc(d[id] || "")}" placeholder="Ex.: ${esc(c.exemplo)}" maxlength="300"></label>`;
+  };
+  const faltaEmp = r.empresa.minimo.filter((x) => !x.feito).length;
+  const DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+  casca(`<section class="heroi"><div class="kick">Começar · uns 10 minutos</div><h1>Conte ao Shepherd<br><span>onde a empresa está hoje.</span></h1>
+    <p>Nada para instalar. Com estas respostas, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.</p></section>
+    <div class="cartao com-passo"><span class="com-n ${r.empresa.ok ? "ok" : ""}">${r.empresa.ok ? "✓" : "1"}</span>
+      <div><h3>O básico da empresa</h3><p>O nome, o que faz, quem atende, a promessa ao cliente e quem cuida de cada área. ${r.empresa.ok ? "Feito." : `Faltam ${faltaEmp} de ${r.empresa.minimo.length} itens.`}</p></div>
+      <a class="btn ${r.empresa.ok ? "sec" : ""} peq" href="/cerebro" data-ir>${r.empresa.ok ? "Rever" : "Preencher"} ${I.seta}</a></div>
+    <form class="cartao com-form" id="fm" novalidate>
+      <div class="com-passo sem"><span class="com-n ${m.marco.feito ? "ok" : ""}">${m.marco.feito ? "✓" : "2"}</span>
+        <div><h3>O ponto de partida</h3><p>Onde a empresa está hoje, para a gente ver depois o quanto andou.</p></div></div>
+      ${campo("escopo")}
+      <fieldset><legend>O problema que mais te custa</legend><div class="com-g3">${campo("dor", "largo")}${campo("dor_numero")}${campo("dor_fonte")}</div></fieldset>
+      ${campo("processo")}
+      <fieldset><legend>A reunião semanal com a equipe <small>uma conversa curta, sempre no mesmo dia e hora, para olhar a semana e combinar o que fazer</small></legend>
+        <div class="com-g3"><label class="campo"><span>Dia</span><select name="reuniao_dia"><option value="">Escolha</option>${DIAS.map((x) => `<option ${d.reuniao_dia === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+        ${campo("reuniao_hora")}${campo("reuniao_quem", "largo")}</div></fieldset>
+      <fieldset><legend>Diagnóstico da Excelência <i class="opc">opcional</i> <small>um teste gratuito de 10 minutos que mostra, em porcentagem, como está cada parte da empresa. Se ainda não fez, pode deixar em branco.</small></legend>
+        <a class="btn fantasma peq" href="https://cloone.app/diagnostico-da-excelencia/pesquisa" target="_blank" rel="noopener">Fazer o Diagnóstico ${I.seta}</a>
+        <div class="com-diag">${m.marco.engrenagens.map(([k, n]) => `<label><span>${esc(n)}</span><span class="pct"><input name="diag_${k}" inputmode="numeric" value="${diag[k] ?? ""}" maxlength="3">%</span></label>`).join("")}</div></fieldset>
+      <div class="com-rodape"><button class="btn" type="submit">${m.marco.feito ? "Salvar" : "Salvar e começar"} ${I.seta}</button><span id="fm-st" class="vazio"></span></div>
+    </form>`, "comecar");
+  $("#fm").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), dados = { diagnostico: {} };
+    for (const [k, v] of f) k.startsWith("diag_") ? (dados.diagnostico[k.slice(5)] = v.trim()) : (dados[k] = v.trim());
+    const b = $("#fm button"); b.disabled = true;
+    try {
+      const res = await api("/api/marco-zero", { method: "PUT", body: { dados } });
+      if (res.feito && !m.marco.feito) { aviso("O Shepherd e a Aurora entraram no seu time."); return ir("/rodada"); }
+      if (res.feito) { aviso("Salvo."); return telaComecar(); }
+      $("#fm-st").textContent = "Salvo. Para começar, falta: " + res.faltam.join(" · ");
+    } catch (err) { aviso(err.message); }
+    finally { b.disabled = false; }
+  };
+}
+
+// ---------- A rodada da semana ----------
+async function telaRodada() {
+  await carregaRebanho(true);
+  if (!estado.motor.marco.feito) return ir("/comecar", true);
+  const R = await api("/api/rodada");
+  if (R.estado === "processando") return rodadaPreparando(R);
+  if (R.estado === "fechada") return rodadaFechada(R);
+  rodadaAberta(R);
+}
+
+const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
+const respostaTxt = (r) => (r.nao_sei ? "Não sei" : r.texto);
+
+function rodadaAberta(R, focoIdx = null) {
+  const ps = R.perguntas;
+  const atual = focoIdx ?? ps.findIndex((p) => !p.resposta);
+  const ativas = [...new Set(ps.map((p) => p.agente))];
+  const passos = ativas.map((s) => {
+    const dela = ps.filter((p) => p.agente === s), t = ovelha(s);
+    const st = dela.every((p) => p.resposta) ? "feito" : ps[atual]?.agente === s ? "agora" : "";
+    return `<span class="rd-passo ${st}" style="--c:${t.cor}" title="${esc(t.nome)}"><img src="/img/${t.imagem}" alt=""></span>`;
+  }).join('<span class="lin"></span>');
+  const t0 = ovelha("shepherd");
+  const abertura = `<div class="rd-m" style="--c:${t0.cor};--t:${t0.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${
+    R.perguntas.some((p) => p.agente === "shepherd") ? "Bom dia! Primeiro, duas perguntas sobre a semana passada. Depois, cada ovelha do time faz as dela."
+      : "Bom dia! Esta é a sua primeira rodada. Nas primeiras semanas, só a Aurora pergunta: ela vai montar com você as tarefas do dia a dia. As outras ovelhas entram uma de cada vez."}</div></div>`;
+  const bolhas = ps.map((p, k) => {
+    if (k > atual && !p.resposta) return "";
+    const t = ovelha(p.agente);
+    const q = `<div class="rd-m" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>${esc(p.texto)}</div></div>`;
+    if (!p.resposta || k === atual) return q;
+    return q + `<div class="rd-m eu"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
+  }).join("");
+  const naoSei = ps.filter((p) => p.quem_sabe);
+  casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}${R.atrasada ? " · atrasada" : ""}</div>
+    <h1>Algumas perguntas<br><span>sobre a semana.</span></h1>
+    <p>Responda do jeito que vier. Se não souber, toque em “Não sei”: a ovelha deixa a pergunta pronta para você mandar a quem sabe.</p>
+    <div class="rd-passos">${passos}<span class="tempo">${ps.length - R.faltam} de ${ps.length} respondidas</span></div></section>
+    <div class="rd-grade">
+      <div class="rd-chat"><div class="rd-msgs" id="msgs">${abertura}${bolhas}</div><div class="rd-resp" id="resp"></div></div>
+      <div class="rd-lado">
+        <div class="cartao"><span class="kick">Perguntas para quem sabe</span>
+          ${naoSei.length ? `<ul class="rd-res">${naoSei.map((p) => `<li><div class="txt">${esc(p.quem_sabe)}</div><div class="bt"><button class="btn sec peq" data-copia="${esc(p.quem_sabe)}">${I.copiar} Copiar</button><a class="btn sec peq" href="${zap(p.quem_sabe)}" target="_blank" rel="noopener">${I.zap} WhatsApp</a></div></li>`).join("")}</ul>`
+            : `<p class="rd-vazio">Quando você tocar em “Não sei”, a pergunta aparece aqui pronta para mandar a quem sabe. Depois, é só voltar e responder.</p>`}</div>
+        <div class="cartao"><span class="kick">Como marcar</span><p class="rd-vazio" style="margin-top:6px">Em algumas perguntas, a ovelha quer saber como você sabe: <b>Eu vi</b>, <b>Me contaram</b> ou <b>Tenho prova</b> (uma foto, um registro, uma planilha). Só o que tem prova conta para liberar a próxima ovelha.</p></div>
+      </div>
+    </div>`, "rodada");
+  $$("[data-muda]").forEach((b) => (b.onclick = () => rodadaAberta(R, Number(b.dataset.muda))));
+  $$("[data-copia]").forEach((b) => (b.onclick = () => copiar(b.dataset.copia, "Pergunta copiada.")));
+  const msgs = $("#msgs");
+  msgs.scrollTop = msgs.scrollHeight;
+  const resp = $("#resp");
+  if (atual < 0) {
+    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto, tudo respondido.</b><p>${R.ia ? "As ovelhas vão ler as respostas e preparar a semana. Leva de 1 a 3 minutos." : "As ovelhas ainda não foram ligadas no portal: as respostas ficam guardadas."}</p></div>
+      <button class="btn" id="fechar">Fechar a rodada ${I.seta}</button></div>`;
+    $("#fechar").onclick = async () => {
+      $("#fechar").disabled = true;
+      try { await api("/api/rodada/fechar", { method: "POST", body: {} }); telaRodada(); }
+      catch (e) { aviso(e.message); $("#fechar").disabled = false; }
+    };
+    return;
+  }
+  respostaDe(R, ps[atual], resp);
+}
+
+function respostaDe(R, p, el) {
+  const envia = async (corpo) => {
+    $$("button", el).forEach((b) => (b.disabled = true));
+    try {
+      const r = await api("/api/rodada/resposta", { method: "POST", body: { agente: p.agente, pergunta: p.id, ...corpo } });
+      if (r.quem_sabe) aviso("Deixei a pergunta pronta ao lado, para mandar a quem sabe.");
+      rodadaAberta(await api("/api/rodada"));
+    } catch (e) { aviso(e.message); $$("button", el).forEach((b) => (b.disabled = false)); }
+  };
+  // Depois da resposta, quando a pergunta pede: como você sabe?
+  const pedeProva = (texto) => {
+    if (!p.prova) return envia({ texto });
+    el.innerHTML = `<p class="rd-q">Como você sabe?</p><div class="rd-ops">${Object.entries(PROVA).map(([k, n]) => `<button class="rd-op" data-p="${k}">${n}</button>`).join("")}</div>`;
+    $$("[data-p]", el).forEach((b) => (b.onclick = () => envia({ texto, prova: b.dataset.p })));
+  };
+  const valor = p.resposta && !p.resposta.nao_sei ? p.resposta.texto : "";
+  const ajuda = p.ajuda ? `<small class="rd-ajuda">${esc(p.ajuda)}</small>` : "";
+  const nsei = `<button class="rd-op nsei" id="nsei">Não sei</button>`;
+  if (p.tipo === "opcoes") {
+    el.innerHTML = `<div class="rd-ops">${p.opcoes.map((o, k) => `<button class="rd-op" data-o="${k}">${esc(o)}</button>`).join("")}${nsei}</div>${ajuda}<div id="det"></div>`;
+    $$("[data-o]", el).forEach((b) => (b.onclick = () => {
+      const o = p.opcoes[b.dataset.o];
+      if (!o.endsWith("…")) return pedeProva(o);
+      $("#det", el).innerHTML = `<form class="rd-det"><input placeholder="${esc(o.replace("…", ""))}: conte em uma linha" maxlength="500" required><button class="btn peq">Enviar</button></form>`;
+      const f = $("#det form", el); $("input", f).focus({ preventScroll: true });
+      f.onsubmit = (e) => { e.preventDefault(); const v = $("input", f).value.trim(); if (v) pedeProva(`${o.replace("…", "").replace(/,\s*$/, "")}: ${v}`); };
+    }));
+  } else {
+    el.innerHTML = `<form class="rd-texto"><textarea rows="3" placeholder="Escreva aqui… pode colar o que tiver" maxlength="8000">${esc(valor)}</textarea>
+      <div class="rd-linha">${nsei}${ajuda}<button class="btn peq" type="submit">Enviar ${I.enviar}</button></div></form>`;
+    const f = $("form", el), ta = $("textarea", f);
+    ta.focus({ preventScroll: true });
+    ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) f.requestSubmit(); };
+    f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (v) pedeProva(v); else aviso("Escreva a resposta, ou toque em “Não sei”."); };
+  }
+  $("#nsei", el).onclick = () => envia({ nao_sei: true });
+}
+
+function rodadaPreparando(R) {
+  casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}</div>
+    <h1>As ovelhas estão<br><span>preparando a semana.</span></h1>
+    <p>Cada ovelha está lendo as suas respostas e montando o que fazer. Leva de 1 a 3 minutos. Pode fechar esta página: fica tudo guardado.</p>
+    <div class="rd-passos">${[...new Set(R.perguntas.map((p) => p.agente)), "shepherd"].filter((s, i, a) => a.indexOf(s) === i).map((s) => `<span class="rd-passo agora" style="--c:${ovelha(s).cor}"><img src="/img/${ovelha(s).imagem}" alt=""></span>`).join("")}
+    <span class="tempo"><span class="rd-dig"><i></i><i></i><i></i></span></span></div></section>`, "rodada");
+  clearTimeout(rodadaPreparando.t);
+  rodadaPreparando.t = setTimeout(async () => { if (location.pathname === "/rodada") telaRodada(); }, 4000);
+}
+
+function botoesEntrega(id) {
+  return `<div class="ent-bt"><button class="btn sec peq" data-copia-ent="${id}">${I.copiar} Copiar</button><button class="btn sec peq" data-zap-ent="${id}">${I.zap} WhatsApp</button><button class="btn sec peq" data-imp-ent="${id}">${I.imprimir} Imprimir</button></div>`;
+}
+function ligaEntregas(raiz = document) {
+  const corpo = (id) => textoPuro($(`#ent-${id} .texto-md`, raiz).innerHTML);
+  $$("[data-copia-ent]", raiz).forEach((b) => (b.onclick = () => copiar(corpo(b.dataset.copiaEnt), "Entrega copiada.")));
+  $$("[data-zap-ent]", raiz).forEach((b) => (b.onclick = () => window.open(zap(corpo(b.dataset.zapEnt)), "_blank", "noopener")));
+  $$("[data-imp-ent]", raiz).forEach((b) => (b.onclick = () => {
+    const el = $(`#ent-${b.dataset.impEnt}`, raiz);
+    el.classList.add("imprime"); document.body.classList.add("imprimindo");
+    window.print();
+    el.classList.remove("imprime"); document.body.classList.remove("imprimindo");
+  }));
+  $$("[data-aprova]", raiz).forEach((b) => (b.onclick = async () => {
+    const sim = !b.classList.contains("on");
+    try { await api(`/api/entregas/${b.dataset.aprova}/aprovar`, { method: "POST", body: { aprovada: sim } }); b.classList.toggle("on", sim); b.innerHTML = sim ? "✓ Aprovada" : "Aprovar"; }
+    catch (e) { aviso(e.message); }
+  }));
+  $$("[data-abre]", raiz).forEach((b) => (b.onclick = () => { b.closest(".ent").classList.toggle("aberta"); b.textContent = b.closest(".ent").classList.contains("aberta") ? "Ver menos" : "Ver tudo"; }));
+}
+const cartaoEntrega = (e, { comNome = true } = {}) => {
+  const t = ovelha(e.agente);
+  const eng = e.engate;
+  return `<article class="ent" id="ent-${e.id}" style="${corVars(t)}">
+    <header>${comNome ? `<img src="/img/${t.imagem}" alt="">` : ""}<div>${comNome ? `<b>${esc(t.nome)}</b><small>${esc(t.engrenagem)}</small>` : `<b>Semana de ${esc(e.semana_br)}</b>`}</div>
+      <button class="btn sec peq aprova ${e.aprovada_em ? "on" : ""}" data-aprova="${e.id}">${e.aprovada_em ? "✓ Aprovada" : "Aprovar"}</button></header>
+    ${e.propostas?.length ? `<ul class="ent-prop">${e.propostas.map((p) => `<li><b>${esc(p.titulo)}</b>${p.detalhe ? `<small>${esc(p.detalhe)}</small>` : ""}</li>`).join("")}</ul>` : ""}
+    <div class="texto-md">${e.html}</div><button class="btn fantasma peq" data-abre>Ver tudo</button>
+    ${eng && e.agente !== "shepherd" ? `<p class="ent-eng ${eng.pronto ? "ok" : ""}">${eng.pronto ? "✓ Pegou: pode liberar a próxima ovelha." : "Ainda não pegou."} ${esc(eng.motivo || "")}</p>` : ""}
+    ${botoesEntrega(e.id)}</article>`;
+};
+
+function rodadaFechada(R) {
+  const sh = R.entregas.find((e) => e.agente === "shepherd");
+  const outras = R.entregas.filter((e) => e.agente !== "shepherd");
+  const ops = (sh?.propostas || []).map((p) => p.titulo);
+  casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br} · feita</div>
+    <h1>A sua semana<br><span>está pronta.</span></h1>
+    <p>Veja o que cada ovelha preparou. Aprove o que vai usar e escolha a coisa mais importante da semana: o Shepherd pergunta por ela na próxima rodada.</p></section>
+    ${R.erro ? `<div class="alerta-rd"><div><b>Atenção</b><p>${esc(R.erro)}</p></div>${R.ia ? `<button class="btn peq" id="refaz">Tentar de novo</button>` : ""}</div>` : ""}
+    ${sh ? `<div class="cartao rd-resumo"><div class="rd-m" style="--c:${ovelha("shepherd").cor};--t:${ovelha("shepherd").tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd · o resumo da semana</small><div class="texto-md">${R.resumo_html}</div></div></div></div>` : ""}
+    <form class="cartao rd-prio" id="prio"><span class="kick">A coisa mais importante desta semana</span>
+      ${ops.length ? `<div class="rd-ops">${ops.map((o) => `<button type="button" class="rd-op ${R.prioridade === o ? "on" : ""}" data-prio="${esc(o)}">${esc(o)}</button>`).join("")}</div>` : ""}
+      <div class="rd-det"><input name="p" maxlength="300" placeholder="Ou escreva com as suas palavras" value="${esc(ops.includes(R.prioridade) ? "" : R.prioridade || "")}"><button class="btn peq">Salvar</button></div>
+      ${R.prioridade ? `<p class="rd-vazio">Escolhida: <b>${esc(R.prioridade)}</b></p>` : ""}</form>
+    ${outras.length ? `<div class="titulo-sec"><div><span class="kick">O que cada ovelha preparou</span><h2>As entregas da semana</h2></div></div><div class="ent-grade">${outras.map((e) => cartaoEntrega(e)).join("")}</div>` : ""}`, "rodada");
+  ligaEntregas();
+  const salva = async (texto) => {
+    try { await api("/api/rodada/prioridade", { method: "POST", body: { texto } }); aviso("Combinado. O Shepherd pergunta por ela na próxima rodada."); telaRodada(); }
+    catch (e) { aviso(e.message); }
+  };
+  $$("[data-prio]").forEach((b) => (b.onclick = () => salva(b.dataset.prio)));
+  $("#prio").onsubmit = (e) => { e.preventDefault(); const v = e.target.p.value.trim(); if (v) salva(v); };
+  if ($("#refaz")) $("#refaz").onclick = async () => {
+    try { await api("/api/rodada/reabrir", { method: "POST", body: {} }); await api("/api/rodada/fechar", { method: "POST", body: {} }); telaRodada(); }
+    catch (e) { aviso(e.message); telaRodada(); }
+  };
+}
+
+// ---------- A página de cada ovelha, no seu time ----------
+async function telaTime(slug) {
+  const r = await carregaRebanho(true);
+  const m = estado.motor, t = ovelha(slug);
+  if (!t) return ir("/", true);
+  const a = r.agentes.find((x) => x.slug === slug);
+  const info = await api(`/api/ovelhas/${slug}/entregas`);
+  const dep = t.depende ? ovelha(t.depende.slug) : null;
+  const ela = slug === "shepherd" ? "ele" : "ela";
+  const kick = t.ativa ? `Seu time · ${slug === "shepherd" ? "ativo" : "ativa"} desde ${dataCurta(t.ativada_em)}${t.antecipada ? " · ativada antes da hora" : ""}`
+    : slug === m.proxima ? "Seu time · próxima a entrar" : "Seu time · apagada";
+  const perguntas = info.perguntas ? (info.entregas.length || !info.perguntas.montagem.length ? info.perguntas.semana : info.perguntas.montagem) : [];
+  const listaPerg = perguntas.length ? `<ol class="ov-perg">${perguntas.map((p) => `<li>${esc(p.texto.replace("{prioridade}", "…").replace(" ({reuniao})", ""))}</li>`).join("")}</ol>` : "";
+  let corpo;
+  if (!t.ativa) {
+    const pode = m.marco.feito && slug === m.proxima;
+    corpo = `<div class="grade g2">
+      <div class="cartao"><span class="kick">Quando ${ela} entra</span>
+        ${dep ? `<h3>Quando ${esc(oA(dep))} pegar</h3><p>${esc(dep.libera)}</p>
+          <p class="ent-eng ${dep.pronta ? "ok" : ""}">${!dep.ativa ? `${esc(maiuscula(oA(dep)))} ainda não entrou no time.` : dep.pronta ? `✓ ${esc(dep.nome)} já pegou.` : `${esc(dep.nome)} ainda não pegou.`} ${esc(dep.ativa && dep.motivo ? dep.motivo : "")}</p>` : ""}
+        <p class="rd-vazio">Ritmo sugerido: por volta da semana ${t.semana}. Quem manda é o critério, não o calendário.</p>
+        <div class="ov-bt">${!m.marco.feito ? `<a class="btn" href="/comecar" data-ir>Começar primeiro ${I.seta}</a>`
+          : pode ? `<button class="btn" id="ativar" style="background:var(--cor)">${t.recomendada ? `Ativar ${esc(oA(t))}` : `Ativar ${esc(oA(t))} antes da hora`}</button>`
+          : `<span class="chip trava">${CAD} Antes, ${esc(oA(dep))} precisa entrar</span>`}</div></div>
+      <div class="cartao"><span class="kick">O que ${ela} vai perguntar nas primeiras semanas</span>${listaPerg}</div></div>`;
+  } else {
+    const pesq = slug === "clara-cliente" ? "cliente" : slug === "mimosa-equipe" ? "equipe" : null;
+    corpo = `<div class="ov-grade"><div>
+        ${pesq ? `<div class="cartao pesq" id="pesq"><span class="kick">${pesq === "cliente" ? "Pesquisa com clientes" : "Pesquisa da equipe · sem identificação"}</span><p class="rd-vazio">Carregando…</p></div>` : ""}
+        <div class="titulo-sec"><div><span class="kick">O que ${ela} preparou</span><h2>Entregas</h2></div></div>
+        ${info.entregas.length ? `<div class="ent-grade um">${info.entregas.map((e) => cartaoEntrega({ ...e, agente: slug }, { comNome: false })).join("")}</div>`
+          : `<div class="cartao"><p style="margin:0">A primeira entrega ${deX(t)} chega quando você fechar a rodada da semana.</p><a class="btn peq" href="/rodada" data-ir style="margin-top:12px">Ir para a rodada ${I.seta}</a></div>`}
+      </div><div class="ov-lado">
+        <div class="cartao"><span class="kick">Na rodada, ${ela} pergunta</span>${listaPerg || `<p class="rd-vazio">Abre a rodada toda segunda e, no fim, resume a semana.</p>`}</div>
+        ${t.libera ? `<div class="cartao"><span class="kick">Para liberar a próxima</span><p>${esc(t.libera)}</p><p class="ent-eng ${t.pronta ? "ok" : ""}">${t.pronta ? "✓ Já pegou." : "Ainda não pegou."} ${esc(t.motivo || "")}</p></div>` : ""}
+        <div class="cartao"><span class="kick">Conversar</span><p>Quer pedir algo fora da rodada? Converse com ${esc(oA(t))} aqui no portal.</p>
+          <a class="btn peq" href="/agentes/${slug}/usar/conversar" data-ir style="background:var(--cor)">Conversar ${I.seta}</a>
+          <a class="btn fantasma peq" href="/agentes/${slug}/instalar" data-ir>Usar no seu Claude</a></div>
+      </div></div>`;
+  }
+  casca(`<div style="${corVars(t)}"><section class="ag-cab ${t.ativa ? "" : "ag-trava"}"><div><div class="kick">${kick}</div>
+    <h1>${esc(t.nome)} <span>· ${esc(t.engrenagem)}</span></h1><p>${esc(PAPEL[slug] || a?.o_que_faz || "")}</p>
+    <div class="chips"><span class="chip ${t.ativa ? "verde" : ""}">${t.ativa ? "✓ No seu time" : "Apagada"}</span>${t.ativa && t.pronta && slug !== "shepherd" ? `<span class="chip verde">✓ Pegou</span>` : ""}
+      <a class="chip" href="/agentes/${slug}/entender" data-ir>Como ${ela} trabalha</a></div></div>
+    <img src="/img/${t.imagem}" alt="${esc(t.nome)}"></section>${corpo}</div>`, slug);
+  ligaEntregas();
+  if ($("#ativar")) $("#ativar").onclick = () => ativaOvelha(t);
+  if ($("#pesq")) carregaPesquisa(slug === "clara-cliente" ? "cliente" : "equipe", $("#pesq"));
+}
+
+async function ativaOvelha(t, antecipar = false) {
+  const r = await fetch(`/api/ovelhas/${t.slug}/ativar`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ antecipar }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok) { aviso(`${maiuscula(oA(t))} entrou no seu time. As perguntas ${deX(t)} ${estado.motor.rodada?.estado === "aberta" ? "já estão na rodada desta semana" : "entram na próxima rodada"}.`); return telaTime(t.slug); }
+  if (!d.aviso) return aviso(d.erro || "Não deu para ativar agora.");
+  const sh = ovelha("shepherd");
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal" role="dialog" aria-modal="true"><div class="modal-caixa" style="max-width:520px">
+    <div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(d.erro)}</div></div>
+    <div class="ov-bt" style="margin-top:18px"><button class="btn" id="esperar">Vou esperar</button><button class="btn sec" id="mesmo">Ativar mesmo assim</button></div></div></div>`);
+  $("#esperar").onclick = () => $(".modal").remove();
+  $("#mesmo").onclick = () => { $(".modal").remove(); ativaOvelha(t, true); };
+}
+
+async function carregaPesquisa(tipo, el) {
+  const p = await api(`/api/pesquisas/${tipo}`);
+  const cliente = tipo === "cliente";
+  const res = !p.n ? `<p class="rd-vazio">Nenhuma resposta ainda. Coloque o QR no balcão ou mande o link ${cliente ? "para os clientes" : "no grupo da equipe"}.</p>`
+    : `<div class="pesq-num"><div><span>Respostas (14 dias)</span><b>${p.n}</b></div><div><span>Nota 9 ou 10</span><b>${p.promotores}</b></div><div><span>Nota até 6</span><b>${p.detratores}</b></div><div><span>Saldo</span><b>${p.nps}</b></div></div>
+      ${cliente && p.n < 30 ? `<p class="rd-vazio">Com menos de 30 respostas, é só uma primeira leitura.</p>` : ""}
+      ${p.escondido ? `<p class="rd-vazio">Os comentários aparecem a partir de ${p.minimo_anonimo} respostas, para ninguém ser identificado.</p>`
+        : `<ul class="pesq-lista">${p.itens.slice(0, 20).map((i) => `<li><span class="nota n${i.nota >= 9 ? "p" : i.nota <= 6 ? "d" : "n"}">${i.nota}</span><span>${esc(i.motivo || "(sem motivo)")}${i.contato ? `<small>Deixou contato: ${esc(i.contato)}</small>` : ""}</span></li>`).join("")}</ul>`}`;
+  el.innerHTML = `<span class="kick">${cliente ? "Pesquisa com clientes" : "Pesquisa da equipe · sem identificação"}</span>
+    <div class="pesq-topo"><div class="qr">${p.qr}</div><div>
+      <p>${cliente ? "Duas perguntas: uma nota de 0 a 10 e o motivo. O cliente responde pelo celular, sem baixar nada." : "Duas perguntas, sem nome. Ninguém sabe quem respondeu, nem você."}</p>
+      <div class="pesq-link"><input readonly value="${esc(p.link)}"><button class="btn sec peq" id="cp-link">${I.copiar} Copiar</button></div>
+      <div class="ov-bt"><a class="btn sec peq" href="${zap((cliente ? "Pode nos ajudar? São 30 segundos: " : "Pesquisa rápida da equipe, sem identificação: ") + p.link)}" target="_blank" rel="noopener">${I.zap} Mandar no WhatsApp</a>
+        <button class="btn fantasma peq" id="baixa-qr">${I.baixar} Baixar o QR</button></div></div></div>
+    ${res}`;
+  $("#cp-link", el).onclick = () => copiar(p.link, "Link copiado.");
+  $("#baixa-qr", el).onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([p.qr], { type: "image/svg+xml" }));
+    a.download = `qr-pesquisa-${tipo}.svg`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+}

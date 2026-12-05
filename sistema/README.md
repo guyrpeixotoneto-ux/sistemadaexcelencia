@@ -1,8 +1,39 @@
 # Portal do Rebanho do Shepherd
 
-O sistema onde o cliente que comprou o rebanho entra, instala e usa os agentes
-do Método da Excelência, e acessa os materiais. Separado do Cloone (não usa
+O sistema onde o cliente que comprou o rebanho usa os agentes do Método da
+Excelência, sem instalar nada, e acessa os materiais. Separado do Cloone (não usa
 nada de `client/`, `server/` ou `shared/`) e no visual do site do Cloone.
+
+## O Motor no portal (sem instalar)
+
+O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
+
+1. **Começar** (`/comecar`): o básico da empresa (o cérebro) e o ponto de
+   partida (o Marco Zero do livro): escopo, o problema que mais custa com o
+   número de hoje, a tarefa que mais piora o problema, o dia e a hora da reunião
+   semanal e, opcional, as porcentagens do Diagnóstico da Excelência. Salvo, o
+   Shepherd e a Aurora entram no time.
+2. **Rodada da semana** (`/rodada`): toda segunda, cada ovelha ativa faz as
+   perguntas dela (`perguntas.js`: as de montagem na primeira rodada depois de
+   ativada, as de toda semana depois). "Não sei" deixa a pergunta pronta para
+   mandar a quem sabe. Algumas perguntas pedem "Eu vi / Me contaram / Tenho
+   prova". Ao fechar, cada ovelha faz a sua entrega (`entregaDaRodada` em
+   `ia.js`) e o Shepherd resume a semana e sugere a coisa mais importante.
+   Sem a chave da API, a rodada fecha guardando as respostas.
+3. **Seu time** (`/time/<ovelha>`): ativa ou apagada, as entregas, as perguntas,
+   o critério para liberar a próxima e o botão Ativar. As ovelhas entram uma de
+   cada vez; ativar antes de a anterior pegar mostra o aviso do Shepherd e a
+   decisão é do dono. A Clara e a Mimosa têm o link e o QR da pesquisa
+   (`/p/<token>`, página pública): clientes com nota, motivo e contato
+   opcional; equipe sem identificação, com os comentários só a partir de 5
+   respostas.
+4. **Lembretes:** com o Resend e `PORTAL_URL`, e-mail na segunda de manhã
+   (a rodada) e na quarta, se a rodada ainda estiver aberta.
+5. **Usar no seu Claude** fica como opcional (as páginas de instalação de antes).
+
+O código está em `motor.js` (rotas e regras), `perguntas.js` (as perguntas
+aprovadas e o critério de cada ovelha em palavras simples) e no fim de
+`public/app.js` (as telas).
 
 ## O que o cliente encontra
 
@@ -80,7 +111,7 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `DIAS_TOLERANCIA` | assinatura: dias além do ciclo antes de travar quem atrasou (padrão 7) |
 | `RESEND_API_KEY` | liga o e-mail pelo Resend |
 | `EMAIL_DE` | remetente, num domínio verificado no Resend. Ex.: `Rebanho do Shepherd <rebanho@cloone.app>` |
-| `PORTAL_URL` | endereço do portal nos links do e-mail (padrão: o endereço que recebeu o pedido) |
+| `PORTAL_URL` | endereço do portal nos links do e-mail (padrão: o endereço que recebeu o pedido). Também liga os lembretes da rodada |
 
 ## A conversa com os agentes (aba Conversar)
 
@@ -136,7 +167,9 @@ repositório (`materiais/` e `arquivos/`), então o servidor não precisa de Pyt
 | `conteudo.js` | lê as skills, a tabela dos 90 dias, materiais e modelos; o cérebro e as etapas |
 | `auth.js` | scrypt, códigos de ativação, sessões (cookie com token aleatório, guardado como sha256), limite de tentativas |
 | `db.js` | Postgres e o schema |
-| `ia.js` | a conversa pela API do Claude |
+| `ia.js` | a conversa e as entregas da rodada pela API do Claude |
+| `motor.js` | Começar (Marco Zero), o time, a rodada, as entregas, as pesquisas por link e os lembretes |
+| `perguntas.js` | as perguntas da rodada de cada ovelha e o que libera a próxima |
 | `public/` | o app do navegador (JS puro, sem build): `index.html`, `app.js`, `estilo.css`, imagens e capas |
 | `materiais/` | os 12 PDFs do Drive (pasta "Método da Excelência"), baixados em 05/12/2026 |
 | `arquivos/` | saída de `npm run arquivos`: os .zip das skills, os modelos, o guia e o pacote completo |

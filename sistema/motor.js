@@ -380,9 +380,10 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     if (at[slug]) return res.json({ ok: true, ja: true });
     const t = montaTime(C, at, await ultimasEntregas(req.licenca.id));
     const antes = ORDEM[i - 1];
-    const pronta = t.time.find((x) => x.slug === antes)?.pronta && !!at[antes];
+    if (!at[antes]) return res.status(409).json({ erro: `Primeiro ative ${nomeDe(antes)}: as ovelhas entram uma de cada vez.` });
+    const pronta = !!t.time.find((x) => x.slug === antes)?.pronta;
     if (!pronta && !req.body?.antecipar)
-      return res.status(409).json({ aviso: true, erro: `Recomendo esperar: ${at[antes] ? `${nomeDe(antes)} ainda não pegou` : `${nomeDe(antes)} ainda nem entrou`}. Se a equipe receber duas mudanças de uma vez, as duas ficam pela metade. Mas a decisão é sua.` });
+      return res.status(409).json({ aviso: true, erro: `Recomendo esperar: a ${nomeDe(antes)} ainda não pegou. Se a equipe receber duas mudanças de uma vez, as duas ficam pela metade. Mas a decisão é sua.` });
     await q("INSERT INTO ativacoes (licenca_id, agente, antecipada) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [req.licenca.id, slug, !pronta]);
     if (pronta) await q("UPDATE ativacoes SET engatada_em = COALESCE(engatada_em, now()) WHERE licenca_id = $1 AND agente = $2", [req.licenca.id, antes]);
     res.json({ ok: true, antecipada: !pronta });

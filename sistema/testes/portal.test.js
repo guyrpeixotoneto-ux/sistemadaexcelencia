@@ -323,6 +323,9 @@ comBanco("API", () => {
     assert.equal(a1.corpo.aviso, true);
     assert.match(a1.corpo.erro, /Aurora ainda não pegou/);
     assert.equal((await chama("m", "POST", "/api/ovelhas/inventada/ativar", {})).status, 404);
+    const pulo = await chama("m", "POST", "/api/ovelhas/clara-cliente/ativar", { antecipar: true });
+    assert.equal(pulo.status, 409);
+    assert.match(pulo.corpo.erro, /Primeiro ative Mimosa/);
     const a2 = await chama("m", "POST", "/api/ovelhas/mimosa-equipe/ativar", { antecipar: true });
     assert.equal(a2.corpo.antecipada, true);
     const t = (await chama("m", "GET", "/api/motor")).corpo.time.find((x) => x.slug === "mimosa-equipe");
