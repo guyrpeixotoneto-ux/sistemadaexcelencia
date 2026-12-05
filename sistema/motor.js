@@ -73,7 +73,13 @@ export function diagnosticoMd(d) {
   return partes.join(" · ");
 }
 
-async function leMarco(licencaId) {
+// Feito o Começar (pelo formulário ou pela entrevista), o Shepherd e a Aurora entram no time.
+export async function ativaComeco(licencaId) {
+  await q(`INSERT INTO ativacoes (licenca_id, agente, engatada_em) VALUES ($1, 'shepherd', now()) ON CONFLICT DO NOTHING`, [licencaId]);
+  await q(`INSERT INTO ativacoes (licenca_id, agente) VALUES ($1, 'aurora-rotina') ON CONFLICT DO NOTHING`, [licencaId]);
+}
+
+export async function leMarco(licencaId) {
   const { rows } = await q("SELECT dados, feito_em FROM marco_zero WHERE licenca_id = $1", [licencaId]);
   return { dados: rows[0]?.dados || {}, feito: !!rows[0]?.feito_em, feito_em: rows[0]?.feito_em || null };
 }
@@ -232,9 +238,10 @@ export async function processaRodada({ C, licenca, rodadaId, cerebroMd }) {
   const erros = [];
   const feitas = [];
 
-  for (const slug of ORDEM.slice(1)) {
+  // As ovelhas fazem as entregas ao mesmo tempo; o Shepherd espera todas para fechar.
+  const prontas = await Promise.all(ORDEM.slice(1).map(async (slug) => {
     const ps = perguntas.filter((p) => p.agente === slug);
-    if (!ps.length) continue;
+    if (!ps.length) return null;
     const a = C.agentes.find((x) => x.slug === slug);
     const { rows: antes } = await q("SELECT texto, criado_em FROM entregas WHERE licenca_id = $1 AND agente = $2 AND rodada_id <> $3 ORDER BY criado_em DESC LIMIT 2", [licenca.id, slug, rodadaId]);
     const pesquisa = slug === "clara-cliente" ? await resumoPesquisa(licenca.id, "cliente") : slug === "mimosa-equipe" ? await resumoPesquisa(licenca.id, "equipe") : null;
@@ -258,12 +265,14 @@ Faça agora a sua entrega da semana.`;
       await q(`INSERT INTO entregas (rodada_id, licenca_id, agente, texto, propostas, engate, tokens_entrada, tokens_saida) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
                ON CONFLICT (rodada_id, agente) DO UPDATE SET texto = $4, propostas = $5, engate = $6, tokens_entrada = $7, tokens_saida = $8, criado_em = now()`,
         [rodadaId, licenca.id, slug, e.texto, JSON.stringify(e.json?.propostas || []), e.json?.engate ? JSON.stringify(e.json.engate) : null, e.entrada, e.saida]);
-      feitas.push({ nome: a.nome, texto: e.texto, propostas: e.json?.propostas || [], engate: e.json?.engate || null });
+      return { nome: a.nome, texto: e.texto, propostas: e.json?.propostas || [], engate: e.json?.engate || null };
     } catch (err) {
       console.error("rodada:", slug, err?.status || "", err?.message);
       erros.push(a.nome);
+      return null;
     }
-  }
+  }));
+  feitas.push(...prontas.filter(Boolean));
 
   // O Shepherd fecha: o resumo da semana e as sugestões para a coisa mais importante.
   try {
@@ -435,10 +444,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
        ON CONFLICT (licenca_id) DO UPDATE SET dados = $2, atualizado_em = now(), feito_em = COALESCE(marco_zero.feito_em, CASE WHEN $3 THEN now() END)
        RETURNING feito_em`, [req.licenca.id, dados, completo]);
     // Feito o Marco Zero, o Shepherd e a Aurora entram: a primeira rodada já pode começar.
-    if (m.feito_em) {
-      await q(`INSERT INTO ativacoes (licenca_id, agente, engatada_em) VALUES ($1, 'shepherd', now()) ON CONFLICT DO NOTHING`, [req.licenca.id]);
-      await q(`INSERT INTO ativacoes (licenca_id, agente) VALUES ($1, 'aurora-rotina') ON CONFLICT DO NOTHING`, [req.licenca.id]);
-    }
+    if (m.feito_em) await ativaComeco(req.licenca.id);
     res.json({ ok: true, completo, feito: !!m.feito_em, faltam: MARCO.filter((c) => c.obrigatorio && !String(dados[c.id] || "").trim()).map((c) => c.rotulo) });
   }));
 

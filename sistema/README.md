@@ -18,6 +18,16 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    porcentagens vão para as ovelhas na rodada, na conversa e no `CEREBRO.md`.
    Enquanto o relatório não foi importado, o Painel convida a importar. Salvo,
    o Shepherd e a Aurora entram no time.
+
+   Com a chave da API, o Começar é uma **entrevista do Shepherd** (`entrevista.js`,
+   `entrevistaResponde` em `ia.js`, tabela `entrevistas`): ele pergunta uma coisa
+   por vez, o dono responde escrevendo ou falando, e cada resposta preenche o
+   mesmo cérebro e o mesmo Marco Zero do formulário (ao lado, "O que o Shepherd
+   já sabe"). No meio da conversa ele pede o relatório do Diagnóstico, que o dono
+   envia ali mesmo. Dá para parar e continuar depois. Quando o obrigatório está
+   completo, o Shepherd encerra e o Shepherd e a Aurora entram no time. O
+   formulário continua em `/comecar?formulario` e em Minha empresa, para corrigir;
+   sem a chave da API, o Começar é só o formulário.
 2. **Rodada da semana** (`/rodada`): toda segunda, cada ovelha ativa faz as
    perguntas dela (`perguntas.js`: as de montagem na primeira rodada depois de
    ativada, as de toda semana depois). "Não sei" numa pergunta de fato deixa
@@ -175,6 +185,7 @@ repositório (`materiais/` e `arquivos/`), então o servidor não precisa de Pyt
 | `auth.js` | scrypt, códigos de ativação, sessões (cookie com token aleatório, guardado como sha256), limite de tentativas |
 | `db.js` | Postgres e o schema |
 | `ia.js` | a conversa e as entregas da rodada pela API do Claude |
+| `entrevista.js` | o Começar em conversa: a entrevista do Shepherd, que preenche o cérebro e o Marco Zero |
 | `motor.js` | Começar (Marco Zero), o time, a rodada, as entregas, as pesquisas por link e os lembretes |
 | `perguntas.js` | as perguntas da rodada de cada ovelha e o que libera a próxima |
 | `public/` | o app do navegador (JS puro, sem build): `index.html`, `app.js`, `estilo.css`, imagens e capas |

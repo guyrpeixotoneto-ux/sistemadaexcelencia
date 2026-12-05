@@ -41,6 +41,8 @@ const I = {
   recolher: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
   busca: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   seta: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  clipe: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.6 8.6a2 2 0 0 1-2.8-2.8L15.5 7"/></svg>',
   baixo: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
   baixar: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
   olho: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -81,6 +83,11 @@ async function rota() {
   try {
     if (p === "/" || p === "/painel") return await telaPainel();
     if (p === "/rebanho") return await telaRebanho();
+    // Com a IA ligada e o Começar por fazer, o Shepherd entrevista; "?formulario" abre o formulário.
+    if (p === "/comecar" && !location.search.includes("formulario")) {
+      await carregaRebanho();
+      if (estado.motor?.ia && !estado.motor.marco.feito) return await telaEntrevista();
+    }
     if (p === "/comecar") return await telaComecar(location.hash === "#diagnostico" ? "#diagnostico" : null);
     if (p === "/rodada") return await telaRodada();
     const t = p.match(/^\/time\/([a-z-]+)$/);
@@ -946,7 +953,7 @@ function cartaoMotor(m) {
       ["Nada para instalar", "⏱ Uns 10 minutos", "Dá para salvar e voltar"], "/comecar", "Começar");
   const r = m.rodada;
   if (r.estado === "processando")
-    return sec(`Rodada da semana · ${r.semana_br}`, "As ovelhas estão preparando a semana.", "Cada ovelha está lendo as suas respostas e montando o que fazer. Leva de 1 a 3 minutos.", ["Pode fechar esta página"], "/rodada", "Acompanhar");
+    return sec(`Rodada da semana · ${r.semana_br}`, "As ovelhas estão preparando a semana.", "As ovelhas estão lendo as suas respostas e montando o que fazer, todas ao mesmo tempo. Costuma levar menos de um minuto.", ["Pode fechar esta página"], "/rodada", "Acompanhar");
   if (r.estado === "fechada")
     return sec(`Rodada da semana · ${r.semana_br}`, "A sua semana está pronta.", "Veja o que cada ovelha preparou e escolha a coisa mais importante da semana. A próxima rodada abre na segunda.", ["✓ Rodada feita"], "/rodada", "Ver a semana");
   const feitas = r.total - r.faltam;
@@ -985,6 +992,95 @@ function cartaoCloone(m) {
 }
 
 // ---------- Começar (o Marco Zero) ----------
+// ---------- A entrevista do Shepherd (o Começar em conversa) ----------
+// O dono conta como está a empresa, escrevendo ou falando; ao lado, vê o que o Shepherd já anotou.
+async function telaEntrevista() {
+  const E = await api("/api/entrevista");
+  if (!E.ia) return ir("/comecar?formulario", true);
+  entrevista(E);
+}
+
+function entrevista(E, { esperando = false } = {}) {
+  const sh = ovelha("shepherd");
+  const obrig = E.assuntos.filter((a) => !a.opcional), feitos = obrig.filter((a) => a.feito).length;
+  const bolha = (m) => m.papel === "dono"
+    ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}${m.diagnostico ? '<span class="tg">relatório do Diagnóstico</span>' : ""}</div></div>`
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(m.texto)}</div></div>`;
+  const ultima = E.mensagens[E.mensagens.length - 1];
+  const pedeDiag = !E.feito && ultima?.papel === "shepherd" && ultima.pede_diagnostico;
+  const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "";
+  const lado = `<div class="cartao en-sabe"><span class="kick">O que o Shepherd já sabe</span>
+      <div class="en-prog"><i style="width:${Math.round((feitos / obrig.length) * 100)}%"></i></div>
+      <p class="en-conta">${feitos} de ${obrig.length} assuntos</p>
+      <ul>${E.assuntos.map((a) => `<li class="${a.feito ? "ok" : ""}"><span class="en-ck">${a.feito ? I.check : ""}</span><div><b>${esc(a.titulo)}${a.opcional ? ' <i class="opc">opcional</i>' : ""}</b>${a.resumo ? `<small>${esc(a.resumo)}</small>` : ""}</div></li>`).join("")}</ul></div>
+    ${E.feito ? "" : `<a class="en-form" href="/comecar?formulario" data-ir>Prefiro preencher o formulário</a>`}`;
+  // Ao redesenhar no meio da conversa, a página fica onde estava (sem voltar para o topo).
+  const y = $("#msgs.en-msgs") ? window.scrollY : null;
+  casca(`<section class="heroi rd-heroi en-heroi"><div class="kick">Começar · uma conversa com o Shepherd</div>
+    <h1>Conte ao Shepherd<br><span>como está a sua empresa.</span></h1>
+    <p>Ele pergunta uma coisa por vez. Responda do jeito que vier, escrevendo ou falando. Dá para parar e continuar depois: fica tudo guardado.</p></section>
+    <div class="rd-grade">
+      <div class="rd-chat"><div class="rd-msgs en-msgs" id="msgs">${E.mensagens.map(bolha).join("")}${digitando}</div><div class="rd-resp" id="resp"></div></div>
+      <div class="rd-lado">${lado}</div>
+    </div>`, "comecar");
+  const msgs = $("#msgs"), resp = $("#resp");
+  // Rola para a última mensagem depois de montar a caixa de resposta (que encolhe a conversa) e quando os avatares carregam.
+  const fim = () => {
+    if (y != null) {
+      window.scrollTo(0, y);
+      const r = $(".rd-chat").getBoundingClientRect();
+      if (r.bottom > innerHeight || r.top < 0) $(".rd-chat").scrollIntoView({ block: innerHeight > r.height + 40 ? "end" : "start" });
+    }
+    msgs.scrollTop = msgs.scrollHeight;
+  };
+  msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
+  if (E.feito) {
+    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto: o Shepherd e a Aurora entraram no seu time.</b><p>A primeira rodada da semana já pode começar. O que você contou está em Minha empresa, para corrigir quando quiser.</p></div>
+      <a class="btn" href="/rodada" data-ir>Ir para a rodada da semana ${I.seta}</a></div>`;
+    fim();
+    return;
+  }
+  resp.innerHTML = `${pedeDiag ? `<div class="en-diag"><div><b>Tem o relatório do Diagnóstico?</b><span>O PDF ou o e-mail do resultado.</span></div>
+      <label class="btn peq" for="en-arq">Enviar o relatório</label><button class="btn sec peq" type="button" id="en-sem">Não tenho</button></div>` : ""}
+    <form class="rd-texto en-form-resp"><textarea rows="2" placeholder="${window.SpeechRecognition || window.webkitSpeechRecognition ? "Escreva aqui, ou toque no microfone e fale" : "Escreva aqui"}" maxlength="6000" ${esperando ? "disabled" : ""}></textarea>
+      <div class="rd-linha"><label class="en-anexo" for="en-arq" title="Enviar o relatório do Diagnóstico">${I.clipe || ""}Relatório do Diagnóstico</label>
+        <button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>
+    <input type="file" id="en-arq" accept=".pdf,.eml,.html,.htm,.txt,application/pdf,message/rfc822,text/html,text/plain" hidden>`;
+  fim();
+  if (esperando) return;
+  const f = $("form", resp), ta = $("textarea", f);
+  if (matchMedia("(pointer: fine)").matches) ta.focus({ preventScroll: true });
+  ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer: fine)").matches) { e.preventDefault(); f.requestSubmit(); } };
+  const envia = async (corpo, visivel) => {
+    E.mensagens.push({ papel: "dono", texto: visivel, diagnostico: !!corpo.diagnostico_relatorio });
+    entrevista(E, { esperando: true });
+    try {
+      const N = await api("/api/entrevista", { method: "POST", body: corpo });
+      if (N.feito) await carregaRebanho(true);
+      entrevista(N);
+    } catch (e) {
+      aviso(e.message);
+      E.mensagens.pop();
+      entrevista(E);
+      if (corpo.texto) $("#resp textarea").value = corpo.texto;
+    }
+  };
+  f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (!v) return aviso("Escreva ou fale a sua resposta."); envia({ texto: v }, v); };
+  if ($("#en-sem")) $("#en-sem").onclick = () => envia({ texto: "Não tenho o relatório do Diagnóstico." }, "Não tenho o relatório do Diagnóstico.");
+  $("#en-arq").onchange = async (e) => {
+    const arq = e.target.files[0];
+    if (!arq) return;
+    if (arq.size > 8 * 1024 * 1024) return aviso("Esse arquivo é grande demais (até 8 MB).");
+    aviso(`Lendo ${arq.name}…`);
+    try {
+      const r = await fetch("/api/diagnostico/ler", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: arq });
+      const lido = await r.json();
+      if (!r.ok) throw new Error(lido.erro || "Não deu para ler o arquivo.");
+      envia({ diagnostico_relatorio: lido.texto }, `Enviei o relatório do Diagnóstico${lido.total != null ? ` (nota ${lido.total}/100)` : ""}.`);
+    } catch (err) { aviso(err.message); }
+  };
+}
+
 async function telaComecar(abrir = null) {
   const [r, cer] = await Promise.all([carregaRebanho(true), api("/api/cerebro")]);
   const basicos = cer.blocos.flatMap((b) => b.campos).filter((x) => x.basico);
@@ -999,7 +1095,8 @@ async function telaComecar(abrir = null) {
   const obrig = m.marco.campos.filter((c) => c.obrigatorio), faltaMarco = obrig.filter((c) => !String(d[c.id] || "").trim()).length;
   const DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
   casca(`<section class="heroi"><div class="kick">Começar · uns 10 minutos</div><h1>Conte ao Shepherd<br><span>onde a empresa está hoje.</span></h1>
-    <p>Nada para instalar. Com estas respostas, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.</p></section>
+    <p>Nada para instalar. Com estas respostas, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.</p>
+    ${m.ia && !m.marco.feito ? `<a class="btn sec peq" href="/comecar" data-ir>Prefiro conversar com o Shepherd</a>` : ""}</section>
     <form class="cartao com-form com-etapa" id="fe" novalidate>
       <div class="com-passo sem"><span class="com-n ${r.empresa.ok ? "ok" : ""}">${r.empresa.ok ? "✓" : "1"}</span>
         <div><h3>O básico da empresa</h3><p>O nome, o que faz, quem atende, a promessa ao cliente e quem cuida de cada área. ${r.empresa.ok ? "Feito." : `Faltam ${faltaEmp} de ${r.empresa.minimo.length} itens.`}</p></div>
@@ -1141,13 +1238,24 @@ function rodadaAberta(R, focoIdx = null) {
   const abertura = `<div class="rd-m" style="--c:${t0.cor};--t:${t0.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${
     R.perguntas.some((p) => p.agente === "shepherd") ? "Bom dia! Primeiro, duas perguntas sobre a semana passada. Depois, cada ovelha do time faz as dela."
       : "Bom dia! Esta é a sua primeira rodada. Nas primeiras semanas, só a Aurora pergunta: ela vai montar com você as tarefas do dia a dia. As outras ovelhas entram uma de cada vez."}</div></div>`;
+  // Como numa conversa: só o que é novo entra com animação, e a próxima pergunta
+  // chega depois de a ovelha "digitar" um instante.
+  const primeira = rodadaAberta.rodada !== R.id;
+  if (primeira) { rodadaAberta.rodada = R.id; rodadaAberta.vistos = new Set(); }
+  const vistos = rodadaAberta.vistos;
+  let digita = null;
+  const novo = (chave) => { if (vistos.has(chave)) return ""; vistos.add(chave); return primeira ? "" : " novo"; };
   const bolhas = ps.map((p, k) => {
     if (k > atual && !p.resposta) return "";
     const t = ovelha(p.agente);
-    const q = `<div class="rd-m" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>${esc(p.texto)}</div></div>`;
-    if (!p.resposta || k === atual) return q + (k === atual ? (p.sugestao ? bolhaSugestao(p) : p.rascunho && R.preparando.includes(p.agente) ? bolhaPreparando(p) : "") : "");
-    return q + `<div class="rd-m eu"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}${ORIGEM[p.resposta.origem] ? `<span class="tg">${ORIGEM[p.resposta.origem]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
-  }).join("");
+    const nq = novo(`q:${p.agente}/${p.id}`);
+    if (nq && k === atual) digita = p.agente;
+    const q = `<div class="rd-m${nq}${nq && k === atual ? " espera" : ""}" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>${esc(p.texto)}</div></div>`;
+    const extra = (html, chave) => html.replace('class="rd-m', `class="rd-m${novo(chave)}${digita === p.agente && k === atual ? " espera" : ""}`);
+    if (!p.resposta || k === atual) return q + (k === atual ? (p.sugestao ? extra(bolhaSugestao(p), `s:${p.agente}/${p.id}`) : p.rascunho && R.preparando.includes(p.agente) ? extra(bolhaPreparando(p), `p:${p.agente}/${p.id}`) : "") : "");
+    return q + `<div class="rd-m eu${novo(`r:${p.agente}/${p.id}:${p.resposta.texto}`)}"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}${ORIGEM[p.resposta.origem] ? `<span class="tg">${ORIGEM[p.resposta.origem]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
+  }).join("") + (digita ? `<div class="rd-m novo rd-digitando" style="--c:${ovelha(digita).cor};--t:${ovelha(digita).tom}">${avatarDe(digita)}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "");
+  const y = window.scrollY;
   const naoSei = ps.filter((p) => p.quem_sabe);
   const pendentes = ps.filter((p) => !p.resposta && p.sugestao).length;
   casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}${R.atrasada ? " · atrasada" : ""}</div>
@@ -1183,10 +1291,26 @@ function rodadaAberta(R, focoIdx = null) {
   if (R.preparando.length) rodadaAberta.t = setTimeout(confere, 4000);
   $$("[data-copia]").forEach((b) => (b.onclick = () => copiar(b.dataset.copia, "Pergunta copiada.")));
   const msgs = $("#msgs");
-  msgs.scrollTop = msgs.scrollHeight;
   const resp = $("#resp");
+  const fim = () => { msgs.scrollTop = msgs.scrollHeight; };
+  // Depois de cada resposta, a tela continua na conversa (sem voltar para o topo).
+  if (!primeira) {
+    window.scrollTo(0, y);
+    const r = $(".rd-chat").getBoundingClientRect();
+    if (r.bottom > innerHeight || r.top < 0) $(".rd-chat").scrollIntoView({ behavior: "smooth", block: innerHeight > r.height + 40 ? "end" : "start" });
+  }
+  fim();
+  if (digita) {
+    resp.classList.add("espera");
+    setTimeout(() => {
+      $(".rd-digitando")?.remove();
+      $$(".rd-m.espera").forEach((b) => b.classList.remove("espera"));
+      resp.classList.remove("espera");
+      fim();
+    }, 750);
+  }
   if (atual < 0) {
-    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto, tudo respondido.</b><p>${R.ia ? "As ovelhas vão ler as respostas e preparar a semana. Leva de 1 a 3 minutos." : "As ovelhas ainda não foram ligadas no portal: as respostas ficam guardadas."}</p></div>
+    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto, tudo respondido.</b><p>${R.ia ? "As ovelhas vão ler as respostas e preparar a semana, todas ao mesmo tempo. Costuma levar menos de um minuto." : "As ovelhas ainda não foram ligadas no portal: as respostas ficam guardadas."}</p></div>
       <button class="btn" id="fechar">Fechar a rodada ${I.seta}</button></div>`;
     $("#fechar").onclick = async () => {
       $("#fechar").disabled = true;
@@ -1216,19 +1340,37 @@ function respostaDe(R, p, el, ajustando = false) {
     el.innerHTML = `<p class="rd-q">Como você sabe?</p><div class="rd-ops">${Object.entries(PROVA).map(([k, n]) => `<button class="rd-op" data-p="${k}">${n}</button>`).join("")}</div>`;
     $$("[data-p]", el).forEach((b) => (b.onclick = () => envia({ texto, prova: b.dataset.p })));
   };
-  // A ovelha já sugeriu: o dono confirma, ajusta ou recusa, sem escrever.
+  // Responder do seu jeito: escrevendo ou falando (o microfone entra sozinho no campo).
+  const temVoz = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const livre = ({ rotulo = "", valor = "", rodape = "", destaque = false } = {}) => `<form class="rd-texto${destaque ? "" : " rd-proprio"}">${rotulo ? `<label>${rotulo}</label>` : ""}
+      <textarea rows="${destaque ? 3 : 2}" placeholder="${temVoz ? "Escreva aqui, ou toque no microfone e fale" : "Escreva aqui… pode colar o que tiver"}" maxlength="8000">${esc(valor)}</textarea>
+      <div class="rd-linha">${rodape || "<span></span>"}<button class="btn peq" type="submit">Enviar ${I.enviar}</button></div></form>`;
+  const ligaLivre = (foco, vazio) => {
+    const f = $("form.rd-texto", el), ta = $("textarea", f);
+    if (foco && matchMedia("(pointer: fine)").matches) ta.focus({ preventScroll: true });
+    ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) f.requestSubmit(); };
+    f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (v) pedeProva(v); else aviso(vazio); };
+  };
+  const ou = temVoz ? "Ou responda do seu jeito: escreva ou fale" : "Ou responda do seu jeito";
+
+  // A ovelha já sugeriu: o dono confirma, ajusta ou recusa com um toque,
+  // ou responde do jeito dele, escrevendo ou falando.
   if (p.sugestao && !p.resposta && !ajustando) {
-    el.innerHTML = `<div class="rd-ops sug-ops"><button class="rd-op sim" id="sug-sim">✓ Isso mesmo</button><button class="rd-op" id="sug-aj">Ajustar</button><button class="rd-op nsei" id="sug-nao">Não se aplica</button></div>`;
+    el.innerHTML = `<div class="rd-ops sug-ops"><button class="rd-op sim" id="sug-sim">✓ Isso mesmo</button><button class="rd-op" id="sug-aj">Ajustar</button><button class="rd-op nsei" id="sug-nao">Não se aplica</button></div>
+      ${livre({ rotulo: ou })}`;
     $("#sug-sim", el).onclick = () => envia({ texto: p.sugestao.texto, origem: "aceita" });
     $("#sug-nao", el).onclick = () => envia({ origem: "recusada" });
     $("#sug-aj", el).onclick = () => respostaDe(R, p, el, true);
+    ligaLivre(false, "Escreva ou fale a sua resposta, ou toque em “Isso mesmo”.");
     return;
   }
   const valor = p.resposta && !p.resposta.nao_sei ? p.resposta.texto : ajustando && p.tipo !== "opcoes" ? p.sugestao.texto : "";
   const ajuda = p.ajuda && !ajustando ? `<small class="rd-ajuda">${esc(p.ajuda)}</small>` : "";
   const nsei = ajustando ? "" : `<button class="rd-op nsei" id="nsei">${p.sugere ? `Não sei: ${esc(ovelha(p.agente).nome)}, sugira você` : "Não sei"}</button>`;
   if (p.tipo === "opcoes") {
-    el.innerHTML = `<div class="rd-ops">${p.opcoes.map((o, k) => `<button class="rd-op" data-o="${k}">${esc(o)}</button>`).join("")}${nsei}</div>${ajuda}<div id="det"></div>`;
+    const outra = p.resposta && !p.resposta.nao_sei && !p.opcoes.includes(p.resposta.texto) ? p.resposta.texto : "";
+    el.innerHTML = `<div class="rd-ops">${p.opcoes.map((o, k) => `<button class="rd-op${p.resposta?.texto === o ? " on" : ""}" data-o="${k}">${esc(o)}</button>`).join("")}${nsei}</div>${ajuda}<div id="det"></div>
+      ${livre({ rotulo: ou, valor: outra })}`;
     $$("[data-o]", el).forEach((b) => (b.onclick = () => {
       const o = p.opcoes[b.dataset.o];
       if (!o.endsWith("…")) return pedeProva(o);
@@ -1236,25 +1378,56 @@ function respostaDe(R, p, el, ajustando = false) {
       const f = $("#det form", el); $("input", f).focus({ preventScroll: true });
       f.onsubmit = (e) => { e.preventDefault(); const v = $("input", f).value.trim(); if (v) pedeProva(`${o.replace("…", "").replace(/,\s*$/, "")}: ${v}`); };
     }));
+    ligaLivre(false, "Escolha uma opção, ou escreva ou fale a sua resposta.");
   } else {
-    el.innerHTML = `<form class="rd-texto"><textarea rows="3" placeholder="Escreva aqui… pode colar o que tiver" maxlength="8000">${esc(valor)}</textarea>
-      <div class="rd-linha">${nsei}${ajuda}<button class="btn peq" type="submit">Enviar ${I.enviar}</button></div></form>`;
-    const f = $("form", el), ta = $("textarea", f);
-    ta.focus({ preventScroll: true });
-    ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) f.requestSubmit(); };
-    f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (v) pedeProva(v); else aviso("Escreva a resposta, ou toque em “Não sei”."); };
+    el.innerHTML = livre({ valor, rodape: `${nsei}${ajuda}`, destaque: true });
+    ligaLivre(true, temVoz ? "Escreva ou fale a resposta, ou toque em “Não sei”." : "Escreva a resposta, ou toque em “Não sei”.");
   }
   if ($("#nsei", el)) $("#nsei", el).onclick = () => envia({ nao_sei: true });
 }
 
+// A espera do fechamento: cada ovelha trabalhando no seu cartão, e o Shepherd juntando tudo no fim.
+const FAZENDO = {
+  "aurora-rotina": ["Lendo as suas respostas", "Montando o quadro das tarefas", "Marcando quem faz e a que horas", "Escrevendo a mensagem para a equipe"],
+  "mimosa-equipe": ["Lendo as suas respostas", "Vendo quem cuida de quê", "Preparando a conversa com a equipe"],
+  "clara-cliente": ["Lendo o que os clientes disseram", "Procurando onde o cliente reclama", "Montando o retorno ao cliente"],
+  shepherd: ["Esperando as ovelhas", "Juntando as entregas", "Escolhendo a coisa mais importante da semana"],
+  outra: ["Lendo as suas respostas", "Conferindo o Diagnóstico", "Montando o que fazer na semana"],
+};
 function rodadaPreparando(R) {
-  casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}</div>
+  const ovelhas = [...new Set(R.perguntas.map((p) => p.agente))].filter((s) => s !== "shepherd");
+  const todas = [...ovelhas, "shepherd"];
+  const prontas = new Set((R.entregas || []).map((e) => e.agente));
+  const feitas = todas.filter((s) => prontas.has(s)).length;
+  // Barra: cada entrega pronta anda um pedaço; o tempo também anda um pouco, para nunca parecer parada.
+  const desde = (rodadaPreparando.desde ??= Date.now());
+  const tempo = Math.min(0.9, (Date.now() - desde) / 90000);
+  const pct = Math.round(Math.max(feitas / todas.length, tempo * (feitas + 1) / todas.length) * 100);
+  const cartao = (s) => {
+    const t = ovelha(s), ok = prontas.has(s);
+    const espera = s === "shepherd" && !ok && ovelhas.some((o) => !prontas.has(o));
+    return `<div class="es-ov ${ok ? "ok" : espera ? "aguarda" : "trab"}" data-ov="${s}" style="--c:${t.cor};--t:${t.tom}">
+      <div class="es-av"><img src="/img/${t.imagem}" alt=""><span class="es-ok">✓</span></div>
+      <b>${esc(t.nome)}</b><small class="es-faz">${ok ? "Pronta!" : (FAZENDO[s] || FAZENDO.outra)[espera ? 0 : (rodadaPreparando.passo || 0) % (FAZENDO[s] || FAZENDO.outra).length]}${ok ? "" : "…"}</small></div>`;
+  };
+  const html = `<div class="es-pasto">${todas.map(cartao).join("")}</div>
+    <div class="es-barra"><i style="width:${pct}%"></i></div>
+    <p class="es-conta">${feitas ? `${feitas} de ${todas.length} prontas` : "Começando…"}</p>`;
+  if ($("#espera")) $("#espera").innerHTML = html;
+  else casca(`<section class="heroi rd-heroi es-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}</div>
     <h1>As ovelhas estão<br><span>preparando a semana.</span></h1>
-    <p>Cada ovelha está lendo as suas respostas e montando o que fazer. Leva de 1 a 3 minutos. Pode fechar esta página: fica tudo guardado.</p>
-    <div class="rd-passos">${[...new Set(R.perguntas.map((p) => p.agente)), "shepherd"].filter((s, i, a) => a.indexOf(s) === i).map((s) => `<span class="rd-passo agora" style="--c:${ovelha(s).cor}"><img src="/img/${ovelha(s).imagem}" alt=""></span>`).join("")}
-    <span class="tempo"><span class="rd-dig"><i></i><i></i><i></i></span></span></div></section>`, "rodada");
+    <p>Cada uma está lendo as suas respostas e montando o que fazer, todas ao mesmo tempo. Costuma levar menos de um minuto. Pode fechar a página: fica tudo guardado.</p>
+    <div id="espera" class="es">${html}</div></section>`, "rodada");
   clearTimeout(rodadaPreparando.t);
-  rodadaPreparando.t = setTimeout(async () => { if (location.pathname === "/rodada") telaRodada(); }, 4000);
+  rodadaPreparando.t = setTimeout(async () => {
+    if (location.pathname !== "/rodada") { rodadaPreparando.desde = null; return; }
+    rodadaPreparando.passo = (rodadaPreparando.passo || 0) + 1;
+    try {
+      const N = await api("/api/rodada");
+      if (N.estado !== "processando") { rodadaPreparando.desde = null; return telaRodada(); }
+      rodadaPreparando(N);
+    } catch { rodadaPreparando(R); }
+  }, 2500);
 }
 
 function botoesEntrega(id) {

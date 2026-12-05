@@ -158,6 +158,15 @@ export async function criaSchema() {
     );
     -- De onde veio a resposta: escrita pelo dono (NULL), a sugestão aceita, ajustada ou recusada.
     ALTER TABLE respostas ADD COLUMN IF NOT EXISTS origem TEXT;
+    -- A entrevista do Shepherd (o Começar em conversa): as mensagens, na ordem.
+    CREATE TABLE IF NOT EXISTS entrevistas (
+      licenca_id  INTEGER PRIMARY KEY REFERENCES licencas(id) ON DELETE CASCADE,
+      mensagens   JSONB NOT NULL DEFAULT '[]'::jsonb,
+      tokens_entrada INTEGER NOT NULL DEFAULT 0,
+      tokens_saida   INTEGER NOT NULL DEFAULT 0,
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS lembretes (
       licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
       tipo        TEXT NOT NULL,
