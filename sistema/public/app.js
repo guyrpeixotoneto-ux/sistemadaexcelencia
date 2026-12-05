@@ -1,6 +1,5 @@
 // Portal do Rebanho do Shepherd · app do navegador (JS puro, sem build).
 import { pastoTimeHtml } from "./pasto.js";
-import { leDiagnostico } from "./diagnostico.js";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
@@ -973,7 +972,7 @@ function cartaoDiagnostico(m) {
   const digitou = Object.keys(d.diagnostico || {}).length > 0;
   return `<a class="cartao diag-conv" href="/comecar#diagnostico" data-ir><span class="diag-ico">%</span>
     <div><span class="kick">Deixe as ovelhas mais inteligentes</span><h3>${digitou ? "Importe o relatório completo do Diagnóstico" : "Importe o resultado do Diagnóstico da Excelência"}</h3>
-    <p>${digitou ? "Você digitou as porcentagens. Com o relatório do e-mail, as ovelhas veem também a nota geral e o estágio da empresa." : "Ele mostra onde a empresa está mais fraca. Com o resultado, as ovelhas sabem por onde começar. É só colar o e-mail que você recebeu."}</p></div>
+    <p>${digitou ? "Você digitou as porcentagens. Com o relatório completo, as ovelhas veem também a nota geral e o estágio da empresa." : "Ele mostra onde a empresa está mais fraca. Com o resultado, as ovelhas sabem por onde começar. É só enviar o PDF do relatório."}</p></div>
     <span class="btn peq">Importar ${I.seta}</span></a>`;
 }
 
@@ -1026,11 +1025,13 @@ async function telaComecar(abrir = null) {
         <div class="com-importa ${d.diagnostico_relatorio ? "feito" : ""}">
           ${d.diagnostico_relatorio
             ? `<div><b>✓ Relatório importado${d.diagnostico_total != null ? ` · nota ${d.diagnostico_total}/100` : ""}${d.diagnostico_estagio ? ` · ${esc(d.diagnostico_estagio)}` : ""}</b>
-              <p>As ovelhas leem o relatório inteiro e as porcentagens abaixo. Fez o Diagnóstico de novo? Cole o e-mail novo aqui.</p></div>`
-            : `<div><b>Importe o resultado e deixe as ovelhas mais inteligentes.</b>
-              <p>Com o relatório, elas sabem onde a empresa está mais fraca e por onde começar. Abra o e-mail “Seu resultado no Diagnóstico da Excelência”, copie o texto todo e cole aqui.</p></div>`}
-          <textarea id="diag-cola" name="diagnostico_relatorio" rows="${d.diagnostico_relatorio ? 2 : 4}" maxlength="20000" placeholder="Cole aqui o texto do e-mail do resultado">${esc(d.diagnostico_relatorio || "")}</textarea>
-          <div class="com-importa-acoes"><button type="button" class="btn peq" id="diag-le">Importar o resultado</button>
+              <p>As ovelhas leem o relatório inteiro e as porcentagens abaixo. Fez o Diagnóstico de novo? Envie o arquivo novo.</p></div>`
+            : `<div><b>Importe o relatório e deixe as ovelhas mais inteligentes.</b>
+              <p>Com ele, elas sabem onde a empresa está mais fraca e por onde começar. Envie o PDF do relatório (no fim do Diagnóstico, “Imprimir ou salvar em PDF”) ou o e-mail do resultado salvo em PDF.</p></div>`}
+          <input type="hidden" name="diagnostico_relatorio" value="${esc(d.diagnostico_relatorio || "")}">
+          <input type="file" id="diag-arq" accept=".pdf,.eml,.html,.htm,.txt,application/pdf,message/rfc822,text/html,text/plain" hidden>
+          <div class="com-importa-acoes"><label for="diag-arq" class="btn peq" id="diag-le" tabindex="0" role="button">${I.baixar} ${d.diagnostico_relatorio ? "Enviar o arquivo novo" : "Escolher o arquivo"}</label>
+            <span class="com-importa-dica">ou arraste o arquivo para cá</span>
             <a class="btn fantasma peq" href="https://cloone.app/diagnostico-da-excelencia/pesquisa" target="_blank" rel="noopener">${d.diagnostico_relatorio ? "Fazer de novo" : "Ainda não fiz: fazer o Diagnóstico"} ${I.seta}</a></div>
           <p class="com-importa-st" id="diag-st" role="status"></p>
         </div>
@@ -1050,14 +1051,23 @@ async function telaComecar(abrir = null) {
   $$("#fe .campo-lista").forEach(ligaLista);
   if (abrir === "#diagnostico") { alterna($("#fm"), true); setTimeout(() => $("#diagnostico").scrollIntoView({ behavior: "smooth", block: "start" }), 50); }
   else if (abrir) { alterna($(abrir), true); $(abrir).scrollIntoView({ behavior: "smooth", block: "start" }); }
-  // Importar o Diagnóstico: lê as porcentagens do e-mail colado e preenche os campos.
-  const importa = () => {
-    const lido = leDiagnostico($("#diag-cola").value), achou = lido.engrenagens, st = $("#diag-st"), n = Object.keys(achou).length;
-    if (!n) {
-      st.className = "com-importa-st erro";
-      st.textContent = "Não achei as porcentagens nesse texto. Confira se colou o e-mail do resultado, com a tabela das engrenagens. Se preferir, digite os números abaixo.";
-      return;
-    }
+  // Importar o Diagnóstico: o servidor lê o arquivo (PDF, e-mail salvo ou página) e devolve
+  // o texto e as porcentagens; aqui preenche os campos e guarda o texto para salvar.
+  const importa = async (arq) => {
+    const st = $("#diag-st"), bt = $("#diag-le");
+    if (!arq) return;
+    if (arq.size > 8 * 1024 * 1024) { st.className = "com-importa-st erro"; st.textContent = "Esse arquivo é grande demais (até 8 MB)."; return; }
+    st.className = "com-importa-st"; st.textContent = `Lendo ${arq.name}…`; bt.classList.add("ocupado");
+    let lido;
+    try {
+      const r = await fetch("/api/diagnostico/ler", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: arq });
+      lido = await r.json();
+      if (!r.ok) throw new Error(lido.erro || "Não deu para ler o arquivo.");
+    } catch (err) {
+      st.className = "com-importa-st erro"; st.textContent = err.message; return;
+    } finally { bt.classList.remove("ocupado"); $("#diag-arq").value = ""; }
+    const achou = lido.engrenagens, n = Object.keys(achou).length;
+    $('#fm [name="diagnostico_relatorio"]').value = lido.texto;
     for (const [k, v] of Object.entries(achou)) { const i = $(`#fm [name="diag_${k}"]`); if (i) { i.value = v; i.closest("label").classList.add("lido"); } }
     const total = m.marco.engrenagens.length, nota = lido.total != null ? ` Nota geral: ${lido.total}/100.` : "";
     st.className = "com-importa-st ok";
@@ -1066,10 +1076,13 @@ async function telaComecar(abrir = null) {
     // Com o ponto de partida já feito, importar já salva: as ovelhas passam a usar na hora.
     if (m.marco.feito) $("#fm").requestSubmit();
   };
-  $("#diag-le").onclick = importa;
-  // Já tem um relatório: ao tocar na caixa, o texto fica selecionado e o e-mail novo substitui o antigo.
-  $("#diag-cola").addEventListener("focus", (e) => { if (d.diagnostico_relatorio) e.target.select(); });
-  $("#diag-cola").addEventListener("paste", () => setTimeout(importa, 0));
+  $("#diag-arq").onchange = (e) => importa(e.target.files[0]);
+  $("#diag-le").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#diag-arq").click(); } };
+  // No computador, dá para arrastar o arquivo para a caixa.
+  const caixa = $(".com-importa");
+  caixa.addEventListener("dragover", (e) => { e.preventDefault(); caixa.classList.add("solta"); });
+  caixa.addEventListener("dragleave", () => caixa.classList.remove("solta"));
+  caixa.addEventListener("drop", (e) => { e.preventDefault(); caixa.classList.remove("solta"); importa(e.dataTransfer.files[0]); });
   $("#fe").onsubmit = async (e) => {
     e.preventDefault();
     const b = $("#fe button[type=submit]"); b.disabled = true;

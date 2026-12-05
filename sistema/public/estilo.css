@@ -848,3 +848,7 @@ details.caixa-cc p{margin:10px 0 0}
 .diag-conv h3{margin:4px 0 2px}.diag-conv p{margin:0;color:var(--suave);font-size:14.5px}
 .diag-conv .btn{margin-left:auto;flex:none}
 @media (max-width:700px){.diag-conv{flex-wrap:wrap}.diag-conv .btn{margin-left:0}}
+.com-importa-dica{color:var(--suave);font-size:13.5px;align-self:center}
+.com-importa.solta{outline:2px dashed var(--indigo);outline-offset:4px}
+#diag-le{cursor:pointer}#diag-le.ocupado{opacity:.6;pointer-events:none}
+@media (max-width:700px){.com-importa-dica{display:none}}

@@ -10,7 +10,7 @@ Resultado da avaliação — Padaria Trigo
 Olá, Rita! Aqui está o resultado da sua avaliação.
 62/100
 Diagnóstico da Excelência
-Estágio: Em construção
+Estágio: Sincronização
 Engrenagem\tMaturidade
 Rotina\t30%
 Equipe\t55%
@@ -21,6 +21,9 @@ Auditoria\t35%
 Meta\t60%
 Conhecer o livro No Ritmo da Excelência
 Você recebeu este e-mail porque solicitou o resultado do Diagnóstico da Excelência.`;
+
+// O relatório completo do Diagnóstico salvo em PDF (feito com o mesmo texto da página do Cloone).
+const pdfDoRelatorio = () => import("node:fs/promises").then((fs) => fs.readFile(new URL("./relatorio-diagnostico.pdf", import.meta.url)));
 
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
@@ -64,9 +67,19 @@ describe("conteúdo", () => {
     assert.deepEqual(MINIMO, ["empresa", "o_que_fazemos", "quem_servimos", "promessa", "cadeiras"]);
   });
   test("o e-mail do Diagnóstico colado vira as porcentagens, a nota e o estágio", async () => {
-    const { leDiagnostico } = await import("../public/diagnostico.js");
+    const { leDiagnostico } = await import("../diagnostico.js");
     assert.deepEqual(leDiagnostico(EMAIL_DIAGNOSTICO), {
-      engrenagens: { rotina: 30, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 }, total: 62, estagio: "Em construção" });
+      engrenagens: { rotina: 30, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 }, total: 62, estagio: "Sincronização" });
+    // O relatório completo em PDF: nome, a frase da engrenagem e só depois a porcentagem.
+    const { textoDoArquivo, textoDoEmail } = await import("../arquivoDiagnostico.js");
+    const rel = leDiagnostico(await textoDoArquivo(await pdfDoRelatorio()));
+    assert.deepEqual(rel.engrenagens, { rotina: 30, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 });
+    assert.equal(rel.total, 62);
+    assert.equal(rel.estagio, "Sincronização");
+    // O e-mail salvo como .eml (HTML em quoted-printable), como o Gmail baixa.
+    const eml = `From: Cloone <oi@cloone.app>\r\nSubject: Seu resultado\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary="b1"\r\n\r\n--b1\r\nContent-Type: text/html; charset="UTF-8"\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<table><tr><td>Padr=C3=A3o</td><td style=3D"x">22%</td></tr><tr><td>A=\r\n=C3=A7=C3=B5es</td><td>48%</td></tr></table><p><strong>Est=C3=A1gio:</strong> Sincroniza=C3=A7=C3=A3o</p>\r\n--b1--\r\n`;
+    assert.deepEqual(leDiagnostico(await textoDoArquivo(Buffer.from(eml))), { engrenagens: { acoes: 48, padrao: 22 }, total: null, estagio: "Sincronização" });
+    assert.match(textoDoEmail(eml), /Padrão\s+22%/);
     // Os nomes do portal também valem, com número logo abaixo do nome.
     assert.deepEqual(leDiagnostico("Tarefas do dia a dia\n40 %\nConferência: 12,5%").engrenagens, { rotina: 40, auditoria: 12 });
     assert.deepEqual(leDiagnostico("oi, tudo bem?"), { engrenagens: {}, total: null, estagio: null });
@@ -461,7 +474,7 @@ comBanco("API", () => {
       const mz = (await chama("m", "GET", "/api/motor")).corpo.marco.dados;
       assert.deepEqual(mz.diagnostico, { rotina: 42, equipe: 55, cliente: 71, acoes: 48, padrao: 22, auditoria: 35, meta: 60 });
       assert.equal(mz.diagnostico_total, 62);
-      assert.equal(mz.diagnostico_estagio, "Em construção");
+      assert.equal(mz.diagnostico_estagio, "Sincronização");
       const rod = (await chama("m", "GET", "/api/rodada")).corpo;
       for (const p of rod.perguntas.filter((x) => !x.resposta))
         await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta " + p.id });
@@ -482,8 +495,8 @@ comBanco("API", () => {
       // O cérebro e o Marco Zero vão no contexto; as respostas vão na mensagem.
       assert.match(pedidos[0].system[1].text, /A fornada da tarde/);
       // O Diagnóstico vai para as ovelhas: as porcentagens em ordem e o relatório inteiro.
-      assert.match(pedidos[0].system[1].text, /nota geral 62\/100 \(estágio: Em construção\) · Passo a passo 22% · Conferência 35%/);
-      assert.match(pedidos[0].system[1].text, /Relatório do Diagnóstico da Excelência \(importado pelo dono[^\n]*\n[\s\S]*Padrão 22%/);
+      assert.match(pedidos[0].system[1].text, /nota geral 62\/100 \(estágio: Sincronização\) · Passo a passo 22% · Conferência 35%/);
+      assert.match(pedidos[0].system[1].text, /Relatório do Diagnóstico da Excelência \(importado pelo dono[^\n]*\n[\s\S]*Padrão\s+22%/);
       assert.match(pedidos[0].messages[0].content, /Resposta de lembrar|Resposta lembrar/);
       assert.equal(pedidos[0].system[0].cache_control.type, "ephemeral");
       // A Aurora disse que está pronta: a Mimosa passa a ser a recomendada... e a Clara, a próxima.
@@ -502,6 +515,23 @@ comBanco("API", () => {
       delete process.env.ANTHROPIC_BASE_URL;
       fake.close();
     }
+  });
+
+  test("enviar o arquivo do Diagnóstico: lê o PDF e recusa o que não é o resultado", async () => {
+    const envia = async (quem, corpo) => {
+      const r = await fetch(base + "/api/diagnostico/ler", { method: "POST", headers: { "Content-Type": "application/octet-stream", ...(jar[quem] ? { Cookie: jar[quem] } : {}) }, body: corpo });
+      return { status: r.status, corpo: await r.json() };
+    };
+    assert.equal((await envia("anon", Buffer.from("x"))).status, 401);
+    const ok = await envia("m", await pdfDoRelatorio());
+    assert.equal(ok.status, 200);
+    assert.equal(ok.corpo.engrenagens.padrao, 22);
+    assert.equal(ok.corpo.total, 62);
+    assert.match(ok.corpo.texto, /A ordem de ataque/);
+    const ruim = await envia("m", Buffer.from("Lista de compras: farinha, ovos, 2 kg de açúcar"));
+    assert.equal(ruim.status, 422);
+    assert.match(ruim.corpo.erro, /Não achei as porcentagens/);
+    assert.equal((await envia("m", Buffer.from("%PDF-1.7 quebrado"))).status, 400);
   });
 
   test("lembrete da rodada: segunda de manhã, uma vez por semana", async () => {

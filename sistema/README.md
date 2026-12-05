@@ -11,8 +11,9 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
 1. **Começar** (`/comecar`): o básico da empresa (o cérebro) e o ponto de
    partida (o Marco Zero do livro): escopo, o problema que mais custa com o
    número de hoje, a tarefa que mais piora o problema, o dia e a hora da reunião
-   semanal e o Diagnóstico da Excelência. O dono cola o e-mail do resultado
-   (`public/diagnostico.js` lê as porcentagens, a nota e o estágio) ou digita
+   semanal e o Diagnóstico da Excelência. O dono envia o arquivo do resultado
+   (o PDF do relatório, ou o e-mail salvo em PDF, .eml ou .html; `arquivoDiagnostico.js`
+   tira o texto e `diagnostico.js` lê as porcentagens, a nota e o estágio) ou digita
    as porcentagens; o que ele digitou vale. O relatório inteiro e as
    porcentagens vão para as ovelhas na rodada, na conversa e no `CEREBRO.md`.
    Enquanto o relatório não foi importado, o Painel convida a importar. Salvo,

@@ -9,7 +9,8 @@ import { exige, limita } from "./auth.js";
 import { iaLigada, entregaDaRodada } from "./ia.js";
 import { emailLigado, enviaEmail } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
-import { leDiagnostico } from "./public/diagnostico.js";
+import { leDiagnostico } from "./diagnostico.js";
+import { textoDoArquivo, arrumaTexto } from "./arquivoDiagnostico.js";
 
 const FUSO = "America/Sao_Paulo";
 const PROVAS = { contado: "contado", visto: "visto", prova: "com prova" };
@@ -53,7 +54,7 @@ export function marcoMd(d) {
 - **O processo mais crítico:** ${v("processo")}
 - **A reunião semanal (cadência):** ${v("reuniao_dia")}, ${v("reuniao_hora")} · ${v("reuniao_quem")}${d.diagnostico_relatorio ? `
 
-### Relatório do Diagnóstico da Excelência (importado pelo dono, como chegou no e-mail)
+### Relatório do Diagnóstico da Excelência (importado pelo dono: o texto do arquivo que ele enviou)
 ${d.diagnostico_relatorio}` : ""}`;
 }
 
@@ -375,7 +376,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     }
     // O relatório do Diagnóstico importado (o texto do e-mail, colado pelo dono). O que o dono
     // digitou nos campos vale; o que ficou em branco vem do relatório.
-    const rel = typeof e.diagnostico_relatorio === "string" ? e.diagnostico_relatorio.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim().slice(0, 6000) : "";
+    const rel = typeof e.diagnostico_relatorio === "string" ? arrumaTexto(e.diagnostico_relatorio) : "";
     if (rel) {
       const lido = leDiagnostico(rel);
       dados.diagnostico_relatorio = rel;
@@ -394,6 +395,20 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
       await q(`INSERT INTO ativacoes (licenca_id, agente) VALUES ($1, 'aurora-rotina') ON CONFLICT DO NOTHING`, [req.licenca.id]);
     }
     res.json({ ok: true, completo, feito: !!m.feito_em, faltam: MARCO.filter((c) => c.obrigatorio && !String(dados[c.id] || "").trim()).map((c) => c.rotulo) });
+  }));
+
+  // O arquivo do Diagnóstico (PDF, e-mail salvo ou página): devolve o texto e o que foi lido.
+  // Não guarda nada; quem guarda é o PUT do Marco Zero, quando o dono salva.
+  app.post("/api/diagnostico/ler", exige, express.raw({ type: () => true, limit: "8mb" }), assincrono(async (req, res) => {
+    if (limita(`diag:${req.licenca.id}`, 20, 60e3)) return res.status(429).json({ erro: "Calma: espere um minuto e tente de novo." });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ erro: "Escolha o arquivo do resultado." });
+    let texto;
+    try { texto = arrumaTexto(await textoDoArquivo(req.body)); }
+    catch { return res.status(400).json({ erro: "Não consegui abrir esse arquivo. Envie o PDF do relatório ou o e-mail do resultado salvo em PDF." }); }
+    const lido = leDiagnostico(texto);
+    if (!Object.keys(lido.engrenagens).length)
+      return res.status(422).json({ erro: "Não achei as porcentagens do Diagnóstico nesse arquivo. Confira se é o relatório ou o e-mail do resultado. Se preferir, digite os números abaixo." });
+    res.json({ texto, ...lido });
   }));
 
   // Ativar a próxima ovelha. Antes da hora, o Shepherd avisa; a decisão é do dono.
