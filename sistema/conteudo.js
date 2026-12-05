@@ -358,9 +358,9 @@ export const pendentes = (d) => CAMPOS.filter((c) => !val(d, c.id)).map((c) => (
 export function etapas(a) {
   const ovelha = a.slug !== "shepherd";
   return [
-    { id: "abrir", titulo: "Abra o Claude", texto: "Entre em claude.ai (plano pago). Em Configurações › Capacidades, ligue a execução de código e criação de arquivos." },
+    { id: "abrir", titulo: "Abra o Claude", texto: "Entre em claude.ai. Em Configurações › Recursos, ligue “Criar e editar arquivos”: é o que deixa o Claude usar as skills. O botão abaixo abre direto nessa tela." },
     { id: "baixar", titulo: `Baixe a skill ${a.nome === "Shepherd" ? "do Shepherd" : "da " + a.nome}`, texto: `Baixe o arquivo ${a.zip} no botão abaixo. Não descompacte: o Claude recebe o .zip como está.`, baixar: true },
-    { id: "enviar", titulo: "Envie a skill ao Claude", texto: "Em Configurações › Capacidades › Skills, clique em enviar skill e escolha o .zip. Ela aparece ligada na lista." },
+    { id: "enviar", titulo: "Envie a skill ao Claude", texto: "As skills ficam em Personalizar › Skills, no menu da esquerda do Claude (não em Configurações). O botão abaixo abre essa página. Clique no +, escolha criar skill e depois enviar uma skill, e selecione o .zip, sem descompactar. Ela aparece na lista: deixe a chave ao lado ligada." },
     { id: "projeto", titulo: ovelha ? "Abra o projeto do Motor" : "Crie o projeto do Motor", texto: ovelha
       ? "Abra o projeto “Motor da Excelência” que você criou ao instalar o Shepherd. Todas as ovelhas trabalham no mesmo projeto."
       : "Crie um Projeto chamado “Motor da Excelência · nome da empresa”. É onde moram o cérebro e as entregas." },
