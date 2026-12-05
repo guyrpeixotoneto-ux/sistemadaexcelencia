@@ -1,5 +1,5 @@
 // O Plano da Excelência: os 90 dias, semana a semana, montados pelo Shepherd depois do Começar.
-// O Shepherd consulta as ovelhas dos 90 dias ao mesmo tempo (cada uma escreve a sua parte) e costura
+// O Shepherd consulta as sete ovelhas ao mesmo tempo (cada uma escreve a sua parte) e costura
 // um plano só. O dono aprova ou ajusta conversando com ele. As datas são previsões: a próxima
 // ovelha só entra quando a anterior pegou (o Critério de Engate do livro).
 import { q } from "./db.js";
@@ -9,13 +9,26 @@ import { leMarco, marcoMd, segundaDe } from "./motor.js";
 import { LIBERA } from "./perguntas.js";
 
 export const SEMANAS = 13;
-// A ordem do livro: Aurora, Mimosa, e a Clara começa no fim. As outras ficam para depois dos 90 dias.
+// A ordem do livro (Apêndice III): as sete entram nos 90 dias, uma de cada vez. Quem entrou não sai:
+// continua acompanhando o que montou enquanto a próxima monta a dela.
 export const FASES = [
-  { ovelha: "aurora-rotina", de: 1, ate: 4 },
-  { ovelha: "mimosa-equipe", de: 5, ate: 8 },
-  { ovelha: "clara-cliente", de: 9, ate: 13 },
+  { ovelha: "aurora-rotina", de: 1, ate: 2 },
+  { ovelha: "mimosa-equipe", de: 3, ate: 4 },
+  { ovelha: "clara-cliente", de: 5, ate: 6 },
+  { ovelha: "firmina-acoes", de: 7, ate: 8 },
+  { ovelha: "dolly-padrao", de: 9, ate: 10 },
+  { ovelha: "lupita-auditoria", de: 11, ate: 12 },
+  { ovelha: "estrela-meta", de: 13, ate: 13 },
 ];
-export const DEPOIS = ["firmina-acoes", "dolly-padrao", "lupita-auditoria", "estrela-meta"];
+export const faseDa = (n) => FASES.find((f) => n >= f.de && n <= f.ate);
+const semAcento = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// A ovelha responsável pela ação: o nome que a IA escreveu, ou a ovelha da fase da semana.
+// Só vale uma ovelha que já entrou (não dá para acompanhar o que ainda não foi montado).
+const ovelhaDaAcao = (nome, n) => {
+  const t = semAcento(nome);
+  const f = t && FASES.find((x) => x.ovelha.startsWith(t.split(/[^a-z]/)[0] + "-"));
+  return f && f.de <= n ? f.ovelha : faseDa(n).ovelha;
+};
 const PRESO_MS = 10 * 60e3; // preparando há mais que isso: deu errado no meio
 const MAX_CONVERSA = 60;
 
@@ -49,17 +62,17 @@ export function normalizaPlano(p, inicio) {
   for (let n = 1; n <= SEMANAS; n++) {
     const w = lista.find((x) => Number(x?.semana) === n) || {};
     const acoes = (Array.isArray(w.acoes) ? w.acoes : [])
-      .map((a) => ({ texto: str(a?.texto, 400), quem: str(a?.quem, 120), ate: str(a?.ate, 80), prova: str(a?.prova, 240) }))
+      .map((a) => ({ ovelha: ovelhaDaAcao(a?.ovelha, n), texto: str(a?.texto, 400), quem: str(a?.quem, 120), ate: str(a?.ate, 80), prova: str(a?.prova, 240) }))
       .filter((a) => a.texto).slice(0, 3)
       .map((a, i) => ({ id: `s${n}a${i + 1}`, ...a }));
-    semanas.push({ semana: n, inicio: somaDias(inicio, 7 * (n - 1)), foco: str(w.foco, 160), ovelha: FASES.find((f) => n >= f.de && n <= f.ate).ovelha, acoes });
+    semanas.push({ semana: n, inicio: somaDias(inicio, 7 * (n - 1)), foco: str(w.foco, 160), ovelha: faseDa(n).ovelha, acoes });
   }
   if (semanas.filter((s) => s.acoes.length).length < 7) throw new Error("plano incompleto");
-  return { manchete: str(p.manchete, 240) || "O seu caminho dos próximos 90 dias", meta: str(p.meta, 300), depois: str(p.depois, 400), semanas };
+  return { manchete: str(p.manchete, 240) || "O seu caminho dos próximos 90 dias", meta: str(p.meta, 300), semanas };
 }
 
 // O plano como o Shepherd lê de volta (sem ids e datas calculadas).
-const planoParaIA = (d) => JSON.stringify({ manchete: d.manchete, meta: d.meta, semanas: d.semanas.map((s) => ({ semana: s.semana, foco: s.foco, acoes: s.acoes.map(({ texto, quem, ate, prova }) => ({ texto, quem, ate, prova })) })), depois: d.depois });
+export const planoParaIA = (d, nome = (s) => s) => JSON.stringify({ manchete: d.manchete, meta: d.meta, semanas: d.semanas.map((s) => ({ semana: s.semana, foco: s.foco, acoes: s.acoes.map(({ ovelha, texto, quem, ate, prova }) => ({ ovelha: nome(ovelha), texto, quem, ate, prova })) })) });
 
 async function lePlano(licencaId) {
   const { rows } = await q(`SELECT estado, inicio::text AS inicio, dados, partes, conversa, erro, aprovado_em, atualizado_em FROM planos WHERE licenca_id = $1`, [licencaId]);
@@ -83,21 +96,24 @@ export function rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd }) {
     const inicio = p.inicio;
     const { empresa, contexto } = await contextoDe(licenca);
     let entrada = 0, saida = 0;
+    const marca = (slug, parte) => q("UPDATE planos SET partes = partes || $2::jsonb, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $3", [licenca.id, JSON.stringify({ [slug]: parte }), geracao]);
+    // As sete participam ao mesmo tempo: cada uma escreve as suas semanas e o que segue acompanhando.
     const partes = await Promise.all(FASES.map(async (f) => {
       const a = ag(f.ovelha);
+      const antes = FASES.filter((x) => x.de < f.de).map((x) => ag(x.ovelha).nome);
       try {
         const r = await parteDoPlano({
           agente: a, empresa, contexto,
-          mensagem: `O Shepherd está montando o Plano da Excelência e pediu a sua parte: as semanas ${f.de} a ${f.ate} dos 90 dias.\n\n## O calendário das suas semanas\n${calendario(inicio, f.de, f.ate)}\n\n## Quando a sua parte pegou (para liberar a próxima ovelha)\n${LIBERA[f.ovelha]}\n\nEscreva agora a sua parte.`,
+          mensagem: `O Shepherd está montando o Plano da Excelência e pediu a sua parte: ${f.de === f.ate ? `a semana ${f.de}` : `as semanas ${f.de} a ${f.ate}`} dos 90 dias.${antes.length ? ` Antes de você entram ${antes.join(", ")}, que continuam rodando.` : " Você é a primeira."}\n\n## O calendário das suas semanas\n${calendario(inicio, f.de, f.ate)}\n\n## Quando a sua parte pegou (para liberar a próxima ovelha)\n${LIBERA[f.ovelha]}\n\nEscreva agora a sua parte.`,
         });
         entrada += r.entrada; saida += r.saida;
         if (!Array.isArray(r.json?.semanas)) throw new Error("sem json");
-        const parte = { estado: "pronta", objetivo: str(r.json.objetivo, 240), pega_quando: str(r.json.pega_quando, 300) };
-        await q("UPDATE planos SET partes = partes || $2::jsonb, atualizado_em = now() WHERE licenca_id = $1 AND geracao = $3", [licenca.id, JSON.stringify({ [f.ovelha]: parte }), geracao]);
-        return { f, a, json: r.json };
+        const j = r.json;
+        await marca(f.ovelha, { estado: "pronta", foco: str(j.foco, 90), objetivo: str(j.objetivo, 240), acompanha: str(j.acompanha, 240), pega_quando: str(j.pega_quando, 300) });
+        return { f, a, json: j };
       } catch (err) {
         console.error("plano:", f.ovelha, err?.status || "", err?.message);
-        await q("UPDATE planos SET partes = partes || $2::jsonb WHERE licenca_id = $1 AND geracao = $3", [licenca.id, JSON.stringify({ [f.ovelha]: { estado: "erro" } }), geracao]);
+        await marca(f.ovelha, { estado: "erro" });
         return { f, a, json: null };
       }
     }));
@@ -110,10 +126,7 @@ export function rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd }) {
 ${calendario(inicio, 1, SEMANAS)}
 
 ## As partes das ovelhas
-${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): semanas ${f.de} a ${f.ate}\n${json ? JSON.stringify(json) : "Não respondeu a tempo: monte esta parte você mesmo, pela skill dela."}`).join("\n\n")}
-
-## Depois dos 90 dias
-${DEPOIS.map((s) => `- ${ag(s).nome} (${ag(s).engrenagem})`).join("\n")}` }],
+${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.ate ? `semana ${f.de}` : `semanas ${f.de} a ${f.ate}`}\n${json ? JSON.stringify(json) : "Não respondeu a tempo: monte esta parte você mesmo, pela skill dela."}`).join("\n\n")}` }],
     });
     entrada += r.entrada; saida += r.saida;
     if (!r.plano) throw new Error(r.cortado ? "resposta cortada" : "sem plano no json");
@@ -148,7 +161,6 @@ ${DEPOIS.map((s) => `- ${ag(s).nome} (${ag(s).engrenagem})`).join("\n")}` }],
     const base = {
       ia: iaLigada(), comecar_feito: marco.feito,
       fases: FASES.map((f) => ({ ...f, nome: ag(f.ovelha).nome, engrenagem: ag(f.ovelha).engrenagem })),
-      depois: DEPOIS.map((s) => ({ ovelha: s, nome: ag(s).nome, engrenagem: ag(s).engrenagem })),
     };
     if (!p) return { ...base, estado: null };
     const estado = preso(p) ? "erro" : p.estado;
@@ -158,7 +170,7 @@ ${DEPOIS.map((s) => `- ${ag(s).nome} (${ag(s).engrenagem})`).join("\n")}` }],
       erro: preso(p) ? "A montagem do plano demorou demais. Tente de novo." : p.erro,
       inicio: p.inicio, inicio_br: ddmm(p.inicio), fim_br: ddmm(fim), semana_atual: semanaDoPlano(p.inicio),
       partes: p.partes || {},
-      fases: base.fases.map((f) => ({ ...f, inicio_br: ddmm(somaDias(p.inicio, 7 * (f.de - 1))), fim_br: ddmm(somaDias(p.inicio, 7 * f.ate - 1)), objetivo: p.partes?.[f.ovelha]?.objetivo || "", pega_quando: p.partes?.[f.ovelha]?.pega_quando || "" })),
+      fases: base.fases.map((f) => ({ ...f, inicio_br: ddmm(somaDias(p.inicio, 7 * (f.de - 1))), fim_br: ddmm(somaDias(p.inicio, 7 * f.ate - 1)), foco: p.partes?.[f.ovelha]?.foco || "", objetivo: p.partes?.[f.ovelha]?.objetivo || "", acompanha: p.partes?.[f.ovelha]?.acompanha || "", pega_quando: p.partes?.[f.ovelha]?.pega_quando || "" })),
       plano: p.dados ? { ...p.dados, semanas: p.dados.semanas.map((s) => ({ ...s, inicio_br: ddmm(s.inicio) })) } : null,
       conversa: (p.conversa || []).map((m) => ({ papel: m.papel, texto: m.texto, mudou: !!m.mudou })),
       aprovado_em: p.aprovado_em,
@@ -199,7 +211,7 @@ ${DEPOIS.map((s) => `- ${ag(s).nome} (${ag(s).engrenagem})`).join("\n")}` }],
       r = await planoDoShepherd({
         agente: ag("shepherd"), empresa, contexto,
         mensagens: [{ role: "user", content: `## O plano de 90 dias que você montou (como está agora)
-${planoParaIA(p.dados)}
+${planoParaIA(p.dados, (s) => ag(s)?.nome || s)}
 
 ## O calendário
 ${calendario(p.inicio, 1, SEMANAS)}

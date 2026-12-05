@@ -680,12 +680,13 @@ comBanco("API", () => {
         pedidos.push(b);
         const sys = b.system[0].text, msg = b.messages.at(-1).content;
         let texto;
-        if (/pediu a cada ovelha a sua parte/.test(sys)) {
+        if (/Cada uma monta a sua parte nas suas semanas/.test(sys)) {
           if (/Você é a Mimosa/.test(sys)) { res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
-          const [, de, ate] = msg.match(/as semanas (\d+) a (\d+)/);
+          const [, de, ate = de] = msg.match(/as? semanas? (\d+)(?: a (\d+))?/);
           const semanas = [];
           for (let n = +de; n <= +ate; n++) semanas.push({ semana: n, foco: `foco ${n}`, acoes: [acao(`parte da semana ${n}`)] });
-          texto = "```json\n" + JSON.stringify({ objetivo: /Aurora/.test(sys) ? "As 3 tarefas feitas todo dia, com prova" : "Ouvir 30 clientes", semanas, pega_quando: "duas semanas com prova" }) + "\n```";
+          const aurora = /Você é a Aurora/.test(sys);
+          texto = "```json\n" + JSON.stringify({ foco: aurora ? "Notas lançadas no dia, sem ninguém lembrar" : "foco da parte", objetivo: aurora ? "As 3 tarefas feitas todo dia, com prova" : "Ouvir 30 clientes", semanas, acompanha: aurora ? "O quadro das 3 tarefas, toda semana" : "", pega_quando: "duas semanas com prova" }) + "\n```";
         } else if (/O que o dono pede agora/.test(msg)) {
           const pede = msg.split("## O que o dono pede agora\n")[1];
           if (/\?/.test(pede.split("\n")[0])) texto = "Porque a rotina vem antes da equipe.\n\n```json\n{\"plano\":null}\n```";
@@ -696,8 +697,8 @@ comBanco("API", () => {
           }
         } else {
           const semanas = [];
-          for (let n = 1; n <= 13; n++) semanas.push({ semana: n, foco: `Semana ${n}`, acoes: [acao(`ação ${n}.1`), acao(`ação ${n}.2`), acao(`ação ${n}.3`), acao(`ação ${n}.4 (sobra)`)] });
-          texto = "Eduarda, aqui está o seu caminho: primeiro a rotina, depois a equipe.\n\n```json\n" + JSON.stringify({ plano: { manchete: "Despesa financeira sob controle em 90 dias", meta: "De R$ 1 mil por mês para perto de zero", semanas, depois: "Firmina e as outras." } }) + "\n```";
+          for (let n = 1; n <= 13; n++) semanas.push({ semana: n, foco: `Semana ${n}`, acoes: [acao(`ação ${n}.1`), { ...acao(`ação ${n}.2`), ovelha: n === 1 ? "Clara" : n === 5 ? "Aurora" : "" }, acao(`ação ${n}.3`), acao(`ação ${n}.4 (sobra)`)] });
+          texto = "Eduarda, aqui está o seu caminho: primeiro a rotina, depois a equipe.\n\n```json\n" + JSON.stringify({ plano: { manchete: "Despesa financeira sob controle em 90 dias", meta: "De R$ 1 mil por mês para perto de zero", semanas } }) + "\n```";
         }
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         const ev = (tipo, d) => res.write(`event: ${tipo}\ndata: ${JSON.stringify({ type: tipo, ...d })}\n\n`);
@@ -728,27 +729,36 @@ comBanco("API", () => {
       assert.equal((await chama("e", "POST", "/api/plano")).status, 409); // já está montando
       P = await espera("e");
       assert.equal(P.estado, "pronto", P.erro);
-      // As três ovelhas dos 90 dias foram consultadas, e o Shepherd recebeu as partes (a da Mimosa faltou).
-      const partes = pedidos.filter((b) => /pediu a cada ovelha a sua parte/.test(b.system[0].text));
-      assert.equal(partes.length, 3);
+      // As sete ovelhas foram consultadas ao mesmo tempo, cada uma com as suas semanas (a da Mimosa faltou).
+      const partes = pedidos.filter((b) => /Cada uma monta a sua parte nas suas semanas/.test(b.system[0].text));
+      assert.equal(partes.length, 7);
+      assert.ok(partes.some((b) => /Você é a Estrela/.test(b.system[0].text) && /a semana 13 dos 90 dias/.test(b.messages[0].content)));
+      assert.ok(partes.some((b) => /Você é a Dolly/.test(b.system[0].text) && /as semanas 9 a 10[\s\S]*Antes de você entram Aurora, Mimosa, Clara, Firmina/.test(b.messages[0].content)));
       assert.match(partes[0].system[0].text, /<skill nome="/);
       assert.equal(partes[0].system[0].cache_control.type, "ephemeral");
       assert.match(partes[0].system[1].text, /Operalog[\s\S]*Lançar as notas do dia/);
       const sh = pedidos.find((b) => /Monte agora o plano/.test(b.messages[0].content));
-      assert.match(sh.messages[0].content, /### Aurora[\s\S]*parte da semana 1[\s\S]*### Mimosa[\s\S]*Não respondeu a tempo[\s\S]*### Clara/);
+      assert.match(sh.messages[0].content, /### Aurora \(Rotina\): semanas 1 a 2\n[^#]*parte da semana 1[\s\S]*### Mimosa[\s\S]*Não respondeu a tempo[\s\S]*### Clara[\s\S]*### Estrela \(Meta\): semana 13/);
       assert.match(sh.messages[0].content, /Semana 13: de /);
+      assert.doesNotMatch(sh.messages[0].content, /DEPOIS DOS 90 DIAS/);
       assert.equal(P.partes["aurora-rotina"].estado, "pronta");
+      assert.equal(P.partes["estrela-meta"].estado, "pronta");
       assert.equal(P.partes["mimosa-equipe"].estado, "erro");
-      // O plano: 13 semanas, no máximo 3 ações por semana, a ovelha de cada fase e as datas.
+      // O plano: 13 semanas, no máximo 3 ações por semana, as sete ovelhas na ordem, cada ação com a sua ovelha.
       assert.equal(P.plano.manchete, "Despesa financeira sob controle em 90 dias");
       assert.equal(P.plano.semanas.length, 13);
       assert.ok(P.plano.semanas.every((s) => s.acoes.length === 3));
-      assert.deepEqual(P.plano.semanas.map((s) => s.ovelha).filter((v, i, l) => l.indexOf(v) === i), ["aurora-rotina", "mimosa-equipe", "clara-cliente"]);
-      assert.equal(P.plano.semanas[4].ovelha, "mimosa-equipe");
-      assert.deepEqual(P.plano.semanas[0].acoes[0], { id: "s1a1", texto: "ação 1.1", quem: "Paulo", ate: "até quarta", prova: "foto no grupo" });
+      assert.deepEqual(P.plano.semanas.map((s) => s.ovelha), ["aurora-rotina", "aurora-rotina", "mimosa-equipe", "mimosa-equipe", "clara-cliente", "clara-cliente", "firmina-acoes", "firmina-acoes", "dolly-padrao", "dolly-padrao", "lupita-auditoria", "lupita-auditoria", "estrela-meta"]);
+      assert.deepEqual(P.plano.semanas[0].acoes[0], { id: "s1a1", ovelha: "aurora-rotina", texto: "ação 1.1", quem: "Paulo", ate: "até quarta", prova: "foto no grupo" });
+      assert.equal(P.plano.semanas[0].acoes[1].ovelha, "aurora-rotina"); // a Clara ainda não entrou na semana 1
+      assert.equal(P.plano.semanas[4].acoes[1].ovelha, "aurora-rotina"); // a Aurora segue acompanhando na semana 5
+      assert.equal(P.plano.semanas[4].acoes[0].ovelha, "clara-cliente");
       assert.match(P.plano.semanas[1].inicio_br, /^\d\d\/\d\d$/);
+      assert.deepEqual(P.fases.map((f) => f.nome), ["Aurora", "Mimosa", "Clara", "Firmina", "Dolly", "Lupita", "Estrela"]);
+      assert.equal(P.fases[0].foco, "Notas lançadas no dia, sem ninguém lembrar");
       assert.equal(P.fases[0].objetivo, "As 3 tarefas feitas todo dia, com prova");
-      assert.deepEqual(P.depois.map((d) => d.nome), ["Firmina", "Dolly", "Lupita", "Estrela"]);
+      assert.equal(P.fases[0].acompanha, "O quadro das 3 tarefas, toda semana");
+      assert.equal(P.depois, undefined);
       assert.match(P.conversa[0].texto, /^Eduarda, aqui está o seu caminho/);
 
       // Ajustar conversando: uma pergunta não muda o plano; um pedido muda.
@@ -761,6 +771,8 @@ comBanco("API", () => {
       assert.equal(P.conversa.at(-1).mudou, true);
       assert.equal(P.plano.semanas[0].acoes[0].texto, "Combinar a rotina com a equipe na segunda");
       assert.match(pedidos.at(-1).messages[0].content, /Dono: Por que a Mimosa vem depois\?/);
+      assert.match(pedidos.at(-1).messages[0].content, /"ovelha":"Aurora","texto":"ação 1.1"[\s\S]*"ovelha":"Aurora","texto":"ação 5.2"/); // o Shepherd lê a ovelha pelo nome
+      assert.equal(P.plano.semanas[0].acoes[0].ovelha, "aurora-rotina");
 
       // Aprovar.
       P = (await chama("e", "POST", "/api/plano/aprovar")).corpo;

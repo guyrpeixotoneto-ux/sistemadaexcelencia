@@ -30,12 +30,14 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    sem a chave da API, o Começar é só o formulário.
 
    **O Plano da Excelência** (`/plano`, `plano.js`, `parteDoPlano` e `planoDoShepherd`
-   em `ia.js`, tabela `planos`): terminado o Começar, o Shepherd pede a cada ovelha
-   dos 90 dias a sua parte (Aurora nas semanas 1 a 4, Mimosa de 5 a 8, Clara de 9 a
-   13), todas ao mesmo tempo, e costura um plano só: 13 semanas, até 3 ações por
-   semana, cada uma com quem faz, até quando e a prova. Firmina, Dolly, Lupita e
-   Estrela ficam para depois dos 90 dias. As datas são previsões: a próxima ovelha
-   só entra quando a anterior pegou. O dono ajusta conversando com o Shepherd
+   em `ia.js`, tabela `planos`): terminado o Começar, o Shepherd pede às sete
+   ovelhas a sua parte, todas ao mesmo tempo, na ordem do livro (Aurora nas semanas
+   1 e 2, Mimosa 3 e 4, Clara 5 e 6, Firmina 7 e 8, Dolly 9 e 10, Lupita 11 e 12,
+   Estrela na 13). Quem já entrou não sai: continua acompanhando o que montou. O
+   Shepherd costura um plano só: 13 semanas, até 3 ações por semana, cada uma com
+   quem faz, até quando, a prova e a ovelha que acompanha a ação na rodada. A página
+   de cada ovelha mostra o foco dela e as ações dela nesta semana. As datas são
+   previsões: a próxima ovelha só entra quando a anterior pegou. O dono ajusta conversando com o Shepherd
    (escrevendo ou falando) e aprova. Depois da entrevista, o plano começa sozinho;
    quem fez o Começar pelo formulário monta pelo botão em `/plano`.
 

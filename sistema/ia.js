@@ -187,7 +187,7 @@ export async function entrevistaResponde({ empresa, sabe, falta, mensagens }) {
 }
 
 // ---------- O Plano da Excelência (90 dias) ----------
-// Depois do Começar, o Shepherd consulta as ovelhas dos 90 dias (cada uma escreve a sua parte, ao mesmo
+// Depois do Começar, o Shepherd consulta as sete ovelhas (cada uma escreve a sua parte, ao mesmo
 // tempo) e costura um plano só, semana a semana. O dono aprova ou ajusta conversando com o Shepherd.
 export const MARCA_PLANO = "PLANO DA EXCELÊNCIA";
 const REGRAS_ACAO = `Cada ação é uma coisa concreta que alguém faz naquela semana:
@@ -198,16 +198,20 @@ const REGRAS_ACAO = `Cada ação é uma coisa concreta que alguém faz naquela s
 Nunca invente número da empresa (venda, perda, quantidade): use o que está no cérebro e no Marco Zero, ou escreva PREENCHER.
 Português do Brasil simples, sem jargão do método (nada de "engrenagem", "cadência", "5W2H", "critério de engate").`;
 
+const ORDEM_DO_LIVRO = "Aurora (a rotina, semanas 1 e 2), Mimosa (a equipe, 3 e 4), Clara (o cliente, 5 e 6), Firmina (os combinados, 7 e 8), Dolly (o passo a passo, 9 e 10), Lupita (a conferência, 11 e 12) e Estrela (a meta, semana 13)";
+
 const AMBIENTE_PLANO_PARTE = (a, empresa) => `Você está rodando dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
 
-O Shepherd está montando com o dono o ${MARCA_PLANO}: o caminho dos próximos 90 dias, semana a semana. Ele pediu a cada ovelha a sua parte. Você recebe as suas semanas: as primeiras são para montar o que a sua skill manda montar; as últimas, para rodar com prova até a sua parte pegar (o critério para liberar a próxima ovelha). As datas são previsões.
+O Shepherd está montando com o dono o ${MARCA_PLANO}: o caminho dos próximos 90 dias, semana a semana. As sete ovelhas entram nos 90 dias, uma de cada vez, na ordem do livro: ${ORDEM_DO_LIVRO}. Cada uma monta a sua parte nas suas semanas e, depois, continua acompanhando o que montou: quem já entrou não sai. Por isso cada ação do plano tem uma ovelha responsável, que vai cobrar e conferir aquela ação na rodada da semana. As datas são previsões: a próxima ovelha só entra quando a anterior pegou.
 
-Regras da sua parte:
-- De 2 a 3 ações por semana, no máximo. O dono e a equipe têm a operação para tocar: poucas ações, bem escolhidas.
+Regras:
 - Puxe tudo para o problema que mais custa (o Marco Zero) e, se houver Diagnóstico da Excelência, para o que está mais fraco na sua parte.
+- Nas suas semanas, monte só o essencial da sua skill para esta empresa: 2 ações por semana, no máximo 3. O dono e a equipe têm a operação para tocar, e as ovelhas de antes continuam rodando.
+- Na última semana (a 13), se for a sua, comece leve: o que dá para fazer em uma semana.
 ${REGRAS_ACAO}
-- Responda SÓ com um bloco \`\`\`json neste formato, sem texto antes ou depois:
-{"objetivo":"o que a sua parte entrega no fim, numa frase","semanas":[{"semana":1,"foco":"o foco da semana, em poucas palavras","acoes":[{"texto":"...","quem":"...","ate":"...","prova":"..."}]}],"pega_quando":"como o dono vê que a sua parte pegou, numa frase simples"}
+
+Responda SÓ com um bloco \`\`\`json, sem texto antes ou depois:
+{"foco":"o foco da sua parte para esta empresa, em no máximo 8 palavras (por exemplo: Notas fiscais lançadas no dia, sem ninguém lembrar)","objetivo":"o que a sua parte entrega no fim, numa frase","semanas":[{"semana":1,"foco":"o foco da semana, em poucas palavras","acoes":[{"texto":"...","quem":"...","ate":"...","prova":"..."}]}],"acompanha":"o que você continua conferindo toda semana depois das suas semanas, numa frase","pega_quando":"como o dono vê que a sua parte pegou, numa frase simples"}
 
 Você é ${a.nome === "Shepherd" ? "o Shepherd" : "a " + a.nome} (${a.engrenagem}). A sua skill está abaixo.`;
 
@@ -224,16 +228,17 @@ export async function parteDoPlano({ agente, empresa, contexto, mensagem }) {
 
 const AMBIENTE_PLANO = (a, empresa) => `Você é o Shepherd, o orquestrador do Rebanho, dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}. Este é o ${MARCA_PLANO}: o caminho dos próximos 90 dias (13 semanas) até a excelência, montado a partir da entrevista do Começar.
 
-A ordem é a do livro: primeiro a Aurora (as tarefas do dia a dia), depois a Mimosa (a equipe), e a Clara (o cliente) começa no fim. As outras ovelhas (Firmina, Dolly, Lupita e Estrela) ficam para depois dos 90 dias. A próxima ovelha só entra quando a anterior pegou (duas semanas com prova): por isso as datas são previsões, e o plano diz isso.
+As sete ovelhas entram nos 90 dias, uma de cada vez, na ordem do livro: ${ORDEM_DO_LIVRO}. Cada uma mandou a sua parte. Quem já entrou não sai: continua acompanhando o que montou enquanto a próxima monta a dela. A próxima ovelha só entra quando a anterior pegou (duas semanas com prova): por isso as datas são previsões, e o plano diz isso.
 
 Regras do plano:
-- 13 semanas. De 1 a 3 ações por semana; a semana 1 começa leve. Junte e corte o que as ovelhas propuseram: o plano é seu, não a soma delas. Sem ação repetida.
+- 13 semanas. De 1 a 3 ações por semana, nunca mais; a semana 1 começa leve. Junte e corte o que as ovelhas propuseram: o plano é seu, não a soma delas. Sem ação repetida.
+- Toda ação tem "ovelha": o nome da ovelha responsável por acompanhar aquela ação na rodada (Aurora, Mimosa, Clara, Firmina, Dolly, Lupita ou Estrela). Normalmente é a ovelha da vez; uma ovelha que já entrou pode ter uma ação de acompanhamento nas semanas seguintes, se for o que segura a parte dela.
 - Todo o plano ataca o problema que mais custa (o Marco Zero). Se houver Diagnóstico da Excelência, cite o número onde ajudar.
 - Toda semana tem a reunião semanal: não precisa virar ação, a não ser na semana 1 (combinar com a equipe).
 ${REGRAS_ACAO}
 
 Formato da resposta: primeiro a sua mensagem para o dono, curta (no máximo umas 80 palavras), sem repetir o plano. Depois, um bloco \`\`\`json:
-{"plano":{"manchete":"o plano numa frase, com o resultado esperado","meta":"de onde para onde, com o número do Marco Zero (ou PREENCHER)","semanas":[{"semana":1,"foco":"...","acoes":[{"texto":"...","quem":"...","ate":"...","prova":"..."}]}],"depois":"o que vem depois dos 90 dias, numa frase"}}
+{"plano":{"manchete":"o plano numa frase, com o resultado esperado","meta":"de onde para onde, com o número do Marco Zero (ou PREENCHER)","semanas":[{"semana":1,"foco":"...","acoes":[{"ovelha":"Aurora","texto":"...","quem":"...","ate":"...","prova":"..."}]}]}}
 Quando o dono só perguntar algo e o plano não mudar, use {"plano":null}. Quando mudar, devolva o plano INTEIRO, já com a mudança.`;
 
 export async function planoDoShepherd({ agente, empresa, contexto, mensagens }) {
