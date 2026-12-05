@@ -143,6 +143,10 @@ comBanco("API", () => {
     const l = await chama("d", "GET", "/api/admin/licencas");
     assert.equal(l.status, 200);
     const cli = l.corpo.licencas.find((x) => x.email === "cliente@teste.com");
+    await chama("d", "PATCH", `/api/admin/licencas/${cli.id}`, { nome: " Ana Souza ", empresa: "Padaria Y" });
+    const l2 = await chama("d", "GET", "/api/admin/licencas");
+    assert.equal(l2.corpo.licencas.find((x) => x.id === cli.id).nome, "Ana Souza");
+    assert.equal((await chama("c", "GET", "/api/eu")).corpo.empresa, "Padaria Y");
     await chama("d", "PATCH", `/api/admin/licencas/${cli.id}`, { ativa: false });
     assert.equal((await chama("c", "GET", "/api/eu")).status, 401);
     assert.equal((await chama("c", "POST", "/api/entrar", { email: "cliente@teste.com", senha: "senha-boa-123" })).status, 403);

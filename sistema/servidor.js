@@ -363,6 +363,8 @@ app.patch("/api/admin/licencas/:id", exige, exigeAdmin, assincrono(async (req, r
     await q("UPDATE licencas SET ativa=$1 WHERE id=$2", [req.body.ativa, id]);
     if (!req.body.ativa) await q("DELETE FROM sessoes WHERE licenca_id=$1", [id]);
   }
+  for (const campo of ["nome", "empresa"])
+    if (typeof req.body?.[campo] === "string") await q(`UPDATE licencas SET ${campo}=$1 WHERE id=$2`, [req.body[campo].trim().slice(0, 120), id]);
   if ("validade" in (req.body || {})) await q("UPDATE licencas SET validade=$1 WHERE id=$2", [req.body.validade || null, id]);
   res.json({ ok: true });
 }));

@@ -259,7 +259,6 @@ h1,h2,h3,h4{color:var(--marinho);letter-spacing:-.02em;line-height:1.15;margin:0
 .ini-blocos button .falta{margin-left:auto;font-size:11px;color:var(--ambar);font-family:var(--mono)}
 .ini-blocos button .falta.zero{color:var(--verde)}
 .ini-form .campo textarea{min-height:92px;resize:vertical}
-.ini-form .var{font-family:var(--mono);font-size:10.5px;color:var(--apagado);float:right;font-weight:400}
 .ini-nav{display:flex;justify-content:space-between;gap:10px;margin-top:6px}
 
 /* Core */

@@ -192,7 +192,7 @@ function casca(html, ativo = "") {
         <div class="busca">${I.busca}<input id="busca" placeholder="Buscar agentes, funções, materiais, modelos…" autocomplete="off" aria-label="Buscar"><kbd>/</kbd><div class="resultados" id="resultados"></div></div>
         <div class="dir">
           <span class="selo verde vivo"><span class="ponto"></span>Sistema online</span>
-          <div class="usuario"><img src="/img/avatar.webp" alt=""><div><b>${esc(eu.nome || eu.email)}</b><small>${esc(eu.empresa || eu.email)}</small></div></div>
+          <div class="usuario"><img src="/img/avatar.webp" alt=""><div><b>${esc(eu.nome || eu.email)}</b><small>${esc(eu.empresa || (eu.nome ? eu.email : (eu.admin ? "Administrador" : "")))}</small></div></div>
           <button class="btn sec peq" id="sair">Sair</button>
         </div>
       </header>
@@ -366,7 +366,7 @@ async function formCerebro(destino, { cor = null, aoSalvar } = {}) {
       <div class="ini-blocos">${c.blocos.map((x, k) => `<button data-b="${k}" class="${k === bloco ? "ativo" : ""}"><span class="n">${x.n}</span>${esc(x.titulo)}<span class="falta ${faltam(x) ? "" : "zero"}">${faltam(x) ? faltam(x) + " pend." : "ok"}</span></button>`).join("")}</div>
       <form class="cartao ini-form" id="fc">
         <span class="kick">Bloco ${b.n} de 06</span><h3 style="font-size:24px">${esc(b.titulo)}</h3><p class="serifa" style="margin:0 0 18px">${esc(b.ajuda)}</p>
-        ${b.campos.map((x) => `<label class="campo"><span>${esc(x.rotulo)} <span class="var">${esc(x.variavel)}</span></span>
+        ${b.campos.map((x) => `<label class="campo"><span>${esc(x.rotulo)}</span>
           ${x.tipo === "linha" ? `<input name="${x.id}" value="${esc(dados[x.id] || "")}" placeholder="${esc(x.exemplo || "")}">`
             : `<textarea name="${x.id}" placeholder="${esc(x.exemplo ? (x.tipo === "lista" ? "Um por linha. Ex.: " : "Ex.: ") + x.exemplo : x.tipo === "lista" ? "Um por linha." : "")}">${esc(dados[x.id] || "")}</textarea>`}</label>`).join("")}
         <div class="ini-nav">
@@ -537,9 +537,9 @@ function abaCore(a, el) {
       <div class="numero"><span class="kick">Venenos</span><b>${c.venenos}</b><small>que ${a.slug === "shepherd" ? "ele" : "ela"} recusa</small></div>
     </div>
     <div class="cartao" style="margin-bottom:18px"><span class="kick">Especializações</span><div class="fichas" style="margin-top:12px">${c.especializacoes.map((s) => `<span class="ficha">${esc(s)}</span>`).join("")}</div></div>
-    ${c.pendentes.length ? `<div class="alerta"><div style="flex:1"><span class="selo ambar">${c.pendentes.length} variável(is) pendente(s)</span>
+    ${c.pendentes.length ? `<div class="alerta"><div style="flex:1"><span class="selo ambar">${c.pendentes.length} ${c.pendentes.length === 1 ? "campo pendente" : "campos pendentes"}</span>
       <b style="margin-top:8px">Core incompleto: responda a Inicialização.</b>Onde falta dado, o cérebro diz PREENCHER e o agente pergunta antes de usar. Funciona, mas personaliza menos.
-      <div class="vars">${c.pendentes.map((p) => `<code>${esc(p.variavel)}</code>`).join("")}</div>
+      <div class="vars">${c.pendentes.map((p) => `<span class="ficha">${esc(p.rotulo)}</span>`).join("")}</div>
       <button class="btn peq" id="abrir-ini">Abrir Inicialização ${I.seta}</button></div></div>`
     : `<div class="alerta verde"><div><b>Core completo.</b>O cérebro não tem nenhum campo pendente.</div></div>`}
     <div class="visor" id="visor"><div class="barra-visor"><span class="bolas"><i></i><i></i><i></i></span>
@@ -775,7 +775,7 @@ async function telaAdmin() {
     ${d.licencas.map((l) => `<tr><td><b>${esc(l.nome || "—")}</b><br><small>${esc(l.email)}</small></td><td>${esc(l.empresa || "—")}</td>
       <td>${!l.ativa ? '<span class="selo cinza">Suspensa</span>' : l.ativada ? '<span class="selo verde">Ativa</span>' : '<span class="selo ambar">Aguardando ativação</span>'}${l.codigo_pendente ? '<br><small>código pendente</small>' : ""}</td>
       <td>${l.etapas}/${d.total_etapas}</td><td>${data(l.validade)}</td><td>${data(l.ultimo_acesso)}</td>
-      <td style="white-space:nowrap"><button class="btn sec peq" data-cod="${l.id}">Novo código</button> <button class="btn fantasma peq" data-ativa="${l.id}" data-v="${l.ativa ? "0" : "1"}">${l.ativa ? "Suspender" : "Reativar"}</button></td></tr>`).join("")}
+      <td style="white-space:nowrap"><button class="btn fantasma peq" data-editar="${l.id}" data-nome="${esc(l.nome)}" data-empresa="${esc(l.empresa)}">Editar</button> <button class="btn sec peq" data-cod="${l.id}">Novo código</button> <button class="btn fantasma peq" data-ativa="${l.id}" data-v="${l.ativa ? "0" : "1"}">${l.ativa ? "Suspender" : "Reativar"}</button></td></tr>`).join("")}
     </tbody></table></div>`, "admin");
   const mostra = (r) => { $("#codigo-novo").innerHTML = `<div class="ok" style="margin:14px 0 0">Código de ativação de <b>${esc(r.email)}</b>:<br><span class="codigo-gerado">${esc(r.codigo)}</span><br>Ele aparece só agora. Mande ao cliente com o link ${esc(location.origin)}/ativar</div>`; };
   $("#nova-lic").addEventListener("submit", async (e) => {
@@ -784,6 +784,11 @@ async function telaAdmin() {
     catch (err) { aviso(err.message); }
   });
   $$("[data-cod]").forEach((b) => b.onclick = async () => { const r = await api(`/api/admin/licencas/${b.dataset.cod}/codigo`, { method: "POST" }); await telaAdmin(); mostra(r); window.scrollTo({ top: 0, behavior: "smooth" }); });
+  $$("[data-editar]").forEach((b) => b.onclick = async () => {
+    const nome = prompt("Nome do cliente:", b.dataset.nome); if (nome === null) return;
+    const empresa = prompt("Empresa:", b.dataset.empresa); if (empresa === null) return;
+    await api(`/api/admin/licencas/${b.dataset.editar}`, { method: "PATCH", body: { nome, empresa } }); telaAdmin();
+  });
   $$("[data-ativa]").forEach((b) => b.onclick = async () => { await api(`/api/admin/licencas/${b.dataset.ativa}`, { method: "PATCH", body: { ativa: b.dataset.v === "1" } }); telaAdmin(); });
 }
 
