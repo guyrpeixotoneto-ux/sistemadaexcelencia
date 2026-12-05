@@ -1159,6 +1159,38 @@ function planoPreparando(P) {
   }, 2500);
 }
 
+// Uma ação do plano. Com o plano aprovado, a bolinha marca como feita (e desmarca);
+// a ação que passou do prazo sem ser feita fica em vermelho, com a marca "atrasada".
+const tagOvelha = (slug) => { const o = ovelha(slug); return o ? `<span class="pl-ov" style="--c:${o.cor};--t:${o.tom}" title="Quem acompanha na rodada"><img src="/img/${o.imagem}" alt="">${esc(o.nome)}</span>` : ""; };
+function itemAcao(a, { marcavel = false, ovelhaTag = "" } = {}) {
+  const feito = a.estado === "feito";
+  const meta = [ovelhaTag, a.quem && `<span>${I.pessoa}${esc(a.quem)}</span>`, a.ate && `<span>${I.relogio}${esc(a.ate)}</span>`, a.prova && `<span>${I.check}${esc(a.prova)}</span>`,
+    a.estado === "em_parte" && `<span class="ac-tag parte">em parte</span>`, a.estado === "nao" && !a.atrasada && `<span class="ac-tag atraso">não feito</span>`, a.atrasada && `<span class="ac-tag atraso">atrasada</span>`].filter(Boolean).join("");
+  const bola = marcavel
+    ? `<button type="button" class="pl-bola" data-acao="${esc(a.id)}" data-feito="${feito ? 1 : 0}" title="${feito ? "Desmarcar" : "Marcar como feito"}" aria-label="${feito ? "Desmarcar" : "Marcar como feito"}" aria-pressed="${feito}">${I.check}</button>`
+    : `<span class="pl-bola">${I.check}</span>`;
+  return `<li class="ac${feito ? " feito" : ""}${a.atrasada ? " atrasada" : ""}" data-ac="${esc(a.id)}">${bola}<div><p>${esc(a.texto)}</p><div class="pl-meta">${meta}</div></div></li>`;
+}
+// Liga as bolinhas: marca no servidor e redesenha só o item (a tela não pula).
+function ligaAcoes(raiz = document, aoMudar = null) {
+  $$("[data-acao]", raiz).forEach((b) => (b.onclick = async () => {
+    const marcar = b.dataset.feito !== "1";
+    b.disabled = true;
+    try {
+      const P = await api("/api/plano/acao", { method: "POST", body: { id: b.dataset.acao, feito: marcar } });
+      const a = P.plano.semanas.flatMap((s) => s.acoes).find((x) => x.id === b.dataset.acao);
+      $$(`li[data-ac="${b.dataset.acao}"]`).forEach((li) => {
+        const novo = document.createElement("template");
+        novo.innerHTML = itemAcao(a, { marcavel: true, ovelhaTag: li.querySelector(".pl-ov")?.outerHTML || "" });
+        li.replaceWith(novo.content.firstElementChild);
+      });
+      ligaAcoes(document, aoMudar);
+      if (marcar) aviso("Marcado como feito.");
+      aoMudar?.(P);
+    } catch (e) { aviso(e.message); b.disabled = false; }
+  }));
+}
+
 const semanasDe = (f) => (f.de === f.ate ? `Semana ${f.de}` : f.ate === f.de + 1 ? `Semanas ${f.de} e ${f.ate}` : `Semanas ${f.de} a ${f.ate}`);
 
 function planoPronto(P, { esperando = false, ultimo = null } = {}) {
@@ -1174,13 +1206,14 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   };
   const semana = (s) => `<article class="pl-sem ${s.semana === atual ? "agora" : ""}" id="sem-${s.semana}">
       <header><b>Semana ${s.semana}</b><span class="pl-data">${s.inicio_br}</span>${s.semana === atual ? '<span class="pl-tag">esta semana</span>' : ""}${s.foco ? `<em>${esc(s.foco)}</em>` : ""}</header>
-      ${s.acoes.length ? `<ul>${s.acoes.map((a) => `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${quemAcompanha(a, s)}${meta(a)}</div></div></li>`).join("")}</ul>` : '<p class="pl-vazia">Semana de folga: só a reunião semanal.</p>'}
+      ${s.acoes.length ? `<ul>${s.acoes.map((a) => itemAcao(a, { marcavel: P.estado === "aprovado", ovelhaTag: quemAcompanha(a, s) })).join("")}</ul>` : '<p class="pl-vazia">Semana de folga: só a reunião semanal.</p>'}
     </article>`;
   const fase = (f) => {
     const t = ovelha(f.ovelha), sems = S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
     const n = sems.reduce((x, s) => x + s.acoes.length, 0);
+    const atr = sems.reduce((x, s) => x + s.acoes.filter((a) => a.atrasada).length, 0);
     return `<details class="pl-fase" style="--c:${t.cor};--t:${t.tom}" ${f === faseAtual ? "open" : ""}>
-      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}</b><small>${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br} · ${n} ${n === 1 ? "ação" : "ações"}</small>${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
+      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}</b><small>${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br} · ${n} ${n === 1 ? "ação" : "ações"}${atr && P.estado === "aprovado" ? ` · <span class="pl-atr">${atr} ${atr === 1 ? "atrasada" : "atrasadas"}</span>` : ""}</small>${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
       <div class="pl-sems">${sems.map(semana).join("")}</div>
       ${f.acompanha ? `<p class="pl-pega"><b>Depois, a ${esc(f.nome)} segue conferindo:</b> ${esc(f.acompanha)}</p>` : ""}
       ${f.pega_quando ? `<p class="pl-pega"><b>Quando a ${esc(f.nome)} pegou:</b> ${esc(f.pega_quando)}</p>` : ""}
@@ -1223,6 +1256,7 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
   if (y != null) window.scrollTo(0, y);
   if (ultimo) $(".pl-chat").scrollIntoView({ block: "nearest" });
+  ligaAcoes();
   if ($("#pl-vai")) $("#pl-vai").onclick = (e) => { e.preventDefault(); $("#pl-ajuste").scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => $("#pl-form textarea")?.focus({ preventScroll: true }), 400); };
   if (esperando) return;
   if ($("#pl-aprova")) $("#pl-aprova").onclick = async (e) => {
@@ -1507,13 +1541,13 @@ const cartaoPlanoDaSemana = (P) => {
   const antes = P.semana < 1;
   return `<div class="cartao rd-plano"><div class="ov-plano-cab"><span class="kick">${antes ? "O plano começa" : `Plano · semana ${P.semana} de ${P.total}`}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
     <h3>${antes ? `Semana 1 · ${s.inicio_br}` : "Esta semana"}${s.foco ? `: ${esc(s.foco)}` : ""}</h3>
-    <ul class="ov-plano-l">${s.acoes.map((a) => { const o = ovelha(a.ovelha); return `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${o ? `<span class="pl-ov" style="--c:${o.cor};--t:${o.tom}"><img src="/img/${o.imagem}" alt="">${esc(o.nome)}</span>` : ""}${a.quem ? `<span>${I.pessoa}${esc(a.quem)}</span>` : ""}${a.ate ? `<span>${I.relogio}${esc(a.ate)}</span>` : ""}</div></div></li>`; }).join("")}</ul></div>`;
+    <ul class="ov-plano-l">${s.acoes.map((a) => itemAcao({ ...a, prova: "" }, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul></div>`;
 };
 
 const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
 // Numa decisão do dono (p.sugere), "Não sei" quer dizer: a ovelha sugere e eu confirmo.
 const respostaTxt = (r, p) => (!r.nao_sei ? r.texto : p.sugere ? `Não sei: ${ovelha(p.agente).nome}, sugira você` : "Não sei");
-const ORIGEM = { aceita: "sugestão aceita", ajustada: "sugestão ajustada", recusada: "sugestão recusada" };
+const ORIGEM = { plano: "marcado no plano", aceita: "sugestão aceita", ajustada: "sugestão ajustada", recusada: "sugestão recusada" };
 // A sugestão da ovelha, logo abaixo da pergunta.
 const bolhaSugestao = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)} · minha sugestão</small><div class="sug-txt">${esc(p.sugestao.texto)}</div>${p.sugestao.porque ? `<p class="sug-porque">Por quê: ${esc(p.sugestao.porque)}</p>` : ""}</div></div>`; };
 const bolhaPreparando = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>Estou preparando uma sugestão com o que já sei da empresa <span class="rd-dig"><i></i><i></i><i></i></span></div></div>`; };
@@ -1571,6 +1605,7 @@ function rodadaAberta(R, focoIdx = null) {
       </div>
     </div>`, "rodada");
   $$("[data-muda]").forEach((b) => (b.onclick = () => rodadaAberta(R, Number(b.dataset.muda))));
+  ligaAcoes();
   if ($("#todas")) $("#todas").onclick = async () => {
     $("#todas").disabled = true;
     try { const r = await api("/api/rodada/aceitar-sugestoes", { method: "POST", body: {} }); aviso(`${r.aceitas} sugestões aceitas.`); rodadaAberta(await api("/api/rodada")); }
@@ -1881,7 +1916,9 @@ async function telaTime(slug) {
   const m = estado.motor, t = ovelha(slug);
   if (!t) return ir("/", true);
   const a = r.agentes.find((x) => x.slug === slug);
-  const [info, P] = await Promise.all([api(`/api/ovelhas/${slug}/entregas`), m.plano && slug !== "shepherd" ? api("/api/plano").catch(() => null) : null]);
+  const [info, P, ag] = await Promise.all([api(`/api/ovelhas/${slug}/entregas`), m.plano && slug !== "shepherd" ? api("/api/plano").catch(() => null) : null,
+    api(`/api/agentes/${slug}`).catch(() => null)]);
+  if (ag) estado.agentes[slug] = ag;
   const noPlano = P?.plano ? cartaoNoPlano(P, slug) : "";
   const dep = t.depende ? ovelha(t.depende.slug) : null;
   const ela = slug === "shepherd" ? "ele" : "ela";
@@ -1913,18 +1950,53 @@ async function telaTime(slug) {
         <div class="cartao"><span class="kick">Na rodada, ${ela} pergunta</span>${listaPerg || `<p class="rd-vazio">Abre a rodada toda segunda e, no fim, resume a semana.</p>`}</div>
         ${t.libera ? `<div class="cartao"><span class="kick">Para liberar a próxima</span><p>${esc(t.libera)}</p><p class="ent-eng ${t.pronta ? "ok" : ""}">${t.pronta ? "✓ Já pegou." : "Ainda não pegou."} ${esc(t.motivo || "")}</p></div>` : ""}
         <div class="cartao"><span class="kick">Conversar</span><p>Quer pedir algo fora da rodada? Converse com ${esc(oA(t))} aqui no portal.</p>
-          <a class="btn peq" href="/agentes/${slug}/usar/conversar" data-ir style="background:var(--cor)">Conversar ${I.seta}</a>
-          <a class="btn fantasma peq" href="/agentes/${slug}/instalar" data-ir>Usar no seu Claude</a></div>
+          <a class="btn peq" href="/agentes/${slug}/usar/conversar" data-ir data-ov-ir="usar/conversar" style="background:var(--cor)">Conversar ${I.seta}</a>
+          <a class="btn fantasma peq" href="/agentes/${slug}/instalar" data-ir data-ov-ir="instalar">Usar no seu Claude</a></div>
       </div></div>`;
   }
   casca(`<div style="${corVars(t)}"><section class="ag-cab ${t.ativa ? "" : "ag-trava"}"><div><div class="kick">${kick}</div>
     <h1>${esc(t.nome)} <span>· ${esc(t.engrenagem)}</span></h1><p>${esc(PAPEL[slug] || a?.o_que_faz || "")}</p>
     <div class="chips"><span class="chip ${t.ativa ? "verde" : ""}">${t.ativa ? "✓ No seu time" : "Apagada"}</span>${t.ativa && t.pronta && slug !== "shepherd" ? `<span class="chip verde">✓ Pegou</span>` : ""}
-      <a class="chip" href="/agentes/${slug}/entender" data-ir>Como ${ela} trabalha</a></div></div>
-    <img src="/img/${t.imagem}" alt="${esc(t.nome)}"></section>${corpo}</div>`, slug);
+      </div></div>
+    <img src="/img/${t.imagem}" alt="${esc(t.nome)}"></section>
+    ${ag ? abasDaOvelha(ag) : ""}
+    <div id="ov-subs"></div><div id="ov-time">${corpo}</div><div id="ov-aba" hidden></div></div>`, slug);
   ligaEntregas();
   if ($("#ativar")) $("#ativar").onclick = () => ativaOvelha(t);
   if ($("#pesq")) carregaPesquisa(slug === "clara-cliente" ? "cliente" : "equipe", $("#pesq"));
+  ligaAcoes();
+  if (ag) $$("#ov-abas button").forEach((b) => (b.onclick = () => (b.classList.contains("travada") ? aviso(`Libera depois ${deX(ag.depende)}.`) : abaDaOvelha(ag, b.dataset.ov))));
+  // Os atalhos do cartão Conversar abrem a aba aqui mesmo, sem sair da página.
+  if (ag) $$("[data-ov-ir]").forEach((l) => l.addEventListener("click", (e) => {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const [aba, sub] = l.dataset.ovIr.split("/");
+    abaDaOvelha(ag, aba, sub);
+    $("#ov-abas").scrollIntoView({ behavior: "smooth", block: "start" });
+  }, true));
+}
+
+// As abas da página da ovelha, logo abaixo do cabeçalho: "No seu time" (o trabalho dela agora: o
+// plano, as entregas, as perguntas) e as mesmas abas da página do Claude: Entender, Usar e Instalar.
+const ABAS_OV = [["time", "No seu time"], ["entender", "Entender"], ["usar", "Usar"], ["instalar", "Instalar no Claude"]];
+function abasDaOvelha(a) {
+  const inst = a.progresso.status === "Instalado";
+  const travada = (k) => !a.liberado && (k === "usar" || k === "instalar");
+  return `<nav class="abas3 ov-abas3" id="ov-abas">${ABAS_OV.map(([k, n]) => `<button type="button" data-ov="${k}" class="${k === "time" ? "on" : ""} ${travada(k) ? "travada" : ""}">${travada(k) ? CAD : ""}${k === "entender" ? `Entender ${oA(a)}` : n}${k === "instalar" && a.liberado ? `<span class="c">${inst ? "✓" : a.progresso.n + "/" + a.progresso.total}</span>` : ""}</button>`).join("")}</nav>`;
+}
+function abaDaOvelha(a, aba, sub) {
+  $$("#ov-abas button").forEach((b) => b.classList.toggle("on", b.dataset.ov === aba));
+  const time = $("#ov-time"), el = $("#ov-aba"), subsEl = $("#ov-subs");
+  time.hidden = aba !== "time";
+  el.hidden = aba === "time";
+  const subs = aba === "time" ? [] : subsDe(aba);
+  if (!subs.length) sub = null;
+  else if (!subs.some(([k]) => k === sub)) sub = subs[0][0];
+  subsEl.innerHTML = subs.length ? `<div class="subabas">${subs.map(([k, n]) => `<button type="button" data-sub="${k}" class="${k === sub ? "on" : ""}">${n}</button>`).join("")}</div>` : "";
+  $$("#ov-subs button").forEach((b) => (b.onclick = () => abaDaOvelha(a, aba, b.dataset.sub)));
+  if (aba === "time") return;
+  el.innerHTML = "";
+  ({ instalar: abaInstalar, conversar: abaConversar, "primeiro-teste": abaTeste, exemplos: abaExemplos, "visao-geral": abaVisao,
+    arquitetura: abaArquitetura, templates: abaTemplates, "resultado-esperado": abaResultado })[sub || aba](a, el);
 }
 
 // O que é da ovelha no Plano da Excelência: o foco dela e as ações que ela acompanha nesta semana
@@ -1936,14 +2008,17 @@ function cartaoNoPlano(P, slug) {
   const dela = (s) => s.acoes.filter((a) => (a.ovelha || s.ovelha) === slug);
   const sem = P.plano.semanas.find((s) => s.semana === atual && dela(s).length) || P.plano.semanas.find((s) => s.semana > atual && dela(s).length);
   const nesta = sem?.semana === atual && P.semana_atual >= 1;
-  const meta = (a) => [a.quem && `<span>${I.pessoa}${esc(a.quem)}</span>`, a.ate && `<span>${I.relogio}${esc(a.ate)}</span>`, a.prova && `<span>${I.check}${esc(a.prova)}</span>`].filter(Boolean).join("");
+  const marcavel = P.estado === "aprovado";
+  // As ações dela que passaram do prazo sem ser feitas, de semanas antes da que aparece.
+  const atrasadas = P.plano.semanas.filter((s) => s.semana < (sem?.semana ?? 99)).flatMap((s) => dela(s)).filter((a) => a.atrasada);
   const quando = atual < f.de ? `Entra na semana ${f.de}, previsão ${f.inicio_br}` : atual <= f.ate ? `Montando agora · ${semanasDe(f).toLowerCase()}, ${f.inicio_br} a ${f.fim_br}` : `Montou nas ${semanasDe(f).toLowerCase()} · agora acompanha`;
   return `<div class="cartao ov-plano" style="--c:${t.cor};--t:${t.tom}">
     <div class="ov-plano-cab"><span class="kick">No Plano da Excelência${P.estado === "aprovado" ? "" : " · ainda não aprovado"}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
     ${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}
     <p class="ov-plano-q">${quando}</p>
+    ${atrasadas.length ? `<h3 class="ac-atrasadas">Atrasadas <span class="pl-data">${atrasadas.length}</span></h3><ul class="ov-plano-l">${atrasadas.map((a) => itemAcao(a, { marcavel })).join("")}</ul>` : ""}
     ${sem ? `<h3>${nesta ? "Nesta semana" : `Semana ${sem.semana}`} <span class="pl-data">${sem.inicio_br}</span></h3>
-      <ul class="ov-plano-l">${dela(sem).map((a) => `<li><span class="pl-bola"></span><div><p>${esc(a.texto)}</p><div class="pl-meta">${meta(a)}</div></div></li>`).join("")}</ul>
+      <ul class="ov-plano-l">${dela(sem).map((a) => itemAcao(a, { marcavel })).join("")}</ul>
       <p class="rd-vazio">Na rodada, ${slug === "shepherd" ? "ele" : "ela"} confere se ${dela(sem).length === 1 ? "esta ação foi feita" : "estas ações foram feitas"}, com a prova.</p>`
       : f.acompanha ? `<p>${esc(f.acompanha)}</p>` : ""}
   </div>`;

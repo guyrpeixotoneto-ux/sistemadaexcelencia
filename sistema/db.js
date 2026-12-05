@@ -187,6 +187,8 @@ export async function criaSchema() {
       criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
       atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    -- O que o dono marcou como feito em cada ação do plano: { "s1a2": { "estado", "em", "texto" } }.
+    ALTER TABLE planos ADD COLUMN IF NOT EXISTS marcas JSONB NOT NULL DEFAULT '{}'::jsonb;
     -- Os ciclos anteriores: o que o dono fez antes de Recomeçar (cérebro, Marco Zero, entrevista, plano, rodadas).
     CREATE TABLE IF NOT EXISTS ciclos (
       id          SERIAL PRIMARY KEY,

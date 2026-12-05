@@ -73,8 +73,19 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    respostas de um toque (coluna `rodadas.decisoes`, rota
    `POST /api/rodada/decisao`), os sinais Andou, Travou e Não pode falhar e a
    próxima ovelha. As decisões vão para a próxima rodada.
-3. **Seu time** (`/time/<ovelha>`): ativa ou apagada, as entregas, as perguntas,
-   o critério para liberar a próxima e o botão Ativar. As ovelhas entram uma de
+
+   **Marcar as ações do plano:** cada ação tem um círculo que o dono toca para
+   marcar como feita (no plano, na página da ovelha e na rodada; rota
+   `POST /api/plano/acao`, coluna `planos.marcas`, `acoes.js`). A ação marcada já
+   chega respondida "Feito" na rodada, e a resposta da rodada marca o plano. O
+   prazo é a última data (dd/mm) escrita em "até quando" ou, sem data, o domingo
+   da semana da ação; passou do prazo sem estar feita, fica em vermelho com
+   "atrasada", e a página da ovelha mostra as atrasadas dela no topo.
+3. **Seu time** (`/time/<ovelha>`): ativa ou apagada, as ações dela no plano, as
+   entregas, as perguntas, o critério para liberar a próxima e o botão Ativar.
+   Logo abaixo do cabeçalho, as abas: No seu time (abre primeiro), Entender
+   (Visão geral, Como trabalha, Arquivos e modelos, Resultado esperado), Usar e
+   Instalar no Claude, as mesmas de `/agentes/<ovelha>`, sem sair da página. As ovelhas entram uma de
    cada vez; ativar antes de a anterior pegar mostra o aviso do Shepherd e a
    decisão é do dono. A Clara e a Mimosa têm o link e o QR da pesquisa
    (`/p/<token>`, página pública): clientes com nota, motivo e contato
@@ -217,6 +228,7 @@ repositório (`materiais/` e `arquivos/`), então o servidor não precisa de Pyt
 | `auth.js` | scrypt, códigos de ativação, sessões (cookie com token aleatório, guardado como sha256), limite de tentativas |
 | `db.js` | Postgres e o schema |
 | `ia.js` | a conversa e as entregas da rodada pela API do Claude |
+| `acoes.js` | as ações do plano no dia a dia: o prazo, a marca de feito e o atraso |
 | `plano.js` | o Plano da Excelência: as partes das ovelhas, o plano de 13 semanas, o ajuste e a aprovação |
 | `ciclos.js` | recomeçar do zero, guardando o ciclo anterior |
 | `entrevista.js` | o Começar em conversa: a entrevista do Shepherd, que preenche o cérebro e o Marco Zero |

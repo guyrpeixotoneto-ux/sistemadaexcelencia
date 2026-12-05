@@ -1096,3 +1096,28 @@ details.caixa-cc p{margin:10px 0 0}
 .pl-heroi .pl-erro{color:var(--vermelho);font-weight:600;margin:6px 0 24px}
 .ov-plano-cab a{white-space:nowrap}
 .rd-plano .ov-plano-cab{align-items:flex-start}
+
+/* As ações do plano: marcar como feita e o atraso */
+button.pl-bola{padding:0;cursor:pointer;background:#fff;transition:background .15s,border-color .15s}
+button.pl-bola:hover{border-color:var(--indigo);background:var(--lavanda)}
+.pl-bola{display:grid;place-items:center;color:transparent}
+.pl-bola svg{width:11px;height:11px}
+button.pl-bola:hover svg{color:var(--lilas)}
+.ac.feito .pl-bola{background:var(--verde);border-color:var(--verde);color:#fff}
+.ac.feito .pl-bola svg{color:#fff}
+.ac.feito>div>p{color:var(--suave);text-decoration:line-through;text-decoration-color:#b9b6cc}
+.ac.atrasada .pl-bola{border-color:var(--vermelho)}
+.ac.atrasada>div>p{color:var(--vermelho)}
+.ac-tag{font-size:12px!important;font-weight:700;letter-spacing:.02em;padding:1px 8px;border-radius:999px}
+.ac-tag.atraso{background:#fbe9eb;color:var(--vermelho)!important}
+.ac-tag.parte{background:var(--ambar-bg);color:var(--ambar)!important}
+.ac-atrasadas{color:var(--vermelho)!important}
+
+/* "Como ela trabalha", dentro da página da ovelha */
+.ov-abas3{position:static;margin-bottom:14px}
+.ov-abas3 button.travada{opacity:.55}
+.ov-abas3 button.travada svg{width:14px;height:14px}
+#ov-time,#ov-aba{margin-top:4px}
+@media (max-width:700px){.ov-abas3{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding:2px 16px 8px 2px}.ov-abas3 button{white-space:nowrap;flex:none}#ov-subs .subabas{flex-wrap:nowrap;overflow-x:auto}#ov-subs .subabas button{white-space:nowrap;flex:none}}
+.pl-fase summary .pl-atr{color:var(--vermelho)!important;font-weight:700;display:inline;font-size:inherit;margin:0}
+.ov-abas3{scroll-margin-top:90px}
