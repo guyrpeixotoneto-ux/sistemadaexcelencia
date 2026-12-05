@@ -875,3 +875,36 @@ details.caixa-cc p{margin:10px 0 0}
 .voz-onda i:nth-child(2){animation-delay:.15s}.voz-onda i:nth-child(3){animation-delay:.3s}
 @keyframes vozonda{50%{height:16px}}
 @keyframes vozpulsa{0%,100%{box-shadow:0 0 0 0 rgba(229,72,77,.45)}50%{box-shadow:0 0 0 8px rgba(229,72,77,0)}}
+.rd-proprio{margin-top:14px;padding-top:12px;border-top:1px dashed var(--linha)}
+.rd-proprio label{display:block;font-size:13.5px;font-weight:600;color:var(--suave);margin-bottom:6px}
+.rd-proprio textarea{min-height:56px}
+/* A conversa da rodada: só o que é novo anima; a próxima pergunta chega depois de "digitar" */
+.rd-m{animation:none}
+.rd-m.novo{animation:rdentra .35s ease}
+.rd-m.espera{display:none}
+.rd-resp{transition:opacity .25s}
+.rd-resp.espera{opacity:0;pointer-events:none}
+
+/* A espera do fechamento: as ovelhas trabalhando */
+.es{margin-top:22px}
+.es-pasto{display:flex;flex-wrap:wrap;gap:14px}
+.es-ov{background:#fff;border-radius:18px;padding:14px 16px 12px;width:168px;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 6px 20px rgba(33,28,99,.08);border:2px solid transparent;transition:border-color .3s}
+.es-ov b{color:var(--marinho);font-size:15px;margin-top:8px}
+.es-faz{font-size:12.5px;color:var(--suave);min-height:34px;line-height:1.35;margin-top:2px}
+.es-av{position:relative;width:72px;height:72px;border-radius:20px;background:var(--t);display:grid;place-items:center}
+.es-av img{width:64px;height:64px;object-fit:contain}
+.es-ov.trab .es-av img{animation:espula 1.1s ease-in-out infinite}
+.es-ov.trab:nth-child(2) .es-av img{animation-delay:.2s}.es-ov.trab:nth-child(3) .es-av img{animation-delay:.4s}.es-ov.trab:nth-child(4) .es-av img{animation-delay:.6s}
+.es-ov.aguarda{opacity:.6}
+.es-ov.aguarda .es-av img{animation:esbalanca 2.4s ease-in-out infinite}
+.es-ok{position:absolute;right:-6px;bottom:-6px;width:26px;height:26px;border-radius:50%;background:#1f9d55;color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center;transform:scale(0);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+.es-ov.ok{border-color:#1f9d55}
+.es-ov.ok .es-ok{transform:scale(1)}
+.es-ov.ok .es-faz{color:#1f7a45;font-weight:700}
+.es-barra{height:10px;border-radius:999px;background:rgba(59,31,217,.12);overflow:hidden;margin-top:20px;max-width:560px}
+.es-barra i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--indigo),#8b5cf6,var(--indigo));background-size:200% 100%;animation:esbrilho 1.6s linear infinite;transition:width .8s ease}
+.es-conta{font-size:13.5px;color:var(--suave);margin:8px 0 0}
+@keyframes espula{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-9px) rotate(-4deg)}60%{transform:translateY(0) rotate(3deg)}}
+@keyframes esbalanca{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes esbrilho{to{background-position:-200% 0}}
+@media (max-width:640px){.es-ov{width:calc(50% - 7px)}}
