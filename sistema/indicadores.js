@@ -68,7 +68,9 @@ export async function historicos(licencaId) {
     if (conferido && x) {
       const valor = valorDaResposta(x);
       const confirmou = x.valor != null && interpretaNumero(x.texto).ambiguo;
-      poe(conferido, valor == null
+      poe(conferido, valor == null && !x.nao_sei
+        ? { semana: r.semana, valor: null, texto: "sem confirmar", fonte: `rodada de ${br(r.semana)}: o dono respondeu (“${String(x.texto || "").slice(0, 80)}”), mas não confirmou qual é o número desta semana`, sem_confirmar: true }
+        : valor == null
         ? { semana: r.semana, valor: null, texto: "não medido", fonte: `rodada de ${br(r.semana)}: o dono disse que não mediu` }
         : { semana: r.semana, valor, texto: valorTexto(x), fonte: `rodada de ${br(r.semana)}: o dono respondeu${PROVA[x.prova] ? ` (${PROVA[x.prova]})` : ""}${confirmou ? `, e confirmou o número no que escreveu (“${x.texto.slice(0, 80)}”)` : ""}` });
     }

@@ -47,6 +47,7 @@ process.env.IA_ESPERA_MS = "5"; // as novas tentativas da IA, sem esperar
 import { normalizaArvore, normalizaFoco, ovelhaDe, soDoTime, MAX_PERGUNTAS, perguntasDoFoco, leituraDoFoco, numeroDe, evolucaoDe, recomendacaoDoFoco, montaQ0, EXTRAS,
   interpretaNumero, direcaoDaResposta, etapaDe, seguiuRecomendacao, engrenagemDe, naMeta } from "../arvore.js";
 import { padroesDoDono } from "../padroes.js";
+import { separaJson } from "../ia.js";
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
 describe("a Árvore de Decisão", () => {
@@ -80,6 +81,14 @@ describe("a rodada seguinte confere o foco", () => {
   const MENOR = { direcao: "menor" };
   const foco = { titulo: "Cortar a sobra da tarde", numero: { nome: "Sobra do pão às 19h", hoje: "15%", meta: "8%", direcao: MENOR } };
   const lei = (fez, medido, f = foco, dir = f.numero.direcao) => leituraDoFoco(f, { texto: fez }, medido === null ? { nao_sei: true } : typeof medido === "object" ? medido : { texto: medido }, dir);
+  test("o bloco json da entrevista nunca aparece para o dono, mesmo sem a cerca de fechamento", () => {
+    const f = "```";
+    assert.deepEqual(separaJson("Oi, tudo bem?\n\n" + f + "json\n{\"campos\":{\"escopo\":\"pão\"}}"), { texto: "Oi, tudo bem?", json: { campos: { escopo: "pão" } } });
+    assert.deepEqual(separaJson("Oi.\n" + f + "json\n{\"a\":1}\n" + f), { texto: "Oi.", json: { a: 1 } });
+    const cortado = separaJson("Oi.\n" + f + "json\n{\"campos\":{\"esc");
+    assert.equal(cortado.texto, "Oi."); assert.equal(cortado.json, null);
+  });
+
   test("as perguntas da abertura: a tarefa, a direção (só se não foi combinada) e o número", () => {
     const ps = perguntasDoFoco(foco, ["Feito", "Em parte…", "Não feito…"]);
     assert.deepEqual(ps.map((p) => [p.id, p.agente, p.fase, p.tipo]), [["foco", "shepherd", "abre", "opcoes"], ["foco_numero", "shepherd", "abre", "texto"]]);
@@ -103,6 +112,8 @@ describe("a rodada seguinte confere o foco", () => {
     assert.equal(v("15% → 11%").valor, 11);
     assert.equal(v("subiu de 1 manhã para 2 manhãs").valor, 2); // a unidade entre o número e o "para"
     assert.equal(v("eram 3 dias e agora 2").ambiguo, true);
+    // Unidade antes do "para" só vale depois de um "de": preço, hora e contagens soltas continuam perguntando.
+    for (const t of ["15 clientes a 20 minutos", "vendi 30 unidades a 15 reais", "atendi 20 pessoas até 10h", "8 pedidos e 2 devolvidos para 10"]) assert.equal(v(t).ambiguo, true, t);
     assert.equal(v("ficou em 11%").valor, 11);
     assert.equal(v("caiu para 11% (era 15%)").valor, 11);
     assert.equal(v("dia 12/11 deu 11%").valor, 11); // a data não é número
@@ -128,6 +139,14 @@ describe("a rodada seguinte confere o foco", () => {
     assert.equal(lei("Feito", "7%").resultado, "bateu");
     assert.equal(lei("Feito", "15%").texto, "Tarefa feita, mas o número não andou: continua em 15%. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.");
     assert.equal(lei("Feito", "18%").resultado, "piorou");
+    { // na meta, mas piorou: avisa
+      const f3 = { ...foco, numero: { ...foco.numero, hoje: "3", meta: "1", direcao: { direcao: "maior" } } };
+      assert.equal(lei("Feito", "2", f3).texto, "Tarefa feita. O número piorou, mas segue na meta: de 3 para 2.");
+    }
+    { // já na meta e parado, com o combinado feito em parte: não diz que andou
+      const f2 = { ...foco, numero: { ...foco.numero, hoje: "2", meta: "1", direcao: { direcao: "maior" } } };
+      assert.equal(lei("Em parte: faltou a foto", "2", f2).texto, "O número está na meta (continua em 2), mesmo com o combinado feito só em parte. Vale entender o que segurou o resultado.");
+    }
     assert.equal(lei("Não feito: faltou gente", "11%").texto, "O número andou (de 15% para 11%), mesmo sem o combinado feito. Vale entender o que mudou.");
     assert.equal(lei("Em parte: só na segunda", "16%").texto, "O combinado foi feito só em parte, e o número não andou (de 15% para 16%). No fim da rodada, vale um foco menor, que caiba na semana.");
     assert.equal(lei("Feito", null).resultado, "sem_medida");
@@ -235,6 +254,16 @@ describe("a evolução do número e a recomendação", () => {
     const a = normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }, { texto: "c", leva_a: "f3" }] }],
       focos: [{ id: "f1", titulo: "Rotina", engrenagem: "Rotina" }, { id: "f2", titulo: "Equipe", engrenagem: "equipe" }, { id: "f3", titulo: "Meta, cedo demais", engrenagem: "Meta" }] }, { etapa: et });
     assert.deepEqual(Object.keys(a.focos).sort(), ["f1", "f2"]); // a Meta fica para quando chegar a vez dela
+    // A próxima (Equipe) só entra depois que a Rotina pegou (o engate da Aurora).
+    const presa = etapaDe(new Set(["shepherd", "aurora-rotina"]), { engatada: false });
+    assert.deepEqual([...presa.permitidas], ["rotina"]);
+    assert.deepEqual(Object.keys(normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }, { texto: "c", leva_a: "f3" }] }],
+      focos: [{ id: "f1", titulo: "Rotina", engrenagem: "Rotina" }, { id: "f2", titulo: "Equipe", engrenagem: "equipe" }, { id: "f3", titulo: "Rotina 2", engrenagem: "rotina" }] }, { etapa: presa })?.focos || {}).sort(), ["f1", "f3"]);
+    assert.deepEqual([...etapaDe(new Set(["shepherd"]), { engatada: false }).permitidas], ["rotina"]); // nada montado: a primeira está liberada
+    // O foco atual (de Equipe, de antes da regra) ainda pode ser firmado; a troca segue a etapa.
+    const comFoco = etapaDe(new Set(["shepherd", "aurora-rotina"]), { engatada: false, doFoco: "equipe" });
+    const exEq = normalizaArvore({ perguntas: [], focos: [{ id: "f_firmar", titulo: "Firmar", engrenagem: "equipe" }, { id: "f_menor", titulo: "Menor", engrenagem: "equipe" }, { id: "f9", titulo: "Troca", engrenagem: "equipe" }] }, { extras: ["f_firmar", "f_ajustar", "f_menor"], etapa: comFoco });
+    assert.deepEqual(Object.keys(exEq.focos).sort(), ["f_firmar", "f_menor"]);
     // O nome que o dono vê no portal (e que a IA lê no plano) também vale.
     assert.deepEqual([engrenagemDe("Tarefas do dia a dia"), engrenagemDe("Combinados com dono e prazo"), engrenagemDe("Conferência")], ["rotina", "acoes", "auditoria"]);
     // Com foco anterior, firmar/ajustar/menor bastam: sem a árvore de quem troca, a pergunta do portal se monta assim mesmo.
@@ -243,6 +272,7 @@ describe("a evolução do número e a recomendação", () => {
     assert.deepEqual([so.raiz, Object.keys(so.focos)], [null, ["f_firmar", "f_ajustar", "f_menor"]]);
     assert.equal(normalizaArvore({ perguntas: [], focos: ex }, { etapa: et }), null); // sem foco anterior, a árvore da IA é obrigatória
     assert.deepEqual([engrenagemDe("Gestão da Rotina"), engrenagemDe("Rotina (Aurora)"), engrenagemDe("Rotina e Equipe"), engrenagemDe("Vendas")], ["rotina", "rotina", null, null]);
+    assert.deepEqual([engrenagemDe("Rotina — passo a passo da abertura"), engrenagemDe("Cliente: passo a passo do atendimento"), engrenagemDe("Rotina e Equipe: passo a passo")], ["rotina", "cliente", null]);
     assert.deepEqual([a.focos.f1.ovelha, a.focos.f2.ovelha], ["aurora-rotina", "mimosa-equipe"]); // a engrenagem diz quem acompanha
     assert.equal(normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }] }], focos: [{ id: "f1", titulo: "x" }, { id: "f2", titulo: "y" }] }, { etapa: et }), null); // sem engrenagem, não entra
   });
@@ -964,6 +994,8 @@ comBanco("API", () => {
         await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta " + p.id });
       falhas.Aurora = 1; // falha uma vez: a nova tentativa resolve
       falhas.Mimosa = 2; // falha as duas: a rodada fecha avisando, e o dono refaz só a dela
+      // A Equipe já pegou (engate da Mimosa): a Cliente, a próxima, está liberada para virar foco.
+      await pool.query("UPDATE ativacoes SET engatada_em = now() WHERE agente = 'mimosa-equipe' AND licenca_id = (SELECT licenca_id FROM rodadas WHERE estado = 'aberta' ORDER BY semana DESC LIMIT 1)");
       assert.equal((await chama("m", "POST", "/api/rodada/refazer", {})).status, 409); // ainda não há o que refazer
       const f = await chama("m", "POST", "/api/rodada/fechar", {});
       assert.equal(f.status, 202);
@@ -1006,14 +1038,18 @@ comBanco("API", () => {
       // ao abrir, com a decisão, para o foco não contrariar o que ele acabou de decidir.
       const painelAntes = (await pool.query("SELECT painel FROM rodadas WHERE id = $1", [r.id])).rows[0].painel;
       await pool.query("UPDATE rodadas SET painel = $2 WHERE id = $1", [r.id, JSON.stringify({ manchete: "x", decisoes: [{ pergunta: "Quem anota a sobra?", porque: "", opcoes: ["Rita", "Outra pessoa…"] }] })]);
+      await pool.query(`UPDATE rodadas SET arvore = jsonb_set(arvore, '{livres}', '[{"texto":"o que o dono escreveu antes","titulo":"x"}]') WHERE id = $1`, [r.id]);
       await chama("m", "POST", "/api/rodada/decisao", { i: 0, resposta: "A Rita anota no caderno, foto não" });
       assert.equal((await chama("m", "GET", "/api/rodada")).corpo.arvore.estado, "desatualizada");
+      assert.equal((await chama("m", "POST", "/api/rodada/foco", { id: "f1" })).status, 409); // não confirma foco da árvore velha
       assert.equal((await chama("m", "POST", "/api/rodada/arvore", {})).status, 202);
       for (let i = 0; i < 50 && (await chama("m", "GET", "/api/rodada")).corpo.arvore?.estado !== "pronta"; i++) await new Promise((ok) => setTimeout(ok, 50));
       assert.equal(arvores.length, 2);
       assert.match(arvores[1].b.messages[0].content, /## O que o dono decidiu nesta rodada \(no resumo\)\n- Quem anota a sobra\? → o dono decidiu: A Rita anota no caderno, foto não/);
       assert.equal((await chama("m", "GET", "/api/rodada")).corpo.arvore.estado, "pronta"); // agora a árvore já viu a decisão
-      await pool.query("UPDATE rodadas SET painel = $2, decisoes = '[]'::jsonb WHERE id = $1", [r.id, JSON.stringify(painelAntes)]);
+      assert.equal((await pool.query("SELECT arvore->'livres'->0->>'texto' AS t FROM rodadas WHERE id = $1", [r.id])).rows[0].t, "o que o dono escreveu antes"); // a remontagem guarda os focos escritos
+      await pool.query(`UPDATE rodadas SET arvore = jsonb_set(arvore, '{livres}', '[]') WHERE id = $1`, [r.id]);
+      await pool.query(`UPDATE rodadas SET painel = $2, decisoes = '[]'::jsonb, arvore = jsonb_set(arvore, '{decisoes_vistas}', '"[]"') WHERE id = $1`, [r.id, JSON.stringify(painelAntes)]);
       // O dono escreve com as palavras dele: o Shepherd devolve um foco, que entra como opção.
       const caminho = [{ pergunta: "Qual é a sua maior prioridade nesta semana?", resposta: "Quero vender mais encomendas" }];
       const livre = await chama("m", "POST", "/api/rodada/foco/livre", { texto: "Quero vender mais encomendas", caminho });
@@ -1137,7 +1173,7 @@ comBanco("API", () => {
       assert.ok(r.arvore.focos.f_firmar);
       // A IA recebe a etapa do Método, os números da empresa (com a origem de cada medida) e os padrões.
       const msg = arvores.at(-1).b.messages[0].content;
-      assert.match(msg, /## A etapa da empresa no Método \(Motor da Excelência\)\nEngrenagens já montadas: Rotina, Equipe\. A próxima a montar: Cliente\./);
+      assert.match(msg, /## A etapa da empresa no Método \(Motor da Excelência\)\nEngrenagens já montadas: Rotina, Equipe\. A próxima a montar: Cliente \(liberada\)\./);
       assert.match(msg, /- i\d+: Encomendas · direção: maior é melhor \(estava no foco que o dono confirmou\) · meta 10\n  4 encomendas \[rodada de [\d/]+: o dono respondeu\]/);
       assert.match(msg, /## O que os fatos mostram sobre o dono \(últimas semanas\)\nAinda não há semanas suficientes/);
       // Semana 3: o dono troca de foco (a Sobra). Semana 4: volta às encomendas. O histórico do número continua.

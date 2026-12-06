@@ -41,17 +41,27 @@ export const engrenagemDe = (t) => {
   if (NOME_ENGRENAGEM[k]) return k;
   const nomes = (e) => [e.nome, NOME_NO_PORTAL[e.id]].filter(Boolean).map(semAcento);
   const achou = ENGRENAGENS.filter((e) => nomes(e).some((n) => new RegExp(`\\b${n}\\b`).test(semAcento(t))));
-  return achou.length === 1 ? achou[0].id : null;
+  if (achou.length === 1) return achou[0].id;
+  // Mais de uma citada: vale a que está sozinha antes de um separador ("Rotina — passo a passo da abertura").
+  const [antes, ...resto] = semAcento(t).split(/\s*[—–:(]\s*|\s+-\s+/);
+  const abre = resto.length ? achou.filter((e) => nomes(e).some((n) => new RegExp(`\\b${n}\\b`).test(antes))) : [];
+  return abre.length === 1 ? abre[0].id : null;
 };
 const ovelhaDaEngrenagem = (e) => ENGRENAGENS.find((x) => x.id === e)?.slug || null;
 // A etapa da empresa: as engrenagens que já estão no time e a próxima. O Método monta uma de cada vez:
-// um foco só pode ser de uma engrenagem já montada ou da próxima.
-export function etapaDe(ativas) {
+// um foco é de uma engrenagem já montada; a próxima só entra depois que a última montada pegou (o engate da
+// ovelha dela), ou quando nenhuma está montada ainda. doFoco: a engrenagem do foco atual, que continua valendo
+// para firmar, ajustar ou fazer menor (só para esses focos; a troca segue a etapa).
+export function etapaDe(ativas, { engatada = true, doFoco = null } = {}) {
   const montadas = ENGRENAGENS.filter((e) => ativas.has(e.slug)).map((e) => e.id);
   const proxima = ENGRENAGENS.find((e) => !ativas.has(e.slug))?.id || null;
-  return { montadas, proxima, permitidas: new Set([...montadas, ...(proxima ? [proxima] : [])]) };
+  const liberada = !!proxima && (engatada || !montadas.length);
+  return { montadas, proxima, liberada, doFoco, permitidas: new Set([...montadas, ...(liberada ? [proxima] : [])]) };
 }
-export const etapaMd = (et) => `Engrenagens já montadas: ${et.montadas.map((e) => NOME_ENGRENAGEM[e]).join(", ") || "nenhuma ainda"}. ${et.proxima ? `A próxima a montar: ${NOME_ENGRENAGEM[et.proxima]}.` : "Todas as sete estão montadas."}`;
+export const etapaMd = (et) => `Engrenagens já montadas: ${et.montadas.map((e) => NOME_ENGRENAGEM[e]).join(", ") || "nenhuma ainda"}. ${!et.proxima ? "Todas as sete estão montadas."
+  : et.liberada === false ? `A próxima a montar é ${NOME_ENGRENAGEM[et.proxima]}, mas ainda não está liberada: a engrenagem ${NOME_ENGRENAGEM[et.montadas.at(-1)]} ainda não pegou. Nenhum foco de ${NOME_ENGRENAGEM[et.proxima]} por enquanto.`
+  : `A próxima a montar: ${NOME_ENGRENAGEM[et.proxima]} (liberada).`}${et.doFoco && !et.permitidas.has(et.doFoco) && NOME_ENGRENAGEM[et.doFoco]
+  ? ` O foco atual é da engrenagem ${NOME_ENGRENAGEM[et.doFoco]}, que agora não está liberada: firmar, ajustar ou fazer menor ainda podem seguir nele, mas os focos de troca são de uma engrenagem já montada.` : ""}`;
 
 // ---------- A direção do número: explícita, nunca suposta ----------
 // "menor" (quanto menor, melhor), "maior" ou "faixa" (dentro de min e max). Sem direção, o portal não diz se andou.
@@ -107,7 +117,8 @@ export function normalizaArvore(j, { max = MAX_PERGUNTAS, extras = [], etapa = n
   for (const f of lista(j.focos)) {
     const id = str(f?.id, 20), n = normalizaFoco(f);
     if (!id || !n || focos[id] || Object.keys(focos).length >= 6 + extras.length) continue;
-    if (etapa && !etapa.permitidas.has(n.engrenagem)) continue;
+    // Firmar, ajustar ou fazer menor o foco atual: vale a engrenagem dele, mesmo fora da etapa.
+    if (etapa && !etapa.permitidas.has(n.engrenagem) && !(extras.includes(id) && etapa.doFoco && etapa.doFoco === n.engrenagem)) continue;
     focos[id] = { id, ...n };
   }
   const perguntas = {};
@@ -155,10 +166,11 @@ export function normalizaArvore(j, { max = MAX_PERGUNTAS, extras = [], etapa = n
 }
 
 // Por que a árvore da IA não serviu (para o log): sem isso, "fora do formato" não diz o que corrigir.
-export function motivoArvore(j, { etapa = null } = {}) {
+export function motivoArvore(j, { etapa = null, extras = [] } = {}) {
   if (!j || typeof j !== "object") return "a resposta não era um JSON de árvore";
   const fs = lista(j.focos), ps = lista(j.perguntas);
-  const fora = fs.filter((f) => normalizaFoco(f) && etapa && !etapa.permitidas.has(normalizaFoco(f).engrenagem)).map((f) => `${f.id}:${f.engrenagem ?? "sem engrenagem"}`);
+  const aceito = (f) => extras.includes(f.id) && etapa?.doFoco === normalizaFoco(f).engrenagem;
+  const fora = fs.filter((f) => normalizaFoco(f) && etapa && !etapa.permitidas.has(normalizaFoco(f).engrenagem) && !aceito(f)).map((f) => `${f.id}:${f.engrenagem ?? "sem engrenagem"}`);
   return `${ps.length} perguntas, ${fs.length} focos (ids: ${fs.map((f) => f?.id).join(",") || "-"}); fora da etapa ou sem engrenagem válida: ${fora.join(", ") || "nenhum"}; a primeira pergunta tem ${lista(ps[0]?.opcoes).length} opções`;
 }
 
@@ -204,8 +216,10 @@ export const valorDoTexto = (t) => interpretaNumero(t).valor ?? numeroDe(t);
 export const naoMedido = (hoje) => /^não/i.test(String(hoje || "").trim());
 // O valor desta semana no que o dono escreveu. "caiu de 15% para 11%" é 11%. Quando não dá para ter certeza
 // (dois números soltos, uma faixa), não escolhe: ambiguo, com os candidatos, para o dono confirmar.
-// "1 manhã para 2 manhãs": até duas palavras de unidade antes da seta ainda contam como transição.
-const TRANSICAO = /^\s*(?:\p{L}+\s+){0,2}(?:para|pra|p\/|→|->|=>|até|ate|a)\s*$/iu;
+const TRANSICAO = /^\s*(?:para|pra|p\/|→|->|=>|até|ate|a)\s*$/i;
+// "de 1 manhã para 2 manhãs": até duas palavras de unidade antes do "para" contam, mas só depois de um "de"
+// ("15 clientes a 20 minutos", "30 unidades a 15 reais" e "2 devolvidos para 10" continuam pedindo confirmação).
+const TRANSICAO_COM_UNIDADE = /^\s*(?:\p{L}+\s+){1,2}(?:para|pra|p\/|→|->|=>)\s*$/iu;
 const VERBO = /(?:caiu|baixou|desceu|subiu|aumentou|diminuiu|foi|ficou|fechou|deu|chegou|bateu|terminou|está|esta|estamos|tá|ta)\s+(?:para|pra|em|a|uns|umas|perto de|cerca de)?\s*$/i;
 export function interpretaNumero(texto) {
   const s = String(texto ?? "");
@@ -217,7 +231,8 @@ export function interpretaNumero(texto) {
   // "15% para 11%", "15 → 11": o número depois da seta é o de agora. Só vale se houver uma transição só.
   // "15-20": uma faixa, não a medida. O dono confirma qual é.
   if (ns.slice(1).some((x, k) => /^\s*-\s*$/.test(s.slice(ns[k].fim, x.i)))) return { valor: null, ambiguo: true, candidatos };
-  const trans = ns.slice(1).filter((x, k) => TRANSICAO.test(s.slice(ns[k].fim, x.i)));
+  const trans = ns.slice(1).filter((x, k) => TRANSICAO.test(s.slice(ns[k].fim, x.i))
+    || (TRANSICAO_COM_UNIDADE.test(s.slice(ns[k].fim, x.i)) && /\bde\s*$/i.test(s.slice(0, ns[k].i))));
   if (trans.length === 1) return { valor: trans[0].n, texto: trans[0].bruto, ambiguo: false, candidatos };
   // "caiu para 11%", "ficou em 11%": um número só depois de um verbo de resultado.
   const verbo = ns.filter((x) => VERBO.test(s.slice(Math.max(0, x.i - 30), x.i)));
@@ -299,10 +314,14 @@ export function leituraDoFoco(f, fez, medido, dir = f.numero?.direcao, antes = n
   const resultado = bateu ? "bateu" : andou ? "andou" : piorou ? "piorou" : "parado";
   const parte = tarefa === "em_parte";
   let texto;
-  if (tarefa === "feito") texto = bateu ? `Tarefa feita, e bateu a meta: ${de}.`
+  if (tarefa === "feito") texto = bateu && piorou ? `Tarefa feita. O número piorou, mas segue na meta: ${de}.`
+    : bateu ? `Tarefa feita, e bateu a meta: ${de}.`
     : andou ? `Tarefa feita, e o número andou: ${de}.${alvo ? ` Falta chegar a ${alvo}.` : ""}`
     : piorou ? `Tarefa feita, mas o número piorou: ${de}. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.`
     : `Tarefa feita, mas o número não andou: ${de}. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.`;
+  // Na meta sem ter andado ("continua em 2"): não diz que andou.
+  else if (bateu && piorou) texto = `O número piorou, mas segue na meta (${de}), ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}.`;
+  else if (bateu && !andou) texto = `O número está na meta (${de}), mesmo ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}. Vale entender o que segurou o resultado.`;
   else texto = bateu || andou ? `O número andou (${de}), mesmo ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}. Vale entender o que mudou.`
     : `O combinado ${parte ? "foi feito só em parte" : "não foi feito"}, e o número não andou (${de}). No fim da rodada, vale um foco menor, que caiba na semana.`;
   return { tarefa, resultado, de: hoje, para: valor, texto };
