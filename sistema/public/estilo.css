@@ -1289,3 +1289,4 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .nav-loja-box + .nav-titulo{margin-top:auto}
 .lj-bts{display:flex;gap:8px;width:100%}
 .lj-bts .btn{flex:1;justify-content:center;margin:0;min-width:0;padding-left:10px;padding-right:10px}
+.lj-preco small{display:block;font-size:11.5px;font-weight:500;color:var(--lilas);margin-top:1px}

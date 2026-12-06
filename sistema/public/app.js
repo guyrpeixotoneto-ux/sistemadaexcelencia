@@ -421,13 +421,13 @@ async function telaLoja() {
   const produtoBotoes = (p) => {
     const pagina = p.pagina || p.link, a = (cls, href, txt) => `<a class="btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener">${txt}</a>`;
     if (p.compra) return `<span class="lj-bts">${pagina ? a("sec peq", pagina, "Ver detalhes") : ""}${a("peq", p.compra, `Comprar ${I.seta}`)}</span>`;
-    if (pagina) return a("peq", pagina, `Quero conhecer ${I.seta}`);
+    if (pagina) return a("peq", pagina, `${esc(p.botao || "Quero conhecer")} ${I.seta}`);
     return l.contato ? a("sec peq", falarComVendas(p), `Falar com vendas ${I.seta}`) : `<span class="selo">Em breve</span>`;
   };
   const cartao = (p) => `<article class="lj-prod${p.destaque ? " destaque" : ""}" data-cat="${esc(p.categoria || "")}">
     <div class="lj-capa">${p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy">` : `<span class="lj-capa-ico">${I.loja}</span><b>${esc(p.titulo)}</b>`}</div>
     <div class="lj-info"><span class="kick">${esc(nomeCat(p.categoria))}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.descricao || "")}</p>
-      <div class="lj-pe">${p.preco ? `<span class="lj-preco">${esc(p.preco)}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
+      <div class="lj-pe">${p.preco ? `<span class="lj-preco">${esc(p.preco)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
         ${botao(p)}</div></div></article>`;
   const usadas = cats.filter((c) => prods.some((p) => p.categoria === c.slug));
   const ordem = [...prods.filter((p) => p.destaque), ...prods.filter((p) => !p.destaque)];

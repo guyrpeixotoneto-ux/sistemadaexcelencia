@@ -1,5 +1,5 @@
 {
-  "_como_editar": "A vitrine da tela Loja (/loja). Cada produto: categoria (livros, ebooks, baralhos, cursos, mentorias, palestras ou eventos), titulo, descricao, preco (texto livre, ex.: 'R$ 59,90'; vazio esconde), imagem (caminho em public/, ex.: '/img/loja/livro.webp'; vazio mostra a capa padrão), pagina (a página do produto no site: botão 'Ver detalhes', ou 'Quero conhecer' quando não há compra), compra (o link direto do pagamento: botão 'Comprar'), destaque (true põe o produto no topo, maior). Sem pagina nem compra, o botão é 'Falar com vendas', com o contato do site (SITE_CONTATO). Em mentorias, palestras e eventos o botão é sempre 'Falar com vendas', com uma mensagem sobre o produto, a não ser que o produto tenha pagina ou compra. A categoria ebooks já mostra sozinha os materiais do Método (com as capas e o leitor de PDF), com o selo Incluído na assinatura; um e-book vendido à parte, posto aqui com preço e links, aparece junto. Os produtos abaixo são exemplos: troque pelos reais.",
+  "_como_editar": "A vitrine da tela Loja (/loja). Cada produto: categoria (livros, ebooks, baralhos, cursos, mentorias, palestras ou eventos), titulo, descricao, preco (texto livre, ex.: 'R$ 59,90'; vazio esconde), imagem (caminho em public/, ex.: '/img/loja/livro.webp'; vazio mostra a capa padrão), pagina (a página do produto no site: botão 'Ver detalhes', ou 'Quero conhecer' quando não há compra), compra (o link direto do pagamento: botão 'Comprar'), botao (troca o texto 'Quero conhecer', ex.: 'Me avise quando sair'), nota (frase pequena embaixo do preço, ex.: 'valor de pré-lançamento'), destaque (true põe o produto no topo, maior). Sem pagina nem compra, o botão é 'Falar com vendas', com o contato do site (SITE_CONTATO). Em mentorias, palestras e eventos o botão é sempre 'Falar com vendas', com uma mensagem sobre o produto, a não ser que o produto tenha pagina ou compra. A categoria ebooks já mostra sozinha os materiais do Método (com as capas e o leitor de PDF), com o selo Incluído na assinatura; um e-book vendido à parte, posto aqui com preço e links, aparece junto. Os produtos abaixo são exemplos: troque pelos reais.",
   "categorias": [
     {
       "slug": "livros",
@@ -48,16 +48,27 @@
     {
       "categoria": "livros",
       "titulo": "No Ritmo da Excelência · livro físico",
-      "descricao": "Em breve, fevereiro de 2027. A edição impressa, quadrada, com as ilustrações e os moldes para preencher à mão. Você lê na tela desde o dia da compra e recebe o impresso em casa.",
+      "descricao": "Sai em fevereiro de 2027. A edição impressa, quadrada, com as ilustrações e os moldes para preencher à mão, e o livro digital junto. Deixe o seu contato e avisamos quando abrir a venda. Sem cobrança agora.",
       "preco": "R$ 147,90",
       "imagem": "/img/loja/livro-no-ritmo-da-excelencia.webp",
-      "pagina": "https://cloone.app/no-ritmo-da-excelencia#comprar",
+      "pagina": "https://cloone.app/no-ritmo-da-excelencia#lista-fisico",
+      "compra": "",
+      "nota": "valor de pré-lançamento",
+      "botao": "Me avise quando sair"
+    },
+    {
+      "categoria": "baralhos",
+      "titulo": "Baralho do Motor",
+      "descricao": "As cartas das sete engrenagens do Motor da Excelência, para usar com a equipe.",
+      "preco": "",
+      "imagem": "",
+      "pagina": "",
       "compra": ""
     },
     {
       "categoria": "baralhos",
-      "titulo": "Baralho da Excelência",
-      "descricao": "Cartas para a reunião da semana com a equipe: uma pergunta por engrenagem do Motor.",
+      "titulo": "Baralho do Líder",
+      "descricao": "As cartas para o líder conduzir a equipe no ritmo da excelência.",
       "preco": "",
       "imagem": "",
       "pagina": "",
