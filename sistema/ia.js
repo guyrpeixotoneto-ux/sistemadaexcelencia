@@ -387,7 +387,7 @@ Regras do plano:
 - Toda semana tem a reunião semanal: não precisa virar ação, a não ser na semana 1 (combinar com a equipe).
 ${REGRAS_ACAO}
 
-Formato da resposta: primeiro a sua mensagem para o dono, curta (no máximo umas 80 palavras), sem repetir o plano. Depois, um bloco \`\`\`json:
+Formato da resposta: primeiro a sua mensagem para o dono, curta (no máximo umas 80 palavras), sem repetir o plano. Chame o dono pelo nome que está em "Quem está conversando com você no portal", nunca pelo nome do CEO ou de alguém da equipe; se não houver esse nome, não use nome nenhum. Depois, um bloco \`\`\`json:
 {"plano":{"manchete":"o plano numa frase, com o resultado esperado","meta":"de onde para onde, com o número do Marco Zero (ou PREENCHER)","semanas":[{"semana":1,"foco":"...","acoes":[{"ovelha":"Aurora","texto":"...","quem":"...","ate":"...","prova":"..."}]}]}}
 Quando o dono só perguntar algo e o plano não mudar, use {"plano":null}.`;
 

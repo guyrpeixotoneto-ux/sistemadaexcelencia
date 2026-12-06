@@ -297,13 +297,22 @@ const lista = (d, id) => {
   return v ? v.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => "- " + l).join("\n") : "- " + P;
 };
 
+// Quem conversa com as ovelhas no portal (o dono logado). Chame-o por este nome: as pessoas citadas
+// no cérebro (CEO, sócios, equipe) são outras, mesmo quando o dono não é o CEO.
+const quemFala = (d) => {
+  const nome = String(d?.__quem || "").trim();
+  if (!nome) return "";
+  const primeiro = nome.split(/\s+/)[0];
+  return `\n**Quem está conversando com você no portal:** ${nome}. Chame pelo nome (${primeiro}). As pessoas citadas abaixo (CEO, sócios, equipe) são outras pessoas: não chame quem fala com você pelo nome delas.\n`;
+};
+
 // Escreve o CEREBRO.md no formato da skill do Shepherd (7 seções), com PREENCHER onde faltar.
 export function cerebroMd(d, versao = 1, data = new Date()) {
   const v = (id) => (val(d, id) === NAO_SEI ? NAO_SEI_MD : val(d, id) || P);
   const hoje = data.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
   return `# CEREBRO.md · ${v("empresa")}
 Versão v${versao} · ${hoje} · montado em Minha empresa, no portal do rebanho
-
+${quemFala(d)}
 ## 1. Quem somos
 - **O que fazemos:** ${v("o_que_fazemos")}
 - **Unidades e turnos:** ${v("unidades_turnos")}

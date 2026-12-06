@@ -1479,6 +1479,44 @@ function ligaAcoes(raiz = document, aoMudar = null) {
   }));
 }
 
+// O progresso do plano. O número vai num selo ao lado do "Aprovado"; o andamento de cada ovelha
+// enche o trecho dela na linha do tempo (não há uma segunda barra competindo com a linha).
+// atrasadas: as que passaram do prazo e ainda não foram feitas.
+const contaAcoes = (semanas) => {
+  const todas = semanas.flatMap((s) => s.acoes), feitas = todas.filter((a) => a.estado === "feito").length;
+  const atrasadas = todas.filter((a) => a.atrasada && a.estado !== "feito").length;
+  return { feitas, atrasadas, total: todas.length, pct: todas.length ? Math.round((feitas / todas.length) * 100) : 0 };
+};
+const semanasDaFase = (S, f) => S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
+const nAtrasadas = (n) => `${n} ${n === 1 ? "atrasada" : "atrasadas"}`;
+function seloProgresso(S) {
+  const { feitas, atrasadas, total, pct } = contaAcoes(S.semanas);
+  return `<span class="pl-prog" id="pl-prog" title="Ações do plano marcadas como feitas"><b>${pct}%</b> · ${feitas} de ${total} ${total === 1 ? "feita" : "feitas"}${atrasadas ? ` · <span class="pl-prog-atr">${nAtrasadas(atrasadas)}</span>` : ""}</span>`;
+}
+// O que a fase de uma ovelha mostra do andamento: no cabeçalho dela, no selo de "ações feitas" e na
+// dica da linha do tempo. Antes de aprovar, só quantas ações ela tem.
+function andamentoFase(P, f) {
+  const c = contaAcoes(semanasDaFase(P.plano, f)), nome = ovelha(f.ovelha).nome;
+  if (P.estado !== "aprovado") return { c, conta: `${c.total} ${c.total === 1 ? "ação" : "ações"}`, ok: "", dica: "" };
+  const conta = `${c.feitas} de ${c.total} ${c.total === 1 ? "feita" : "feitas"}${c.atrasadas ? ` · <span class="pl-atr">${nAtrasadas(c.atrasadas)}</span>` : ""}`;
+  // Ações feitas não querem dizer que a ovelha pegou: a próxima só entra com duas semanas seguidas com prova.
+  const ok = c.total && c.feitas === c.total ? `<span class="pl-fase-ok" title="A próxima ovelha entra quando houver duas semanas seguidas com prova.">${I.check} ações feitas · <small>falta a prova</small></span>` : "";
+  const dica = !c.total ? `${nome}: sem ações` : c.feitas === 0 && !c.atrasadas && P.semana_atual < f.de ? `${nome}: ainda não começou`
+    : `${nome}: ${c.feitas} de ${c.total} ${c.total === 1 ? "feita" : "feitas"}${c.atrasadas ? ` · ${nAtrasadas(c.atrasadas)}` : ""}`;
+  return { c, conta, ok, dica };
+}
+// Atualiza o selo e o andamento de cada ovelha, sem redesenhar a tela.
+function atualizaProgresso(P) {
+  const selo = $("#pl-prog");
+  if (selo) selo.outerHTML = seloProgresso(P.plano);
+  P.fases.forEach((f) => {
+    const a = andamentoFase(P, f), tr = $(`.pl-tr[data-fase="${f.ovelha}"]`);
+    if (tr) { tr.dataset.dica = a.dica; const em = $("em", tr); if (em) em.style.width = `${a.c.pct}%`; }
+    const conta = $(`[data-conta="${f.ovelha}"]`), ok = $(`[data-ok="${f.ovelha}"]`);
+    if (conta) conta.innerHTML = a.conta;
+    if (ok) ok.innerHTML = a.ok;
+  });
+}
 const semanasDe = (f) => (f.de === f.ate ? `Semana ${f.de}` : f.ate === f.de + 1 ? `Semanas ${f.de} e ${f.ate}` : `Semanas ${f.de} a ${f.ate}`);
 
 function planoPronto(P, { esperando = false, ultimo = null } = {}) {
@@ -1498,22 +1536,30 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
     </article>`;
   const fase = (f) => {
     const t = ovelha(f.ovelha), sems = S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
-    const n = sems.reduce((x, s) => x + s.acoes.length, 0);
-    const atr = sems.reduce((x, s) => x + s.acoes.filter((a) => a.atrasada).length, 0);
+    const and = andamentoFase(P, f);
     return `<details class="pl-fase" style="--c:${t.cor};--t:${t.tom}" ${f === faseAtual ? "open" : ""}>
-      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}</b><small>${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br} · ${n} ${n === 1 ? "ação" : "ações"}${atr && P.estado === "aprovado" ? ` · <span class="pl-atr">${atr} ${atr === 1 ? "atrasada" : "atrasadas"}</span>` : ""}</small>${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
+      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}<span data-ok="${f.ovelha}">${and.ok}</span></b><small>${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br} · <span data-conta="${f.ovelha}">${and.conta}</span></small>${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
       <div class="pl-sems">${sems.map(semana).join("")}</div>
       ${f.acompanha ? `<p class="pl-pega"><b>Depois, a ${esc(f.nome)} segue conferindo:</b> ${esc(f.acompanha)}</p>` : ""}
       ${f.pega_quando ? `<p class="pl-pega"><b>Quando a ${esc(f.nome)} pegou:</b> ${esc(f.pega_quando)}</p>` : ""}
     </details>`;
   };
-  const linha = `<div class="pl-linha">${P.fases.map((f) => {
+  const linha = `<div class="pl-linha${P.estado === "aprovado" ? " com-prog" : ""}">${P.fases.map((f) => {
       const t = ovelha(f.ovelha), agora = f === faseAtual && atual >= 1;
-      return `<div class="pl-tr ${agora ? "agora" : ""}" style="--c:${t.cor};--t:${t.tom};flex:${f.ate - f.de + 1}"><i></i><b>${esc(f.nome)}</b><small>${f.inicio_br}</small></div>`;
+      const and = andamentoFase(P, f), enche = P.estado === "aprovado" ? `<em style="width:${and.c.pct}%"></em>` : "";
+      return `<div class="pl-tr ${agora ? "agora" : ""}" data-fase="${f.ovelha}"${and.dica ? ` data-dica="${esc(and.dica)}"` : ""} style="--c:${t.cor};--t:${t.tom};flex:${f.ate - f.de + 1}"><i>${enche}</i><b>${esc(f.nome)}</b><small>${f.inicio_br}</small></div>`;
     }).join("")}</div>`;
-  const bolha = (m) => m.papel === "dono"
+  // A mensagem nova do Shepherd aparece sendo escrita, como numa conversa: a resposta a um ajuste
+  // e, na primeira vez que o plano aparece neste navegador, a abertura dele.
+  const n = P.conversa.length, vistoKey = `rebanho-plano-visto:${P.plano.manchete || ""}`;
+  if (!esperando && !ultimo && n === 1 && P.conversa[0].papel === "shepherd" && localStorage.getItem("rebanho-plano-visto") !== vistoKey) {
+    ultimo = "abertura";
+    localStorage.setItem("rebanho-plano-visto", vistoKey);
+  }
+  const escreve = !esperando && ultimo && P.conversa[n - 1]?.papel === "shepherd";
+  const bolha = (m, i) => m.papel === "dono"
     ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}</div></div>`
-    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${textoIA(m.texto)}${m.mudou ? '<span class="tg pl-mudou">plano atualizado</span>' : ""}</div></div>`;
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${escreve && i === n - 1 ? `<span class="tx" data-texto="${esc(m.texto)}"${ultimo === true ? " data-rapido" : ""}></span>` : textoIA(m.texto)}${m.mudou ? '<span class="tg pl-mudou">plano atualizado</span>' : ""}</div></div>`;
   const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span><small class="pl-demora">Se for mudar o plano, leva uns 30 segundos.</small></div></div>` : "";
   const aprovado = P.estado === "aprovado";
   const aprovadoEm = aprovado && P.aprovado_em ? new Date(P.aprovado_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "";
@@ -1521,7 +1567,7 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
       <h1>${esc(S.manchete)}</h1>
       ${S.meta ? `<p class="pl-alvo">${I.alvo}<span>${esc(S.meta)}</span></p>` : ""}
       <div class="pl-acoes">${aprovado
-        ? `<span class="pl-ok">${I.check} Aprovado${aprovadoEm ? ` em ${aprovadoEm}` : ""}</span><a class="btn" href="/rodada" data-ir>Ir para a rodada da semana ${I.seta}</a>`
+        ? `<span class="pl-ok">${I.check} Aprovado${aprovadoEm ? ` em ${aprovadoEm}` : ""}</span>${seloProgresso(S)}<a class="btn" href="/rodada" data-ir>Ir para a rodada da semana ${I.seta}</a>`
         : `<button class="btn" id="pl-aprova" ${esperando ? "disabled" : ""}>${I.check} Aprovar o plano</button><a class="btn sec" href="#pl-ajuste" id="pl-vai">Ajustar com o Shepherd</a>`}</div>
       ${linha}
     </section>
@@ -1544,8 +1590,10 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   msgs.scrollTop = msgs.scrollHeight;
   msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
   if (y != null) window.scrollTo(0, y);
-  if (ultimo) $(".pl-chat").scrollIntoView({ block: "nearest" });
-  ligaAcoes();
+  if (ultimo === true) $(".pl-chat").scrollIntoView({ block: "nearest" });
+  if (escreve) escreveUltima(msgs);
+  // Ao marcar ou desmarcar, o progresso (no topo e em cada ovelha) acompanha, sem redesenhar a tela.
+  ligaAcoes(document, (N) => { if (N?.plano) { P.plano = N.plano; atualizaProgresso(P); } });
   if ($("#pl-vai")) $("#pl-vai").onclick = (e) => { e.preventDefault(); $("#pl-ajuste").scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => $("#pl-form textarea")?.focus({ preventScroll: true }), 400); };
   if (esperando) return;
   if ($("#pl-aprova")) $("#pl-aprova").onclick = async (e) => {
