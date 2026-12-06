@@ -89,6 +89,15 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    fechamento, ela é montada quando o dono pede (`POST /api/rodada/arvore`). O que
    ela gasta entra no custo do mês.
 
+   **A rodada seguinte confere o foco:** com um foco escolhido na Árvore, a próxima
+   rodada abre com duas perguntas do Shepherd (`perguntasDoFoco` em `arvore.js`):
+   se o combinado foi feito (com a prova) e qual foi o número ("Não medi" vale e
+   gera a pergunta pronta para quem sabe). Elas tomam o lugar da pergunta antiga
+   da prioridade. O servidor compara o número com o de antes e a meta
+   (`leituraDoFoco`) e separa tarefa de resultado: feita e o número andou, feita
+   e não andou, andou sem o combinado, sem medida. A leitura aparece na conversa,
+   logo depois do número, e vai para o resumo do Shepherd e para a nova árvore.
+
    **Marcar as ações do plano:** cada ação tem um círculo que o dono toca para
    marcar como feita (no plano, na página da ovelha e na rodada; rota
    `POST /api/plano/acao`, coluna `planos.marcas`, `acoes.js`). A ação marcada já

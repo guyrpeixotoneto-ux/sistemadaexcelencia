@@ -2,6 +2,7 @@
 // o dono vai tocando nas opções até o foco da semana. Aqui, só o que é regra: o que a IA devolveu
 // vira uma árvore que sempre leva a um foco, sem volta e com no máximo 3 perguntas até ele.
 import { ORDEM } from "./perguntas.js";
+import { estadoDaResposta } from "./acoes.js";
 
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const lista = (v) => (Array.isArray(v) ? v : []);
@@ -79,3 +80,58 @@ export const normalizaCaminho = (c) => lista(c).slice(0, MAX_PERGUNTAS + 1)
 
 // O foco em texto, para a IA (na conversa, nas próximas árvores).
 export const focoMd = (f) => `${f.titulo}${f.numero ? ` · número: ${f.numero.nome}, hoje ${f.numero.hoje}${f.numero.meta ? `, meta ${f.numero.meta}` : ""}` : ""}${f.acoes?.length ? ` · ações: ${f.acoes.map((a) => `${a.texto}${a.quem ? ` (${a.quem}${a.ate ? `, ${a.ate}` : ""})` : ""}`).join("; ")}` : ""}`;
+
+// ---------- A rodada seguinte confere o foco ----------
+// Duas perguntas do Shepherd na abertura: se o combinado foi feito (a tarefa) e qual foi o número (o resultado).
+// feito: as opções de sempre das ações do plano (Feito, Em parte…, Não feito…).
+export function perguntasDoFoco(f, feito) {
+  const l = [{ id: "foco", agente: "shepherd", fase: "abre", tipo: "opcoes", opcoes: feito, prova: true, foco: f,
+    texto: `O foco da semana passada foi “${f.titulo}”. Você fez o combinado?`,
+    pergunte: `Na semana passada, o combinado era: ${f.titulo}. Foi feito?` }];
+  const n = f.numero;
+  if (n) l.push({ id: "foco_numero", agente: "shepherd", fase: "abre", tipo: "texto", foco: f, nao_sei_rotulo: "Não medi",
+    texto: `E o número? ${n.nome}: ${/^não/i.test(n.hoje) ? "antes, não era medido" : `estava em ${n.hoje}`}${n.meta ? `, e a meta é ${n.meta}` : ""}. Quanto deu nesta semana?`,
+    pergunte: `Quanto deu nesta semana: ${n.nome}?`,
+    ajuda: "Só o número, do jeito que foi medido. Se ninguém mediu, toque em “Não medi”." });
+  return l;
+}
+
+// O primeiro número de um texto ("15%", "R$ 1.200", "11,5") ou null.
+export const numeroDe = (t) => {
+  const m = String(t ?? "").replace(/(\d)\.(?=\d{3}\b)/g, "$1").match(/-?\d+(?:,\d+|\.\d+)?/);
+  return m ? Number(m[0].replace(",", ".")) : null;
+};
+
+// Tarefa × resultado: o servidor compara os números; a IA não decide se o foco funcionou.
+// fez: a resposta da primeira pergunta; medido: a da segunda ({texto, nao_sei}) ou null.
+export function leituraDoFoco(f, fez, medido) {
+  if (!fez || fez.nao_sei) return null;
+  const tarefa = estadoDaResposta(fez.texto) || "nao";
+  const comoFoi = tarefa === "feito" ? "feita" : tarefa === "em_parte" ? "feita em parte" : "não feita";
+  if (!f.numero) return { tarefa, resultado: null, texto: `Tarefa ${comoFoi}. Este foco não tinha número para conferir.` };
+  if (!medido) return null; // ainda falta a segunda pergunta
+  const x = medido.nao_sei ? null : numeroDe(medido.texto);
+  const valor = String(medido.texto || "").trim().slice(0, 40);
+  const meta = f.numero.meta;
+  if (x == null) return { tarefa, resultado: "sem_medida",
+    texto: `Tarefa ${comoFoi}, mas sem o número não dá para saber se o foco funcionou. Na próxima semana, vale combinar quem mede e quando.` };
+  const h = /^não/i.test(f.numero.hoje) ? null : numeroDe(f.numero.hoje), m = numeroDe(f.numero.meta);
+  // Para que lado é melhor: da medida de antes para a meta (meta 0 é sempre "menos é melhor").
+  const menor = h != null && m != null && m !== h ? m < h : m === 0 ? true : null;
+  const bateu = m != null && menor != null && (menor ? x <= m : x >= m);
+  if (h == null) return { tarefa, resultado: bateu ? "bateu" : "primeira", de: null, para: valor,
+    texto: `Tarefa ${comoFoi}. Primeira medida: ${valor}.${bateu ? " Já está na meta." : meta ? ` Agora dá para acompanhar até a meta: ${meta}.` : " Agora dá para acompanhar."}` };
+  const andou = menor == null ? null : menor ? x < h : x > h;
+  const piorou = menor == null ? null : menor ? x > h : x < h;
+  const resultado = bateu ? "bateu" : andou ? "andou" : piorou ? "piorou" : "parado";
+  const de = x === h ? `continua em ${valor}` : `de ${f.numero.hoje} para ${valor}`;
+  const parte = tarefa === "em_parte";
+  let texto;
+  if (tarefa === "feito") texto = bateu ? `Tarefa feita, e bateu a meta: ${de}.`
+    : andou ? `Tarefa feita, e o número andou: ${de}.${meta ? ` Falta chegar a ${meta}.` : ""}`
+    : piorou ? `Tarefa feita, mas o número piorou: ${de}. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.`
+    : `Tarefa feita, mas o número não andou: ${de}. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.`;
+  else texto = bateu || andou ? `O número andou (${de}), mesmo ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}. Vale entender o que mudou.`
+    : `O combinado ${parte ? "foi feito só em parte" : "não foi feito"}, e o número não andou (${de}). No fim da rodada, vale um foco menor, que caiba na semana.`;
+  return { tarefa, resultado, de: f.numero.hoje, para: valor, texto };
+}

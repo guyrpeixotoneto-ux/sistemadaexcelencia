@@ -44,7 +44,7 @@ const ARVORE_DA_IA = {
 };
 
 process.env.IA_ESPERA_MS = "5"; // as novas tentativas da IA, sem esperar
-import { normalizaArvore, ovelhaDe, soDoTime, MAX_PERGUNTAS } from "../arvore.js";
+import { normalizaArvore, ovelhaDe, soDoTime, MAX_PERGUNTAS, perguntasDoFoco, leituraDoFoco, numeroDe } from "../arvore.js";
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
 describe("a Árvore de Decisão", () => {
@@ -71,6 +71,37 @@ describe("a Árvore de Decisão", () => {
     assert.equal(a.focos.f1, undefined);
     assert.equal(normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }] }], focos: [{ id: "f1", titulo: "x" }] }), null);
     assert.equal(normalizaArvore(null), null);
+  });
+});
+
+describe("a rodada seguinte confere o foco", () => {
+  const foco = { titulo: "Cortar a sobra da tarde", numero: { nome: "Sobra do pão às 19h", hoje: "15%", meta: "8%" } };
+  const lei = (fez, medido, f = foco) => leituraDoFoco(f, { texto: fez }, medido === null ? { nao_sei: true } : { texto: medido });
+  test("duas perguntas na abertura: a tarefa e o número", () => {
+    const ps = perguntasDoFoco(foco, ["Feito", "Em parte…", "Não feito…"]);
+    assert.deepEqual(ps.map((p) => [p.id, p.agente, p.fase, p.tipo]), [["foco", "shepherd", "abre", "opcoes"], ["foco_numero", "shepherd", "abre", "texto"]]);
+    assert.equal(ps[0].texto, "O foco da semana passada foi “Cortar a sobra da tarde”. Você fez o combinado?");
+    assert.equal(ps[0].prova, true);
+    assert.equal(ps[1].texto, "E o número? Sobra do pão às 19h: estava em 15%, e a meta é 8%. Quanto deu nesta semana?");
+    assert.equal(ps[1].nao_sei_rotulo, "Não medi");
+    assert.equal(perguntasDoFoco({ titulo: "Sem número", numero: null }, []).length, 1);
+  });
+  test("tarefa × resultado: o servidor compara os números", () => {
+    assert.deepEqual([numeroDe("R$ 1.200,50"), numeroDe("11,5%"), numeroDe("uns 9 itens"), numeroDe("não sei")], [1200.5, 11.5, 9, null]);
+    assert.equal(lei("Feito", "11%").texto, "Tarefa feita, e o número andou: de 15% para 11%. Falta chegar a 8%.");
+    assert.equal(lei("Feito", "7%").resultado, "bateu");
+    assert.equal(lei("Feito", "15%").texto, "Tarefa feita, mas o número não andou: continua em 15%. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.");
+    assert.equal(lei("Feito", "18%").resultado, "piorou");
+    assert.equal(lei("Não feito: faltou gente", "11%").texto, "O número andou (de 15% para 11%), mesmo sem o combinado feito. Vale entender o que mudou.");
+    assert.equal(lei("Em parte: só na segunda", "16%").texto, "O combinado foi feito só em parte, e o número não andou (de 15% para 16%). No fim da rodada, vale um foco menor, que caiba na semana.");
+    assert.equal(lei("Feito", null).resultado, "sem_medida");
+    assert.equal(lei("Feito", "dei uma olhada").resultado, "sem_medida");
+    // Maior é melhor (da medida de antes para a meta), e a primeira medida de um número que não era medido.
+    assert.equal(lei("Feito", "2", { titulo: "x", numero: { nome: "Cotações", hoje: "0", meta: "2" } }).resultado, "bateu");
+    assert.equal(lei("Feito", "1", { titulo: "x", numero: { nome: "Cotações", hoje: "0", meta: "2" } }).resultado, "andou");
+    assert.equal(lei("Feito", "5", { titulo: "x", numero: { nome: "Fora do caderno", hoje: "não é medido", meta: "0" } }).texto, "Tarefa feita. Primeira medida: 5. Agora dá para acompanhar até a meta: 0.");
+    assert.equal(leituraDoFoco(foco, { texto: "Feito" }, null), null); // ainda falta o número
+    assert.equal(leituraDoFoco({ titulo: "x", numero: null }, { texto: "Feito" }, null).texto, "Tarefa feita. Este foco não tinha número para conferir.");
   });
 });
 
@@ -846,6 +877,7 @@ comBanco("API", () => {
       // O que a árvore gastou entra no custo do mês.
       const gasto = (await pool.query("SELECT arvore_tokens_entrada AS e FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1", [lic])).rows[0].e;
       assert.equal(gasto, 200);
+
       assert.equal(r.entregas[1].propostas[0].titulo, "Ação de Aurora");
       // Aurora e Mimosa uma vez cada; o Shepherd duas vezes em cada fechamento (esta IA simulada não manda
       // o resumo em partes: ele tenta mais uma vez e, na segunda, fica o resumo em texto).
@@ -872,6 +904,40 @@ comBanco("API", () => {
       // A rodada seguinte: a Aurora já entregou, então pergunta a semana (e não a montagem).
       assert.match(segundaDe(new Date("2026-12-05T12:00:00Z")), /^2026-11-30$/);
       assert.equal(segundaDe(new Date("2026-12-07T02:00:00Z")), "2026-11-30"); // domingo à noite em Brasília
+      // A semana seguinte: a rodada abre conferindo o foco (fez? qual o número?), antes de tudo.
+      await pool.query("UPDATE rodadas SET semana = semana - 7 WHERE licenca_id = $1", [lic]);
+      r = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(r.estado, "aberta");
+      const [pf, pn] = r.perguntas;
+      assert.deepEqual([pf.id, pn.id], ["foco", "foco_numero"]);
+      assert.equal(pf.texto, "O foco da semana passada foi “Vender mais encomendas”. Você fez o combinado?");
+      assert.match(pn.texto, /^E o número\? Encomendas: antes, não era medido, e a meta é 10\./);
+      assert.ok(!r.perguntas.some((p) => p.id === "prioridade")); // a pergunta antiga da prioridade sai
+      await chama("m", "POST", "/api/rodada/resposta", { agente: "shepherd", pergunta: "foco", texto: "Feito", prova: "prova" });
+      r = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(r.perguntas[1].leitura, null); // falta o número
+      // Não mediu: a pergunta vai pronta para quem sabe, e a leitura diz que sem número não dá para saber.
+      const naoMedi = await chama("m", "POST", "/api/rodada/resposta", { agente: "shepherd", pergunta: "foco_numero", nao_sei: true });
+      assert.match(naoMedi.corpo.quem_sabe, /Quanto deu nesta semana: Encomendas\?/);
+      r = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(r.perguntas[1].leitura.resultado, "sem_medida");
+      await chama("m", "POST", "/api/rodada/resposta", { agente: "shepherd", pergunta: "foco_numero", texto: "4 encomendas" });
+      r = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(r.perguntas[1].leitura.texto, "Tarefa feita. Primeira medida: 4 encomendas. Agora dá para acompanhar até a meta: 10.");
+      assert.equal(r.perguntas[0].leitura, null); // a leitura aparece uma vez, depois do número
+      // Fecha a semana: o resumo do Shepherd e a nova árvore recebem a conferência, não só as respostas.
+      for (const p of r.perguntas.filter((x) => !x.resposta))
+        await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, ...(p.tipo === "opcoes" ? { texto: p.opcoes[0] } : { texto: "Resposta " + p.id }) });
+      const antesDoFecho = pedidos.length;
+      assert.equal((await chama("m", "POST", "/api/rodada/fechar", {})).status, 202);
+      await esperaFechar();
+      assert.equal(r.estado, "fechada");
+      const conferencia = /## O foco da semana passada \(o dono escolheu na Árvore de Decisão\)\nVender mais encomendas[^\n]*\nA conferência do portal \(tarefa × resultado\): Tarefa feita\. Primeira medida: 4 encomendas\./;
+      const doShepherd = pedidos.slice(antesDoFecho).filter((b) => /Você fecha a rodada/.test(b.messages[0].content));
+      assert.ok(doShepherd.length >= 1);
+      assert.match(doShepherd[0].messages[0].content, conferencia);
+      assert.match(arvores.at(-1).b.messages[0].content, conferencia);
+      assert.match(arvores.at(-1).b.messages[0].content, /## Os focos das semanas anteriores\n- Semana de [\d/]+: Vender mais encomendas/);
     } finally {
       delete process.env.ANTHROPIC_API_KEY;
       delete process.env.ANTHROPIC_BASE_URL;

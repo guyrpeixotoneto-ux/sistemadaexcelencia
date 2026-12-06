@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
 import { iaLigada, entregaDaRodada, sugestoesDaRodada, arvoreDaRodada, focoLivre, tentaDeNovo } from "./ia.js";
-import { normalizaArvore, normalizaFoco, normalizaCaminho, focoMd, soDoTime } from "./arvore.js";
+import { normalizaArvore, normalizaFoco, normalizaCaminho, focoMd, soDoTime, perguntasDoFoco, leituraDoFoco } from "./arvore.js";
 import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
 import { criterioMd, ENGRENAGEM } from "./dependencias.js";
@@ -190,15 +190,18 @@ const isoData = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : Strin
 async function perguntasDe(licencaId, rodada, marco, pl = undefined) {
   if (pl === undefined) pl = iaLigada() ? await planoAprovado(licencaId) : null;
   const at = await leAtivacoes(licencaId);
-  const { rows: ant } = await q("SELECT prioridade FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' AND semana < $2 ORDER BY semana DESC LIMIT 1", [licencaId, rodada.semana]);
+  const { rows: ant } = await q("SELECT prioridade, arvore FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' AND semana < $2 ORDER BY semana DESC LIMIT 1", [licencaId, rodada.semana]);
   const { rows: ent } = await q("SELECT DISTINCT agente FROM entregas WHERE licenca_id = $1 AND rodada_id <> $2", [licencaId, rodada.id]);
   const jaEntregou = new Set(ent.map((r) => r.agente));
   const lista = [];
   if (ant[0]) {
     const reuniao = [marco.reuniao_dia, marco.reuniao_hora].filter(Boolean).join(", ") || "a combinada";
     const troca = (s) => s?.replace("{prioridade}", ant[0].prioridade || "a combinada").replace("{reuniao}", reuniao);
-    // Com o plano, a coisa mais importante da semana vem do plano: o Shepherd só confere a reunião.
-    for (const p of PERGUNTAS.shepherd.abre.filter((x) => !pl || x.id !== "prioridade"))
+    // O foco escolhido na Árvore de Decisão: o Shepherd confere a tarefa (fez?) e o resultado (o número).
+    // Sem ele, com o plano, a coisa mais importante vem do plano: o Shepherd só confere a reunião.
+    const foco = ant[0].arvore?.escolha?.foco;
+    if (foco) lista.push(...perguntasDoFoco(foco, FEITO));
+    for (const p of PERGUNTAS.shepherd.abre.filter((x) => x.id !== "prioridade" || (!pl && !foco)))
       lista.push({ ...p, agente: "shepherd", fase: "abre", texto: troca(p.texto), pergunte: troca(p.pergunte) });
   }
   // As ações do plano da semana que passou: cada uma perguntada pela ovelha que a acompanha
@@ -243,10 +246,11 @@ async function leRodada(licencaId, rodada, marco, md) {
   const semana = isoData(rodada.semana);
   // As ovelhas que ainda estão escrevendo as sugestões das perguntas sem resposta.
   const preparando = sug.filter((s) => s.estado === "preparando" && perguntas.some((p) => p.agente === s.agente && p.rascunho && !respostas[chave(p)])).map((s) => s.agente);
+  const lf = leituraDaRodada(perguntas, (p) => respostas[chave(p)]);
   return {
     id: rodada.id, semana, semana_br: dataBR(semana), atrasada: semana < segundaDe(), estado: rodada.estado, prioridade: rodada.prioridade,
     resumo_html: md(rodada.resumo || ""), erro: rodada.erro,
-    perguntas: perguntas.map((p) => ({ ...p, resposta: respostas[chave(p)] || null, quem_sabe: respostas[chave(p)]?.nao_sei ? paraQuemSabe(p) : null, sugestao: sugestao(p) })),
+    perguntas: perguntas.map((p) => ({ ...p, resposta: respostas[chave(p)] || null, quem_sabe: respostas[chave(p)]?.nao_sei ? paraQuemSabe(p) : null, sugestao: sugestao(p), leitura: p === lf?.depois ? lf.leitura : null })),
     faltam, preparando,
     plano: pl ? planoDaRodada(pl, semana) : null,
     painel: rodada.painel || null,
@@ -322,6 +326,19 @@ export function normalizaPainel(p) {
     andou: sinal(p.andou), travou: sinal(p.travou), nao_pode_falhar: sinal(p.nao_pode_falhar),
   };
 }
+
+// ---------- O foco da semana passada, conferido na abertura ----------
+// A leitura (tarefa × resultado) aparece depois da última pergunta do foco.
+function leituraDaRodada(perguntas, r) {
+  const pf = perguntas.find((p) => p.agente === "shepherd" && p.id === "foco");
+  if (!pf) return null;
+  const pn = perguntas.find((p) => p.agente === "shepherd" && p.id === "foco_numero");
+  return { foco: pf.foco, depois: pn || pf, leitura: leituraDoFoco(pf.foco, r(pf), pn ? r(pn) : null) };
+}
+const focoPassadoMd = (perguntas, r) => {
+  const lf = leituraDaRodada(perguntas, r);
+  return lf ? `\n## O foco da semana passada (o dono escolheu na Árvore de Decisão)\n${focoMd(lf.foco)}\n${lf.leitura ? `A conferência do portal (tarefa × resultado): ${lf.leitura.texto}` : "O dono não respondeu sobre ele."}\nUse esta conferência: não diga que o foco funcionou se o número não andou.\n` : "";
+};
 
 // ---------- O que a rodada passa para a IA (as entregas, o resumo e a Árvore usam o mesmo) ----------
 const contextoDaRodada = (cerebroMd, marco) => `<cerebro_da_empresa>\n${cerebroMd}\n\n${marcoMd(marco)}\n</cerebro_da_empresa>`;
@@ -428,7 +445,7 @@ ${todas || "(só o Shepherd está ativo)"}
 ## As entregas das ovelhas nesta rodada
 ${feitas.map((f) => `### ${f.nome}\n${f.texto.slice(0, 2500)}\nPronta para liberar a próxima? ${f.engate ? (f.engate.pronto ? "sim" : "não") + " · " + (f.engate.motivo || "") : "não disse"}`).join("\n\n") || "Nenhuma."}
 
-${planoMd()}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
+${planoMd()}${focoPassadoMd(perguntas, r)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
 Escreva o resumo da semana para o dono em no máximo 6 linhas: o que andou, o que travou e o que pede decisão dele. Se alguma ovelha está pronta para liberar a próxima, diga qual e por quê.${pr ? " Fale do plano: o que foi feito da semana que passou e o que o plano pede nesta semana." : ""}
 No json, "propostas" são de 1 a 3 sugestões para a coisa mais importante desta semana (a prioridade número um), uma frase cada. Em "engate", use {"pronto": false, "motivo": ""}.
 No mesmo json, inclua também "painel": o resumo em partes, para a tela do dono, sempre curto:
@@ -485,11 +502,11 @@ ${todasMd(C, perguntas, r) || "(só o Shepherd está ativo)"}
 ## As entregas das ovelhas nesta rodada
 ${ent.map((e) => `### ${nome(e.agente)}\n${e.texto.slice(0, 2000)}`).join("\n\n") || "Nenhuma."}
 ${P ? `\n## O seu resumo desta rodada\n${P.manchete}\nAndou: ${P.andou?.curto || "-"}\nTravou: ${P.travou?.curto || "-"}\nNão pode falhar: ${P.nao_pode_falhar?.curto || "-"}\n` : ""}
-${planoMdDe(C, pr)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
+${planoMdDe(C, pr)}${focoPassadoMd(perguntas, r)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
 ## O time
 Já estão no time: ${ORDEM.filter((s) => ativas.has(s)).map(nome).join(", ")}. Só quem já está no time acompanha um foco.
 
-## Os focos das semanas anteriores (o número de cada um ainda não foi conferido)
+## Os focos das semanas anteriores
 ${focos.join("\n") || "Nenhum: este é o primeiro foco."}`;
   return { rodada, ativas, mensagem, contexto: contextoDaRodada(cerebroMd, marco.dados), empresa: licenca.cerebro?.empresa || licenca.empresa, shepherd: C.agentes.find((a) => a.slug === "shepherd") };
 }
