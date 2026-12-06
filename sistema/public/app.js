@@ -1181,16 +1181,18 @@ const PROVA = { visto: "Eu vi", contado: "Me contaram", prova: "Tenho prova" };
 // ao mesmo tempo"). slugs: as ovelhas que trabalham na rodada, sem o Shepherd.
 function quemPrepara(slugs) {
   const nomes = slugs.map((s) => ovelha(s)?.nome).filter(Boolean);
-  const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
+  // Até três, os nomes; a partir de quatro, só quantas (os nomes já estão nos cartões).
+  const lista = nomes.length >= 4 ? `As ${nomes.length} ovelhas` : nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
   if (nomes.length === 1) return {
     titulo: `A ${lista} está preparando a semana.`,
     agora: `A ${lista} está lendo as suas respostas e montando o que fazer; depois o Shepherd junta tudo.`,
     vai: `A ${lista} vai ler as respostas e preparar a semana; depois o Shepherd junta tudo.`,
   };
+  const juntas = nomes.length === 2 ? "as duas ao mesmo tempo" : "todas ao mesmo tempo";
   return {
     titulo: "As ovelhas estão preparando a semana.",
-    agora: `${lista ? `${lista} estão` : "Cada ovelha está"} lendo as suas respostas e montando o que fazer, todas ao mesmo tempo; depois o Shepherd junta tudo.`,
-    vai: `${lista ? `${lista} vão` : "As ovelhas vão"} ler as respostas e preparar a semana, todas ao mesmo tempo; depois o Shepherd junta tudo.`,
+    agora: `${lista ? `${lista} estão` : "Cada ovelha está"} lendo as suas respostas e montando o que fazer, ${juntas}; depois o Shepherd junta tudo.`,
+    vai: `${lista ? `${lista} vão` : "As ovelhas vão"} ler as respostas e preparar a semana, ${juntas}; depois o Shepherd junta tudo.`,
   };
 }
 
