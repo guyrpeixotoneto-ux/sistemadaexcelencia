@@ -1177,6 +1177,23 @@ const PAPEL = {
 };
 const PROVA = { visto: "Eu vi", contado: "Me contaram", prova: "Tenho prova" };
 
+// Quem prepara a semana: com uma ovelha só no time, o texto fala dela (e não de "as ovelhas, todas
+// ao mesmo tempo"). slugs: as ovelhas que trabalham na rodada, sem o Shepherd.
+function quemPrepara(slugs) {
+  const nomes = slugs.map((s) => ovelha(s)?.nome).filter(Boolean);
+  const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
+  if (nomes.length === 1) return {
+    titulo: `A ${lista} está preparando a semana.`,
+    agora: `A ${lista} está lendo as suas respostas e montando o que fazer; depois o Shepherd junta tudo.`,
+    vai: `A ${lista} vai ler as respostas e preparar a semana; depois o Shepherd junta tudo.`,
+  };
+  return {
+    titulo: "As ovelhas estão preparando a semana.",
+    agora: `${lista ? `${lista} estão` : "Cada ovelha está"} lendo as suas respostas e montando o que fazer, todas ao mesmo tempo; depois o Shepherd junta tudo.`,
+    vai: `${lista ? `${lista} vão` : "As ovelhas vão"} ler as respostas e preparar a semana, todas ao mesmo tempo; depois o Shepherd junta tudo.`,
+  };
+}
+
 function cartaoMotor(m) {
   const sec = (kick, titulo, texto, chips, href, botao, img = "shepherd.webp") => `<section class="passo"><div><div class="kick">${kick}</div><h1>${esc(titulo)}</h1><p>${esc(texto)}</p>
     <div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>
@@ -1195,7 +1212,8 @@ function cartaoMotor(m) {
   if (!m.plano && m.ia && r.estado === "aberta" && r.faltam === r.total)
     return sec("Plano da Excelência · 90 dias", "Monte o seu plano de 90 dias.", "O Shepherd pergunta a cada ovelha o que ela faria na sua empresa e junta tudo num caminho só, semana a semana. Depois, toda segunda, a rodada confere o que foi feito.", ["Uns dois minutos", "Você aprova ou ajusta"], "/plano", "Montar o plano");
   if (r.estado === "processando")
-    return sec(`Rodada da semana · ${r.semana_br}`, "As ovelhas estão preparando a semana.", "As ovelhas estão lendo as suas respostas e montando o que fazer, todas ao mesmo tempo. Costuma levar menos de um minuto.", ["Pode fechar esta página"], "/rodada", "Acompanhar");
+    { const q = quemPrepara((m.time || []).filter((t) => t.ativa && t.slug !== "shepherd").map((t) => t.slug));
+      return sec(`Rodada da semana · ${r.semana_br}`, q.titulo, `${q.agora} Costuma levar menos de um minuto.`, ["Pode fechar esta página"], "/rodada", "Acompanhar"); }
   if (r.estado === "fechada")
     return sec(`Rodada da semana · ${r.semana_br}`, "A sua semana está pronta.", "Veja o que cada ovelha preparou e escolha a coisa mais importante da semana. A próxima rodada abre na segunda.", ["✓ Rodada feita"], "/rodada", "Ver a semana");
   const feitas = r.total - r.faltam;
@@ -2105,7 +2123,7 @@ function rodadaAberta(R, focoIdx = null) {
     }, 750);
   }
   if (atual < 0) {
-    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto, tudo respondido.</b><p>${R.ia ? "As ovelhas vão ler as respostas e preparar a semana, todas ao mesmo tempo. Costuma levar menos de um minuto." : "As ovelhas ainda não foram ligadas no portal: as respostas ficam guardadas."}</p></div>
+    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto, tudo respondido.</b><p>${R.ia ? `${quemPrepara([...new Set(R.perguntas.map((p) => p.agente))].filter((x) => x !== "shepherd")).vai} Costuma levar menos de um minuto.` : "As ovelhas ainda não foram ligadas no portal: as respostas ficam guardadas."}</p></div>
       <button class="btn" id="fechar">Fechar a rodada ${I.seta}</button></div>`;
     $("#fechar").onclick = async () => {
       $("#fechar").disabled = true;
@@ -2210,15 +2228,16 @@ function rodadaPreparando(R) {
     const espera = s === "shepherd" && !ok && ovelhas.some((o) => !prontas.has(o));
     return `<div class="es-ov ${ok ? "ok" : espera ? "aguarda" : "trab"}" data-ov="${s}" style="--c:${t.cor};--t:${t.tom}">
       <div class="es-av"><img src="/img/${t.imagem}" alt=""><span class="es-ok">✓</span></div>
-      <b>${esc(t.nome)}</b><small class="es-faz">${ok ? "Pronta!" : (FAZENDO[s] || FAZENDO.outra)[espera ? 0 : (rodadaPreparando.passo || 0) % (FAZENDO[s] || FAZENDO.outra).length]}${ok ? "" : "…"}</small></div>`;
+      <b>${esc(t.nome)}</b><small class="es-faz">${ok ? "Pronta!" : espera && ovelhas.length === 1 ? `Esperando a ${esc(ovelha(ovelhas[0]).nome)}` : (FAZENDO[s] || FAZENDO.outra)[espera ? 0 : (rodadaPreparando.passo || 0) % (FAZENDO[s] || FAZENDO.outra).length]}${ok ? "" : "…"}</small></div>`;
   };
   const html = `<div class="es-pasto">${todas.map(cartao).join("")}</div>
     <div class="es-barra"><i style="width:${pct}%"></i></div>
     <p class="es-conta">${feitas ? `${feitas} de ${todas.length} prontas` : "Começando…"}</p>`;
   if ($("#espera")) $("#espera").innerHTML = html;
   else casca(`<section class="heroi rd-heroi es-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}</div>
-    <h1>As ovelhas estão<br><span>preparando a semana.</span></h1>
-    <p>Cada uma está lendo as suas respostas e montando o que fazer, todas ao mesmo tempo. Costuma levar menos de um minuto. Pode fechar a página: fica tudo guardado.</p>
+    ${(() => { const q = quemPrepara(ovelhas), [a, b] = ovelhas.length === 1 ? [`A ${ovelha(ovelhas[0]).nome} está`, "preparando a semana."] : ["As ovelhas estão", "preparando a semana."];
+      return `<h1>${esc(a)}<br><span>${b}</span></h1>
+    <p>${esc(q.agora)} Costuma levar menos de um minuto. Pode fechar a página: fica tudo guardado.</p>`; })()}
     <div id="espera" class="es">${html}</div></section>`, "rodada");
   clearTimeout(rodadaPreparando.t);
   rodadaPreparando.t = setTimeout(async () => {
