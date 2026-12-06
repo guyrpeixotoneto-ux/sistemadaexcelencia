@@ -2211,6 +2211,8 @@ function rodadaResumo(R, aberto = {}) {
     try {
       const r = await api("/api/rodada/decisao", { method: "POST", body: { i, resposta } });
       R.decisoes = r.decisoes;
+      const N = await api("/api/rodada").catch(() => null); // a decisão pode ter deixado a árvore desatualizada
+      if (N) R.arvore = N.arvore;
       if (resposta) aviso("Resposta guardada.");
       rodadaResumo(R, aberto);
     } catch (e) { aviso(e.message); }
@@ -2307,7 +2309,11 @@ async function telaArvore(R, st = { caminho: [], no: null, foco: null }) {
         if (!$("#ar") || !N) return;
         telaArvore(N, N.arvore?.estado === "erro" ? { ...st, pediu: false } : st);
       }, 3000);
-    } catch (e) { aviso(e.message); }
+    } catch (e) {
+      moldura(`<div class="cartao alerta-rd"><div><b>Não consegui montar as perguntas agora.</b><p>${esc(e.message)}</p></div><button class="btn peq" id="ar-refaz">Tentar de novo</button></div>`);
+      liga();
+      $("#ar-refaz").onclick = () => telaArvore({ ...R, arvore: null }, { ...st, pediu: false });
+    }
     return;
   }
   // O caminho até aqui: cada pergunta e o que o dono tocou ou escreveu.
@@ -2364,7 +2370,12 @@ async function telaArvore(R, st = { caminho: [], no: null, foco: null }) {
       aviso("Combinado. O Shepherd pergunta por ele na próxima rodada.");
       window.scrollTo(0, 0);
       rodadaResumo(R);
-    } catch (err) { aviso(err.message); $("#ar-sim").disabled = false; }
+    } catch (err) {
+      aviso(err.message);
+      const N = await api("/api/rodada").catch(() => null);
+      if (N?.arvore?.estado === "desatualizada") return telaArvore(N, { caminho: [], no: null, foco: null });
+      $("#ar-sim").disabled = false;
+    }
   };
   if ($("#ar-outra")) $("#ar-outra").onclick = () => { const c = st.caminho.pop(); st.no = c?.no || null; st.foco = null; telaArvore(R, st); };
   if ($("#ar-troca")) $("#ar-troca").onclick = async () => {

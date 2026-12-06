@@ -103,6 +103,8 @@ describe("a rodada seguinte confere o foco", () => {
     assert.equal(v("15% → 11%").valor, 11);
     assert.equal(v("subiu de 1 manhã para 2 manhãs").valor, 2); // a unidade entre o número e o "para"
     assert.equal(v("eram 3 dias e agora 2").ambiguo, true);
+    // Unidade antes do "para" só vale depois de um "de": preço, hora e contagens soltas continuam perguntando.
+    for (const t of ["15 clientes a 20 minutos", "vendi 30 unidades a 15 reais", "atendi 20 pessoas até 10h", "8 pedidos e 2 devolvidos para 10"]) assert.equal(v(t).ambiguo, true, t);
     assert.equal(v("ficou em 11%").valor, 11);
     assert.equal(v("caiu para 11% (era 15%)").valor, 11);
     assert.equal(v("dia 12/11 deu 11%").valor, 11); // a data não é número
@@ -243,6 +245,7 @@ describe("a evolução do número e a recomendação", () => {
     assert.deepEqual([so.raiz, Object.keys(so.focos)], [null, ["f_firmar", "f_ajustar", "f_menor"]]);
     assert.equal(normalizaArvore({ perguntas: [], focos: ex }, { etapa: et }), null); // sem foco anterior, a árvore da IA é obrigatória
     assert.deepEqual([engrenagemDe("Gestão da Rotina"), engrenagemDe("Rotina (Aurora)"), engrenagemDe("Rotina e Equipe"), engrenagemDe("Vendas")], ["rotina", "rotina", null, null]);
+    assert.deepEqual([engrenagemDe("Rotina — passo a passo da abertura"), engrenagemDe("Cliente: passo a passo do atendimento"), engrenagemDe("Rotina e Equipe: passo a passo")], ["rotina", "cliente", null]);
     assert.deepEqual([a.focos.f1.ovelha, a.focos.f2.ovelha], ["aurora-rotina", "mimosa-equipe"]); // a engrenagem diz quem acompanha
     assert.equal(normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }] }], focos: [{ id: "f1", titulo: "x" }, { id: "f2", titulo: "y" }] }, { etapa: et }), null); // sem engrenagem, não entra
   });
@@ -1006,14 +1009,18 @@ comBanco("API", () => {
       // ao abrir, com a decisão, para o foco não contrariar o que ele acabou de decidir.
       const painelAntes = (await pool.query("SELECT painel FROM rodadas WHERE id = $1", [r.id])).rows[0].painel;
       await pool.query("UPDATE rodadas SET painel = $2 WHERE id = $1", [r.id, JSON.stringify({ manchete: "x", decisoes: [{ pergunta: "Quem anota a sobra?", porque: "", opcoes: ["Rita", "Outra pessoa…"] }] })]);
+      await pool.query(`UPDATE rodadas SET arvore = jsonb_set(arvore, '{livres}', '[{"texto":"o que o dono escreveu antes","titulo":"x"}]') WHERE id = $1`, [r.id]);
       await chama("m", "POST", "/api/rodada/decisao", { i: 0, resposta: "A Rita anota no caderno, foto não" });
       assert.equal((await chama("m", "GET", "/api/rodada")).corpo.arvore.estado, "desatualizada");
+      assert.equal((await chama("m", "POST", "/api/rodada/foco", { id: "f1" })).status, 409); // não confirma foco da árvore velha
       assert.equal((await chama("m", "POST", "/api/rodada/arvore", {})).status, 202);
       for (let i = 0; i < 50 && (await chama("m", "GET", "/api/rodada")).corpo.arvore?.estado !== "pronta"; i++) await new Promise((ok) => setTimeout(ok, 50));
       assert.equal(arvores.length, 2);
       assert.match(arvores[1].b.messages[0].content, /## O que o dono decidiu nesta rodada \(no resumo\)\n- Quem anota a sobra\? → o dono decidiu: A Rita anota no caderno, foto não/);
       assert.equal((await chama("m", "GET", "/api/rodada")).corpo.arvore.estado, "pronta"); // agora a árvore já viu a decisão
-      await pool.query("UPDATE rodadas SET painel = $2, decisoes = '[]'::jsonb WHERE id = $1", [r.id, JSON.stringify(painelAntes)]);
+      assert.equal((await pool.query("SELECT arvore->'livres'->0->>'texto' AS t FROM rodadas WHERE id = $1", [r.id])).rows[0].t, "o que o dono escreveu antes"); // a remontagem guarda os focos escritos
+      await pool.query(`UPDATE rodadas SET arvore = jsonb_set(arvore, '{livres}', '[]') WHERE id = $1`, [r.id]);
+      await pool.query(`UPDATE rodadas SET painel = $2, decisoes = '[]'::jsonb, arvore = jsonb_set(arvore, '{decisoes_vistas}', '"[]"') WHERE id = $1`, [r.id, JSON.stringify(painelAntes)]);
       // O dono escreve com as palavras dele: o Shepherd devolve um foco, que entra como opção.
       const caminho = [{ pergunta: "Qual é a sua maior prioridade nesta semana?", resposta: "Quero vender mais encomendas" }];
       const livre = await chama("m", "POST", "/api/rodada/foco/livre", { texto: "Quero vender mais encomendas", caminho });

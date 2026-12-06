@@ -41,7 +41,11 @@ export const engrenagemDe = (t) => {
   if (NOME_ENGRENAGEM[k]) return k;
   const nomes = (e) => [e.nome, NOME_NO_PORTAL[e.id]].filter(Boolean).map(semAcento);
   const achou = ENGRENAGENS.filter((e) => nomes(e).some((n) => new RegExp(`\\b${n}\\b`).test(semAcento(t))));
-  return achou.length === 1 ? achou[0].id : null;
+  if (achou.length === 1) return achou[0].id;
+  // Mais de uma citada: vale a que está sozinha antes de um separador ("Rotina — passo a passo da abertura").
+  const [antes, ...resto] = semAcento(t).split(/\s*[—–:(]\s*|\s+-\s+/);
+  const abre = resto.length ? achou.filter((e) => nomes(e).some((n) => new RegExp(`\\b${n}\\b`).test(antes))) : [];
+  return abre.length === 1 ? abre[0].id : null;
 };
 const ovelhaDaEngrenagem = (e) => ENGRENAGENS.find((x) => x.id === e)?.slug || null;
 // A etapa da empresa: as engrenagens que já estão no time e a próxima. O Método monta uma de cada vez:
@@ -204,8 +208,10 @@ export const valorDoTexto = (t) => interpretaNumero(t).valor ?? numeroDe(t);
 export const naoMedido = (hoje) => /^não/i.test(String(hoje || "").trim());
 // O valor desta semana no que o dono escreveu. "caiu de 15% para 11%" é 11%. Quando não dá para ter certeza
 // (dois números soltos, uma faixa), não escolhe: ambiguo, com os candidatos, para o dono confirmar.
-// "1 manhã para 2 manhãs": até duas palavras de unidade antes da seta ainda contam como transição.
-const TRANSICAO = /^\s*(?:\p{L}+\s+){0,2}(?:para|pra|p\/|→|->|=>|até|ate|a)\s*$/iu;
+const TRANSICAO = /^\s*(?:para|pra|p\/|→|->|=>|até|ate|a)\s*$/i;
+// "de 1 manhã para 2 manhãs": até duas palavras de unidade antes do "para" contam, mas só depois de um "de"
+// ("15 clientes a 20 minutos", "30 unidades a 15 reais" e "2 devolvidos para 10" continuam pedindo confirmação).
+const TRANSICAO_COM_UNIDADE = /^\s*(?:\p{L}+\s+){1,2}(?:para|pra|p\/|→|->|=>)\s*$/iu;
 const VERBO = /(?:caiu|baixou|desceu|subiu|aumentou|diminuiu|foi|ficou|fechou|deu|chegou|bateu|terminou|está|esta|estamos|tá|ta)\s+(?:para|pra|em|a|uns|umas|perto de|cerca de)?\s*$/i;
 export function interpretaNumero(texto) {
   const s = String(texto ?? "");
@@ -217,7 +223,8 @@ export function interpretaNumero(texto) {
   // "15% para 11%", "15 → 11": o número depois da seta é o de agora. Só vale se houver uma transição só.
   // "15-20": uma faixa, não a medida. O dono confirma qual é.
   if (ns.slice(1).some((x, k) => /^\s*-\s*$/.test(s.slice(ns[k].fim, x.i)))) return { valor: null, ambiguo: true, candidatos };
-  const trans = ns.slice(1).filter((x, k) => TRANSICAO.test(s.slice(ns[k].fim, x.i)));
+  const trans = ns.slice(1).filter((x, k) => TRANSICAO.test(s.slice(ns[k].fim, x.i))
+    || (TRANSICAO_COM_UNIDADE.test(s.slice(ns[k].fim, x.i)) && /\bde\s*$/i.test(s.slice(0, ns[k].i))));
   if (trans.length === 1) return { valor: trans[0].n, texto: trans[0].bruto, ambiguo: false, candidatos };
   // "caiu para 11%", "ficou em 11%": um número só depois de um verbo de resultado.
   const verbo = ns.filter((x) => VERBO.test(s.slice(Math.max(0, x.i - 30), x.i)));
