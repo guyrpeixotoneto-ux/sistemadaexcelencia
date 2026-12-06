@@ -2220,51 +2220,75 @@ const FAZENDO = {
   shepherd: ["Esperando as ovelhas", "Juntando as entregas", "Escolhendo a coisa mais importante da semana"],
   outra: ["Lendo as suas respostas", "Conferindo o Diagnóstico", "Montando o que fazer na semana"],
 };
+// A espera da rodada: as ovelhas trabalham lado a lado, em cima; o Shepherd fica embaixo, ligado a
+// cada uma por um fio. Quando uma termina, o fio dela acende na cor dela (a entrega desce até ele).
+// O título acompanha a etapa: primeiro as ovelhas preparam, depois o Shepherd junta.
 function rodadaPreparando(R) {
   const ovelhas = [...new Set(R.perguntas.map((p) => p.agente))].filter((s) => s !== "shepherd");
-  const todas = [...ovelhas, "shepherd"];
-  const prontas = new Set((R.entregas || []).map((e) => e.agente));
-  const feitas = todas.filter((s) => prontas.has(s)).length;
-  // Barra: cada entrega pronta anda um pedaço; o tempo também anda um pouco, para nunca parecer parada.
-  const desde = (rodadaPreparando.desde ??= Date.now());
-  const tempo = Math.min(0.9, (Date.now() - desde) / 90000);
-  const pct = Math.round(Math.max(feitas / todas.length, tempo * (feitas + 1) / todas.length) * 100);
-  // O que o cartão diz enquanto trabalha. O Shepherd só "espera" enquanto falta ovelha; depois, junta.
-  const fazendo = (s, espera) => {
-    const f = FAZENDO[s] || FAZENDO.outra;
-    if (s !== "shepherd") return f[(rodadaPreparando.passo || 0) % f.length];
-    return espera ? f[0] : f.slice(1)[(rodadaPreparando.passo || 0) % (f.length - 1)];
+  const entregas = new Map((R.entregas || []).map((e) => [e.agente, e]));
+  const prontas = ovelhas.filter((s) => entregas.has(s));
+  const juntando = prontas.length === ovelhas.length;
+  const passo = rodadaPreparando.passo || 0;
+  const vistas = (rodadaPreparando.vistas ??= new Set()); // o fio só acende (anima) na primeira vez
+  // O que a ovelha entregou: a primeira ação que ela propõe para a semana.
+  const entregou = (e) => {
+    const n = e.propostas?.length || 0;
+    return n ? `${esc(e.propostas[0].titulo)}${n > 1 ? ` <i>+${n - 1}</i>` : ""}` : "";
   };
   const cartao = (s) => {
-    const t = ovelha(s), ok = prontas.has(s);
-    const espera = s === "shepherd" && !ok && ovelhas.some((o) => !prontas.has(o));
-    return `<div class="es-ov ${ok ? "ok" : espera ? "aguarda" : "trab"}" data-ov="${s}" style="--c:${t.cor};--t:${t.tom}">
+    const t = ovelha(s), e = entregas.get(s), f = FAZENDO[s] || FAZENDO.outra;
+    return `<div class="es-ov ${e ? "ok" : "trab"}" data-ov="${s}" style="--c:${t.cor};--t:${t.tom}">
       <div class="es-av"><img src="/img/${t.imagem}" alt=""><span class="es-ok">✓</span></div>
-      <div class="es-txt"><b>${esc(t.nome)}</b><small class="es-faz">${ok ? (s === "shepherd" ? "Pronto!" : "Pronta!") : espera && ovelhas.length === 1 ? `Esperando a ${esc(ovelha(ovelhas[0]).nome)}` : fazendo(s, espera)}${ok ? "" : "…"}</small></div></div>`;
+      <div class="es-txt"><b>${esc(t.nome)}</b>${e ? `<small class="es-faz">Pronta</small>${entregou(e) ? `<span class="es-entregou">${entregou(e)}</span>` : ""}` : `<small class="es-faz">${f[passo % f.length]}…</small>`}</div></div>`;
   };
-  // As ovelhas trabalham lado a lado; o Shepherd fica à parte, embaixo, porque ele vem depois: junta o que elas prepararem.
-  const sh = cartao("shepherd").replace('class="es-ov ', 'class="es-ov es-junta ')
-    .replace("</b>", '</b><span class="es-papel">Junta o que ' + (ovelhas.length === 1 ? `a ${esc(ovelha(ovelhas[0]).nome)} preparar` : "as ovelhas prepararem") + " e escolhe a coisa mais importante da semana</span>");
-  const html = `<div class="es-pasto${ovelhas.length >= 5 ? " muitas" : ""}">${ovelhas.map(cartao).join("")}</div>
-    <div class="es-depois"><span>depois</span></div>${sh}
-    <div class="es-barra"><i style="width:${pct}%"></i></div>
-    <p class="es-conta">${feitas ? `${feitas} de ${todas.length} prontas` : "Começando…"}</p>`;
-  if ($("#espera")) $("#espera").innerHTML = html;
-  else casca(`<section class="heroi rd-heroi es-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}</div>
-    ${(() => { const q = quemPrepara(ovelhas), [a, b] = ovelhas.length === 1 ? [`A ${ovelha(ovelhas[0]).nome} está`, "preparando a semana."] : ["As ovelhas estão", "preparando a semana."];
-      return `<h1>${esc(a)}<br><span>${b}</span></h1>
-    <p>${esc(q.agora)} Costuma levar menos de um minuto. Pode fechar a página: fica tudo guardado.</p>`; })()}
+  const shT = ovelha("shepherd"), fSh = FAZENDO.shepherd;
+  const faltam = ovelhas.filter((s) => !entregas.has(s));
+  const shFaz = juntando ? fSh.slice(1)[passo % (fSh.length - 1)]
+    : faltam.length === 1 ? `Esperando a ${ovelha(faltam[0]).nome}` : `Esperando ${faltam.length} ovelhas`;
+  const sh = `<div class="es-ov es-junta ${juntando ? "trab" : "aguarda"}" data-ov="shepherd" style="--c:${shT.cor};--t:${shT.tom}">
+      <div class="es-av"><img src="/img/${shT.imagem}" alt=""></div>
+      <div class="es-txt"><b>Shepherd</b><span class="es-papel">Junta o que ${ovelhas.length === 1 ? `a ${esc(ovelha(ovelhas[0]).nome)} preparar` : "as ovelhas prepararem"} e escolhe a coisa mais importante da semana</span><small class="es-faz">${esc(shFaz)}…</small></div></div>`;
+  const html = `<div class="es-fluxo"><div class="es-pasto${ovelhas.length >= 5 ? " muitas" : ""}">${ovelhas.map(cartao).join("")}</div>
+    <svg class="es-fios" aria-hidden="true"></svg>${sh}</div>`;
+  const q = quemPrepara(ovelhas);
+  const [t1, t2] = juntando ? ["O Shepherd está", "juntando tudo."] : ovelhas.length === 1 ? [`A ${ovelha(ovelhas[0]).nome} está`, "preparando a semana."] : ["As ovelhas estão", "preparando a semana."];
+  const texto = juntando
+    ? `${ovelhas.length === 1 ? `A ${ovelha(ovelhas[0]).nome} já mandou a parte dela` : "As ovelhas já mandaram as partes delas"}. Agora o Shepherd junta tudo e escolhe a coisa mais importante da semana. Falta pouco.`
+    : `${q.agora} Costuma levar menos de um minuto. Pode fechar a página: fica tudo guardado.`;
+  if ($("#espera")) {
+    $("#espera").innerHTML = html;
+    $(".es-heroi h1").innerHTML = `${esc(t1)}<br><span>${esc(t2)}</span>`;
+    $(".es-heroi > p").textContent = texto;
+  } else casca(`<section class="heroi rd-heroi es-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}</div>
+    <h1>${esc(t1)}<br><span>${esc(t2)}</span></h1><p>${esc(texto)}</p>
     <div id="espera" class="es">${html}</div></section>`, "rodada");
+  desenhaFios(vistas);
+  if (!rodadaPreparando.fiosNaTela) { rodadaPreparando.fiosNaTela = true; addEventListener("resize", () => $("#espera") && desenhaFios(rodadaPreparando.vistas || new Set())); }
   clearTimeout(rodadaPreparando.t);
   rodadaPreparando.t = setTimeout(async () => {
-    if (location.pathname !== "/rodada") { rodadaPreparando.desde = null; return; }
-    rodadaPreparando.passo = (rodadaPreparando.passo || 0) + 1;
+    if (location.pathname !== "/rodada") { rodadaPreparando.vistas = null; return; }
+    rodadaPreparando.passo = passo + 1;
     try {
       const N = await api("/api/rodada");
-      if (N.estado !== "processando") { rodadaPreparando.desde = null; return telaRodada(); }
+      if (N.estado !== "processando") { rodadaPreparando.vistas = null; return telaRodada(); }
       rodadaPreparando(N);
     } catch { rodadaPreparando(R); }
   }, 2500);
+}
+// Um fio de cada ovelha até o Shepherd: curvo, da base do cartão ao topo do dele. Tracejado
+// enquanto ela trabalha; na cor dela quando termina (e só anima na primeira vez que acende).
+function desenhaFios(vistas) {
+  const fluxo = $(".es-fluxo"), svg = $(".es-fios"), sh = $(".es-junta");
+  if (!fluxo || !svg || !sh) return;
+  const base = fluxo.getBoundingClientRect(), alvo = sh.getBoundingClientRect();
+  svg.setAttribute("width", base.width); svg.setAttribute("height", base.height);
+  const x2 = alvo.left + alvo.width / 2 - base.left, y2 = alvo.top - base.top;
+  svg.innerHTML = $$(".es-pasto .es-ov", fluxo).map((c) => {
+    const r = c.getBoundingClientRect(), x1 = r.left + r.width / 2 - base.left, y1 = r.bottom - base.top, m = (y1 + y2) / 2;
+    const ok = c.classList.contains("ok"), novo = ok && !vistas.has(c.dataset.ov);
+    if (ok) vistas.add(c.dataset.ov);
+    return `<path d="M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}" class="${ok ? "ok" : ""}${novo ? " acende" : ""}" style="--c:${c.style.getPropertyValue("--c")}" pathLength="1"/>`;
+  }).join("");
 }
 
 function botoesEntrega(id) {

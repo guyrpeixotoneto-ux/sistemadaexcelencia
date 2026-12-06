@@ -912,15 +912,24 @@ details.caixa-cc p{margin:10px 0 0}
 .es-pasto.muitas .es-ov{width:132px;padding:12px 10px 10px}
 .es-pasto.muitas .es-av{width:60px;height:60px;border-radius:17px}
 .es-pasto.muitas .es-av img{width:54px;height:54px}
-/* O Shepherd à parte: vem depois das ovelhas e junta tudo. */
-.es-depois{display:flex;align-items:center;gap:10px;margin:14px 0 10px;max-width:560px;color:var(--suave);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
-.es-depois::before,.es-depois::after{content:"";flex:1;height:1px;background:rgba(59,31,217,.18)}
-.es-ov.es-junta{width:auto;max-width:560px;flex-direction:row;align-items:center;text-align:left;gap:14px;padding:12px 18px 12px 12px}
+/* O fluxo: as ovelhas em cima, o Shepherd embaixo, um fio de cada uma até ele. */
+.es-fluxo{position:relative;display:flex;flex-direction:column;align-items:center;width:fit-content;max-width:100%}
+.es-fluxo .es-pasto{justify-content:center;position:relative;z-index:1}
+.es-fios{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.es-fios path{fill:none;stroke:rgba(59,31,217,.22);stroke-width:2;stroke-dasharray:.012 .012}
+.es-fios path.ok{stroke:var(--c);stroke-width:2.5;stroke-dasharray:none;opacity:.85}
+.es-fios path.acende{stroke-dasharray:1;stroke-dashoffset:1;animation:esfio .9s ease-out forwards}
+@keyframes esfio{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion: reduce){.es-fios path.acende{animation:none;stroke-dashoffset:0}}
+.es-ov.es-junta{position:relative;z-index:1;margin-top:56px;width:auto;max-width:440px;flex-direction:row;align-items:center;text-align:left;gap:14px;padding:12px 18px 12px 12px}
 .es-ov.es-junta b{margin-top:0;display:block}
-.es-ov.es-junta>div:last-child,.es-ov.es-junta .es-txt{min-width:0}
+.es-ov.es-junta.trab{border-color:var(--indigo);box-shadow:0 8px 28px rgba(59,31,217,.18)}
 .es-papel{display:block;font-size:12.5px;color:var(--suave);line-height:1.35;margin-top:1px}
 .es-ov.es-junta .es-faz{min-height:0;display:block;margin-top:4px;font-weight:600;color:var(--indigo)}
 .es-ov.es-junta.aguarda .es-faz{color:var(--suave)}
+.es-entregou{font-size:12px;line-height:1.3;color:var(--texto);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.es-entregou i{font-style:normal;color:var(--suave)}
+.es-ov.ok .es-faz{min-height:0}
 .es-barra{height:10px;border-radius:999px;background:rgba(59,31,217,.12);overflow:hidden;margin-top:20px;max-width:560px}
 .es-barra i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--indigo),#8b5cf6,var(--indigo));background-size:200% 100%;animation:esbrilho 1.6s linear infinite;transition:width .8s ease}
 .es-conta{font-size:13.5px;color:var(--suave);margin:8px 0 0}
