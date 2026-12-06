@@ -47,6 +47,7 @@ process.env.IA_ESPERA_MS = "5"; // as novas tentativas da IA, sem esperar
 import { normalizaArvore, normalizaFoco, ovelhaDe, soDoTime, MAX_PERGUNTAS, perguntasDoFoco, leituraDoFoco, numeroDe, evolucaoDe, recomendacaoDoFoco, montaQ0, EXTRAS,
   interpretaNumero, direcaoDaResposta, etapaDe, seguiuRecomendacao, engrenagemDe, naMeta } from "../arvore.js";
 import { padroesDoDono } from "../padroes.js";
+import { separaJson } from "../ia.js";
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
 describe("a Árvore de Decisão", () => {
@@ -80,6 +81,14 @@ describe("a rodada seguinte confere o foco", () => {
   const MENOR = { direcao: "menor" };
   const foco = { titulo: "Cortar a sobra da tarde", numero: { nome: "Sobra do pão às 19h", hoje: "15%", meta: "8%", direcao: MENOR } };
   const lei = (fez, medido, f = foco, dir = f.numero.direcao) => leituraDoFoco(f, { texto: fez }, medido === null ? { nao_sei: true } : typeof medido === "object" ? medido : { texto: medido }, dir);
+  test("o bloco json da entrevista nunca aparece para o dono, mesmo sem a cerca de fechamento", () => {
+    const f = "```";
+    assert.deepEqual(separaJson("Oi, tudo bem?\n\n" + f + "json\n{\"campos\":{\"escopo\":\"pão\"}}"), { texto: "Oi, tudo bem?", json: { campos: { escopo: "pão" } } });
+    assert.deepEqual(separaJson("Oi.\n" + f + "json\n{\"a\":1}\n" + f), { texto: "Oi.", json: { a: 1 } });
+    const cortado = separaJson("Oi.\n" + f + "json\n{\"campos\":{\"esc");
+    assert.equal(cortado.texto, "Oi."); assert.equal(cortado.json, null);
+  });
+
   test("as perguntas da abertura: a tarefa, a direção (só se não foi combinada) e o número", () => {
     const ps = perguntasDoFoco(foco, ["Feito", "Em parte…", "Não feito…"]);
     assert.deepEqual(ps.map((p) => [p.id, p.agente, p.fase, p.tipo]), [["foco", "shepherd", "abre", "opcoes"], ["foco_numero", "shepherd", "abre", "texto"]]);

@@ -108,7 +108,8 @@ const cortada = (r, max) => r.parou === "max_tokens" ? `a resposta foi cortada n
 
 // Separa o texto da entrega do bloco json do fim. Se o json não vier, a entrega fica sem propostas.
 export function separaJson(texto) {
-  const m = [...String(texto).matchAll(/```json\s*([\s\S]*?)```/g)].pop();
+  // O bloco sem a cerca de fechamento (a IA às vezes esquece) também sai do texto: nunca chega ao dono.
+  const m = [...String(texto).matchAll(/```json\s*([\s\S]*?)```/g)].pop() || /```json\s*([\s\S]*)$/.exec(String(texto));
   if (!m) return { texto: String(texto).trim(), json: null };
   let json = null;
   try { json = JSON.parse(m[1]); } catch { json = null; }
