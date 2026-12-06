@@ -425,7 +425,7 @@ async function telaLoja() {
     return l.contato ? a("sec peq", falarComVendas(p), `Falar com vendas ${I.seta}`) : `<span class="selo">Em breve</span>`;
   };
   const cartao = (p) => `<article class="lj-prod${p.destaque ? " destaque" : ""}" data-cat="${esc(p.categoria || "")}">
-    <div class="lj-capa">${p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy">` : `<span class="lj-capa-ico">${I.loja}</span><b>${esc(p.titulo)}</b>`}</div>
+    <div class="lj-capa${p.video ? " lj-video" : p.foto ? " lj-foto" : ""}">${p.video ? `<video src="${esc(p.video)}"${p.imagem ? ` poster="${esc(p.imagem)}"` : ""} controls preload="none" playsinline title="${esc(p.titulo)}"></video>` : p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy">` : `<span class="lj-capa-ico">${I.loja}</span><b>${esc(p.titulo)}</b>`}</div>
     <div class="lj-info"><span class="kick">${esc(nomeCat(p.categoria))}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.descricao || "")}</p>
       <div class="lj-pe">${p.preco ? `<span class="lj-preco">${esc(p.preco)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
         ${botao(p)}</div></div></article>`;

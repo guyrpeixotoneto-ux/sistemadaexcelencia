@@ -1,5 +1,5 @@
 {
-  "_como_editar": "A vitrine da tela Loja (/loja). Cada produto: categoria (livros, ebooks, baralhos, cursos, mentorias, palestras ou eventos), titulo, descricao, preco (texto livre, ex.: 'R$ 59,90'; vazio esconde), imagem (caminho em public/, ex.: '/img/loja/livro.webp'; vazio mostra a capa padrão), pagina (a página do produto no site: botão 'Ver detalhes', ou 'Quero conhecer' quando não há compra), compra (o link direto do pagamento: botão 'Comprar'), botao (troca o texto 'Quero conhecer', ex.: 'Me avise quando sair'), nota (frase pequena embaixo do preço, ex.: 'valor de pré-lançamento'), destaque (true põe o produto no topo, maior). Sem pagina nem compra, o botão é 'Falar com vendas', com o contato do site (SITE_CONTATO). Em mentorias, palestras e eventos o botão é sempre 'Falar com vendas', com uma mensagem sobre o produto, a não ser que o produto tenha pagina ou compra. A categoria ebooks já mostra sozinha os materiais do Método (com as capas e o leitor de PDF), com o selo Incluído na assinatura; um e-book vendido à parte, posto aqui com preço e links, aparece junto. Os produtos abaixo são exemplos: troque pelos reais.",
+  "_como_editar": "A vitrine da tela Loja (/loja). Cada produto: categoria (livros, ebooks, baralhos, cursos, mentorias, palestras ou eventos), titulo, descricao, preco (texto livre, ex.: 'R$ 59,90'; vazio esconde), imagem (caminho em public/, ex.: '/img/loja/livro.webp'; vazio mostra a capa padrão), pagina (a página do produto no site: botão 'Ver detalhes', ou 'Quero conhecer' quando não há compra), compra (o link direto do pagamento: botão 'Comprar'), foto (true faz a imagem preencher a capa inteira, bom para fotos), video (link de um arquivo .mp4 do cloone.app; aparece no lugar da capa, com a imagem como capa do vídeo), botao (troca o texto 'Quero conhecer', ex.: 'Me avise quando sair'), nota (frase pequena embaixo do preço, ex.: 'valor de pré-lançamento'), destaque (true põe o produto no topo, maior). Sem pagina nem compra, o botão é 'Falar com vendas', com o contato do site (SITE_CONTATO). Em mentorias, palestras e eventos o botão é sempre 'Falar com vendas', com uma mensagem sobre o produto, a não ser que o produto tenha pagina ou compra. A categoria ebooks já mostra sozinha os materiais do Método (com as capas e o leitor de PDF), com o selo Incluído na assinatura; um e-book vendido à parte, posto aqui com preço e links, aparece junto. Os produtos abaixo são exemplos: troque pelos reais.",
   "categorias": [
     {
       "slug": "livros",
@@ -37,13 +37,14 @@
   "produtos": [
     {
       "categoria": "livros",
-      "titulo": "No Ritmo da Excelência",
-      "descricao": "Edição digital. As sete engrenagens do Motor da Excelência, uma por capítulo, e as ferramentas para montar o Motor na sua empresa em 90 dias. Acesso imediato e 7 dias de garantia.",
+      "titulo": "No Ritmo da Excelência · livro digital",
+      "descricao": "Livro digital, com acesso imediato depois da compra. As sete engrenagens do Motor da Excelência, uma por capítulo, e as ferramentas para montar o Motor na sua empresa em 90 dias. 7 dias de garantia.",
       "preco": "R$ 97,90",
       "imagem": "/img/loja/livro-no-ritmo-da-excelencia.webp",
       "pagina": "https://cloone.app/no-ritmo-da-excelencia",
       "compra": "https://cloone.app/no-ritmo-da-excelencia#comprar",
-      "destaque": true
+      "destaque": true,
+      "nota": "digital · acesso imediato"
     },
     {
       "categoria": "livros",
@@ -58,57 +59,86 @@
     },
     {
       "categoria": "baralhos",
-      "titulo": "Baralho do Motor",
-      "descricao": "As cartas das sete engrenagens do Motor da Excelência, para usar com a equipe.",
-      "preco": "",
-      "imagem": "",
-      "pagina": "",
-      "compra": ""
+      "titulo": "Baralho do Motor da Excelência",
+      "descricao": "Baralho digital, com acesso imediato depois da compra. 56 semanas de aplicação, com reuniões de 30 minutos, missões e o desenvolvimento das sete engrenagens. Uma ferramenta de gestão para toda a equipe.",
+      "preco": "R$ 87,90",
+      "nota": "digital · acesso imediato",
+      "imagem": "/img/loja/baralho-motor-da-excelencia.webp",
+      "pagina": "https://cloone.app/metodo/cartas",
+      "compra": "https://cloone.app/metodo/cartas#comprar"
     },
     {
       "categoria": "baralhos",
-      "titulo": "Baralho do Líder",
-      "descricao": "As cartas para o líder conduzir a equipe no ritmo da excelência.",
-      "preco": "",
-      "imagem": "",
-      "pagina": "",
-      "compra": ""
+      "titulo": "Baralho do Líder-Engenheiro",
+      "descricao": "Baralho digital, com acesso imediato depois da compra. 43 cartas e 35 semanas de desenvolvimento do líder, com encontros de 15 minutos, reflexões e missões para a empresa depender menos do dono.",
+      "preco": "R$ 67,90",
+      "nota": "digital · acesso imediato",
+      "imagem": "/img/loja/baralho-lider-engenheiro.webp",
+      "pagina": "https://cloone.app/metodo/cartas#lider",
+      "compra": "https://cloone.app/metodo/cartas#comprar"
+    },
+    {
+      "categoria": "baralhos",
+      "titulo": "Os dois baralhos",
+      "descricao": "Motor da Excelência e O Líder-Engenheiro juntos, em versão digital, com acesso imediato depois da compra.",
+      "preco": "R$ 137,90",
+      "nota": "de R$ 155,80 · digital · acesso imediato",
+      "imagem": "/img/loja/os-dois-baralhos.webp",
+      "pagina": "https://cloone.app/metodo/cartas",
+      "compra": "https://cloone.app/metodo/cartas#comprar"
+    },
+    {
+      "categoria": "baralhos",
+      "titulo": "Kit Completo da Excelência",
+      "descricao": "O livro No Ritmo da Excelência e os dois baralhos, em versão digital, com acesso imediato depois da compra. O kit mais completo.",
+      "preco": "R$ 197,90",
+      "nota": "de R$ 253,70 · digital · acesso imediato",
+      "imagem": "/img/loja/kit-completo.webp",
+      "pagina": "https://cloone.app/metodo/cartas",
+      "compra": "https://cloone.app/metodo/cartas#comprar"
     },
     {
       "categoria": "cursos",
-      "titulo": "Curso Método da Excelência",
-      "descricao": "As sete engrenagens em aulas curtas, com os modelos para aplicar na sua empresa.",
-      "preco": "",
-      "imagem": "",
-      "pagina": "",
-      "compra": ""
+      "titulo": "Curso do Método",
+      "descricao": "79 aulas em 20 módulos (cerca de 5h), uma missão prática em cada aula, certificado de conclusão e acesso vitalício. Baseado no livro No Ritmo da Excelência. Lista de espera aberta.",
+      "preco": "R$ 997",
+      "nota": "lançamento, para quem entrar na lista · até 12x · depois R$ 1.997",
+      "imagem": "/img/loja/curso-do-metodo-video.webp",
+      "video": "https://cloone.app/curso/video-do-autor-16x9.mp4",
+      "pagina": "https://cloone.app/metodo/curso",
+      "botao": "Conhecer o curso",
+      "compra": "",
+      "destaque": true
     },
     {
       "categoria": "mentorias",
       "titulo": "Mentoria No Ritmo da Excelência",
       "descricao": "Encontros com um especialista para implantar o Motor de 90 dias com você.",
       "preco": "",
-      "imagem": "",
+      "imagem": "/img/loja/mentoria-guy-peixoto-neto.webp",
       "pagina": "",
-      "compra": ""
+      "compra": "",
+      "foto": true
     },
     {
       "categoria": "palestras",
       "titulo": "Palestra No Ritmo da Excelência",
       "descricao": "Para a sua empresa ou evento: como fazer o negócio funcionar sem depender do dono.",
       "preco": "",
-      "imagem": "",
+      "imagem": "/img/loja/palestra-guy-peixoto-neto.webp",
       "pagina": "",
-      "compra": ""
+      "compra": "",
+      "foto": true
     },
     {
       "categoria": "eventos",
       "titulo": "Encontro da Excelência",
       "descricao": "Um dia com donos de empresa aplicando o Método, com a equipe do No Ritmo da Excelência.",
       "preco": "",
-      "imagem": "",
+      "imagem": "/img/loja/evento-guy-peixoto-neto.webp",
       "pagina": "",
-      "compra": ""
+      "compra": "",
+      "foto": true
     }
   ]
 }
