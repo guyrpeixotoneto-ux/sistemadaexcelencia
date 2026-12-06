@@ -18,7 +18,7 @@ const MAX_MENSAGENS = 80;
 export const ASSUNTOS = [
   { id: "empresa", titulo: "A empresa", campos: ["empresa", "o_que_fazemos"] },
   { id: "cliente", titulo: "O cliente e a promessa", campos: ["quem_servimos", "promessa"] },
-  { id: "equipe", titulo: "Quem é quem", campos: ["cadeiras"] },
+  { id: "equipe", titulo: "A sua equipe", campos: ["cadeiras"] },
   { id: "escopo", titulo: "Por onde começar", campos: ["escopo"] },
   { id: "dor", titulo: "O problema que mais custa", campos: ["dor", "dor_numero"] },
   { id: "diagnostico", titulo: "O Diagnóstico da Excelência", opcional: true },

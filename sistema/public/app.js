@@ -1210,7 +1210,7 @@ async function mostraCiclos(feito) {
       <p>Uma nova conversa com o Shepherd, um plano novo e o time recomeçando pela Aurora. O que você fez até aqui fica guardado logo abaixo, em Ciclos anteriores. Os links de pesquisa continuam os mesmos.</p></div>
       <button class="btn sec" id="ci-recomeca">Recomeçar do zero</button></section>` : ""}
     ${C.ciclos.length ? `<section class="ci-lista"><span class="kick apagado">Ciclos anteriores</span>
-      ${C.ciclos.map((c) => `<a class="cartao ci-item" href="/ciclos/${c.id}" data-ir><div><b>${esc(c.empresa || "Ciclo")} · até ${dataLonga(c.guardado_em)}</b>
+      ${C.ciclos.map((c) => `<a class="cartao ci-item" href="/ciclos/${c.id}" data-ir><div><b>${esc(c.empresa || "Ciclo")} · guardado em ${dataLonga(c.guardado_em)}</b>
         <small>${[c.comecar_em && `começou em ${dataLonga(c.comecar_em)}`, c.dor && `problema: ${c.dor}${c.dor_numero ? ` (${c.dor_numero})` : ""}`, c.plano && (c.plano.aprovado ? "plano aprovado" : "plano não aprovado"), `${c.rodadas_fechadas} rodada(s) fechada(s)`].filter(Boolean).map(esc).join(" · ")}</small></div>${I.seta}</a>`).join("")}</section>` : ""}`;
   if ($("#ci-recomeca")) $("#ci-recomeca").onclick = async () => {
     if (!confirm("Recomeçar do zero?\n\nVocê volta ao Começar, com uma nova conversa com o Shepherd e um plano novo. O time recomeça pela Aurora.\n\nO que foi feito até aqui (o Começar, o plano, as rodadas e as entregas) fica guardado em Ciclos anteriores.")) return;
@@ -1542,7 +1542,7 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
       <ul>${E.assuntos.map((a) => `<li class="${a.feito ? "ok" : ""}"><span class="en-ck">${a.feito ? I.check : ""}</span><div><b>${esc(a.titulo)}</b>${a.resumo ? `<small>${esc(a.resumo)}</small>` : ""}</div></li>`).join("")}</ul></div>
     ${E.feito && !estado.cicloAnterior ? "" : `<div class="en-atalhos">
       ${E.feito ? "" : `<a class="en-atalho" href="/comecar?formulario" data-ir><span class="ic">${I.formulario}</span><span><b>Prefiro um formulário</b><small>As perguntas numa página só</small></span>${I.seta}</a>`}
-      ${estado.cicloAnterior ? `<a class="en-atalho" href="/ciclos/${estado.cicloAnterior.id}" data-ir><span class="ic">${I.relogio}</span><span><b>O ciclo anterior</b><small>Guardado até ${dataLonga(estado.cicloAnterior.guardado_em)}</small></span>${I.seta}</a>` : ""}
+      ${estado.cicloAnterior ? `<a class="en-atalho" href="/ciclos/${estado.cicloAnterior.id}" data-ir><span class="ic">${I.relogio}</span><span><b>O ciclo anterior</b><small>Guardado em ${dataLonga(estado.cicloAnterior.guardado_em)}</small></span>${I.seta}</a>` : ""}
     </div>`}`;
   // Ao redesenhar no meio da conversa, a página fica onde estava (sem voltar para o topo).
   const y = $("#msgs.en-msgs") ? window.scrollY : null;
