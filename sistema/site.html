@@ -263,7 +263,7 @@ footer a{color:var(--suave);text-decoration:none;margin-left:22px}
   section{padding:76px 0}
   .envolve{padding:0 20px}
   .nav-links{display:none}
-  .nav-acoes .entrar{display:none}
+  .nav-acoes{gap:16px}.nav-acoes .entrar{padding:8px 2px;font-size:15px;font-weight:600;color:var(--marinho)}
   .heroi-caixa{margin:0 10px;border-radius:30px;padding-top:48px}
   .heroi-grade{grid-template-columns:1fr;gap:0}
   .heroi h1{font-size:44px}
@@ -304,7 +304,8 @@ footer a{color:var(--suave);text-decoration:none;margin-left:22px}
 .aviso em{font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.14em;background:#22c58b;color:#0b3a2a;border-radius:999px;padding:3px 9px}
 .aviso svg{width:14px;height:14px}
 .aviso i{font-style:normal}.av-curto{display:none}
-@media (max-width:350px){.aviso span>svg{display:none}}
+.pl-curto{display:none}
+@media (max-width:350px){.aviso span>svg{display:none}.nav .marca b{font-size:18px}.nav-acoes{gap:12px}.btn.pilula{padding:10px 13px}}
 .aviso a{color:#fff;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .aviso-dir{gap:26px!important}
 .aviso .pill{border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:4px 14px}
@@ -385,6 +386,7 @@ footer a{color:var(--suave);text-decoration:none;margin-left:22px}
   .aviso .aviso-dir{display:none}.aviso span{font-size:12px;white-space:nowrap}.av-longo{display:none}.av-curto{display:inline}
   .nav .envolve{height:72px}.marca b{font-size:21px}.marca small{display:none}
   .btn.pilula{padding:11px 16px;font-size:14px}
+  .marca img{width:36px;height:36px}.nav-acoes{gap:16px}.nav-acoes .entrar{font-size:15px;font-weight:600;color:var(--marinho)}.pl-longo{display:none}.pl-curto{display:inline}
   .heroi-caixa{padding:44px 0 34px}
   .heroi-grade{grid-template-columns:1fr}
   .heroi-texto{padding-left:0}
@@ -626,7 +628,7 @@ footer a{color:var(--suave);text-decoration:none;margin-left:22px}
 <nav class="nav"><div class="envolve">
   <a class="marca" href="/"><img src="/img/cloone-indigo.svg" alt=""><span><b>Cloone</b><small>A excelência merece ser replicada.</small></span></a>
   <div class="nav-links"><a href="#como">Como funciona</a><a href="#time">O Rebanho</a><a href="#noventa">Os 90 dias</a><a href="#conta">Faça a conta</a><a href="#planos">Planos</a><a href="#perguntas">Perguntas</a></div>
-  <div class="nav-acoes"><a class="entrar" href="/entrar">Acessar</a><a class="btn pilula" href="{{CONTATO}}">Falar com Vendas</a></div>
+  <div class="nav-acoes"><a class="entrar" href="/entrar">Acessar</a><a class="btn pilula" href="{{CONTATO}}"><span class="pl-longo">Falar com Vendas</span><span class="pl-curto">Contato</span></a></div>
 </div></nav>
 
 <!-- HERÓI -->
