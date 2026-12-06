@@ -1261,11 +1261,14 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .adm-custo.alto{color:#fff;background:var(--vermelho);border-radius:8px;padding:2px 8px}
 
 /* Loja: atalho na lateral, logo abaixo da última ovelha, e a vitrine */
-.nav a.nav-loja{margin-top:6px;background:linear-gradient(135deg,#f6f4ff,#ece8ff);color:var(--indigo);box-shadow:inset 0 0 0 1px var(--lavanda-2)}
+.nav a.nav-loja{gap:14px;padding:16px 16px;border-radius:16px;font-size:15px;font-weight:600;white-space:normal;background:linear-gradient(135deg,#f6f4ff,#e6e1ff);color:var(--indigo);box-shadow:inset 0 0 0 1px var(--lavanda-2),0 6px 18px -10px rgba(59,31,217,.45)}
 .nav a.nav-loja:hover{background:var(--lavanda-2);color:var(--indigo-2)}
-.nav a.nav-loja small{display:block;font-size:11px;font-weight:400;color:var(--lilas)}
+.nav a.nav-loja small{display:block;font-size:12px;font-weight:400;color:var(--lilas);margin-top:2px}
+.nav a.nav-loja .ico{width:40px;height:40px;border-radius:12px;background:#fff;box-shadow:0 2px 6px -2px rgba(59,31,217,.25)}
+.nav a.nav-loja .ico svg{width:20px;height:20px}
 .nav a.nav-loja>span:last-child{line-height:1.2}
-.recolhida .nav a.nav-loja{box-shadow:none}
+.recolhida .nav a.nav-loja{box-shadow:none;padding:8px;background:none}
+.recolhida .nav a.nav-loja .ico{width:20px;height:20px;background:none;box-shadow:none}
 .lj-filtros{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
 .lj-f{border:0;border-radius:999px;padding:8px 16px;background:#fff;color:var(--suave);font:inherit;font-weight:600;font-size:14px;box-shadow:inset 0 0 0 1px var(--linha);cursor:pointer}
 .lj-f:hover{color:var(--marinho);box-shadow:inset 0 0 0 1px var(--lilas)}
@@ -1286,7 +1289,7 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .lj-pe .btn{margin-left:auto}
 @media (min-width:900px){.lj-prod.destaque{grid-column:span 2;flex-direction:row}.lj-prod.destaque .lj-capa{aspect-ratio:auto;width:46%;flex:none}.lj-prod.destaque .lj-info{padding:28px}.lj-prod.destaque h3{font-size:24px}}
 .lateral .jor{flex:0 1 auto}
-.nav-loja-box + .nav-titulo{margin-top:auto}
+.nav-loja-box{flex:1 0 auto;justify-content:center;padding:14px 0}
 .lj-bts{display:flex;gap:8px;width:100%}
 .lj-bts .btn{flex:1;justify-content:center;margin:0;min-width:0;padding-left:10px;padding-right:10px}
 .lj-preco small{display:block;font-size:11.5px;font-weight:500;color:var(--lilas);margin-top:1px}
