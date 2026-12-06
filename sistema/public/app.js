@@ -5,7 +5,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // Texto escrito pela IA nas conversas: **negrito** vira negrito de verdade; # de título e ** soltos somem.
-const textoIA = (t) => esc(String(t ?? "").replace(/^#+\s*/gm, "")).replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>").replace(/\*\*/g, "");
+const textoIA = (t) => esc(String(t ?? "").replace(/^#+\s*/gm, "").replace(/^[-*]\s+/gm, "• ")).replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>").replace(/\*\*/g, "");
 
 const estado = { eu: null, rebanho: null, recolhida: localStorage.getItem("recolhida") === "1", agentes: {} };
 
@@ -1519,7 +1519,7 @@ function escreveUltima(msgs) {
 }
 
 // O Shepherd escreve texto simples; se vier marcação (**negrito**), ela não aparece crua.
-const semMarcas = (t) => String(t).replace(/^#+\s*/gm, "").replace(/\*\*/g, "");
+const semMarcas = (t) => String(t).replace(/^#+\s*/gm, "").replace(/^[-*]\s+/gm, "• ").replace(/\*\*/g, "");
 
 function entrevista(E, { esperando = false, escreve = false } = {}) {
   const sh = ovelha("shepherd");
