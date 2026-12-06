@@ -978,6 +978,15 @@ details.caixa-cc p{margin:10px 0 0}
 .pl-ok{display:inline-flex;align-items:center;gap:6px;background:var(--verde-bg);color:var(--verde);font-weight:700;border-radius:999px;padding:8px 14px;font-size:14px}
 .pl-prog{display:inline-flex;align-items:center;gap:4px;background:#fff;color:var(--marinho);border-radius:999px;padding:8px 14px;font-size:14px;box-shadow:inset 0 0 0 1px rgba(33,28,99,.08)}
 .pl-prog b{color:var(--verde);font-weight:800}
+.pl-prog .pl-prog-atr{color:var(--vermelho);font-weight:700}
+/* A dica de cada ovelha na linha do tempo (plano aprovado). */
+.pl-tr{position:relative}
+.pl-tr[data-dica]::after{content:attr(data-dica);position:absolute;left:0;bottom:calc(100% + 6px);background:var(--marinho);color:#fff;font-size:12px;font-weight:600;padding:6px 10px;border-radius:8px;white-space:nowrap;opacity:0;transform:translateY(4px);transition:.15s;pointer-events:none;z-index:5}
+.pl-tr[data-dica]:hover::after{opacity:1;transform:none}
+.pl-tr:last-child[data-dica]::after{left:auto;right:0}
+.pl-fase summary [data-conta],.pl-fase summary [data-ok]{color:inherit;font-size:inherit;margin:0}
+.pl-fase summary .pl-fase-ok{display:inline-flex;align-items:center;gap:4px;margin-left:10px;padding:2px 9px;border-radius:999px;background:var(--verde-bg);color:var(--verde);font-size:12px;font-weight:700;vertical-align:middle}
+.pl-fase summary .pl-fase-ok small{font-weight:600;color:var(--verde)!important;opacity:.85;font-size:12px!important;margin:0!important;display:inline!important}
 .pl-linha{display:flex;gap:6px;margin-top:24px}
 .pl-tr{min-width:0;display:flex;flex-direction:column;gap:2px}
 .pl-tr i{display:block;height:10px;border-radius:999px;background:var(--c);opacity:.35;margin-bottom:6px}

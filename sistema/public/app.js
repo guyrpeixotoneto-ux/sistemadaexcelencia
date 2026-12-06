@@ -1481,22 +1481,40 @@ function ligaAcoes(raiz = document, aoMudar = null) {
 
 // O progresso do plano. O número vai num selo ao lado do "Aprovado"; o andamento de cada ovelha
 // enche o trecho dela na linha do tempo (não há uma segunda barra competindo com a linha).
+// atrasadas: as que passaram do prazo e ainda não foram feitas.
 const contaAcoes = (semanas) => {
   const todas = semanas.flatMap((s) => s.acoes), feitas = todas.filter((a) => a.estado === "feito").length;
-  return { feitas, total: todas.length, pct: todas.length ? Math.round((feitas / todas.length) * 100) : 0 };
+  const atrasadas = todas.filter((a) => a.atrasada && a.estado !== "feito").length;
+  return { feitas, atrasadas, total: todas.length, pct: todas.length ? Math.round((feitas / todas.length) * 100) : 0 };
 };
 const semanasDaFase = (S, f) => S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
+const nAtrasadas = (n) => `${n} ${n === 1 ? "atrasada" : "atrasadas"}`;
 function seloProgresso(S) {
-  const { feitas, total, pct } = contaAcoes(S.semanas);
-  return `<span class="pl-prog" id="pl-prog" title="Ações do plano marcadas como feitas"><b>${pct}%</b> · ${feitas} de ${total} ${total === 1 ? "feita" : "feitas"}</span>`;
+  const { feitas, atrasadas, total, pct } = contaAcoes(S.semanas);
+  return `<span class="pl-prog" id="pl-prog" title="Ações do plano marcadas como feitas"><b>${pct}%</b> · ${feitas} de ${total} ${total === 1 ? "feita" : "feitas"}${atrasadas ? ` · <span class="pl-prog-atr">${nAtrasadas(atrasadas)}</span>` : ""}</span>`;
 }
-// Atualiza o selo e o preenchimento de cada ovelha, sem redesenhar a tela.
+// O que a fase de uma ovelha mostra do andamento: no cabeçalho dela, no selo de "ações feitas" e na
+// dica da linha do tempo. Antes de aprovar, só quantas ações ela tem.
+function andamentoFase(P, f) {
+  const c = contaAcoes(semanasDaFase(P.plano, f)), nome = ovelha(f.ovelha).nome;
+  if (P.estado !== "aprovado") return { c, conta: `${c.total} ${c.total === 1 ? "ação" : "ações"}`, ok: "", dica: "" };
+  const conta = `${c.feitas} de ${c.total} ${c.total === 1 ? "feita" : "feitas"}${c.atrasadas ? ` · <span class="pl-atr">${nAtrasadas(c.atrasadas)}</span>` : ""}`;
+  // Ações feitas não querem dizer que a ovelha pegou: a próxima só entra com duas semanas seguidas com prova.
+  const ok = c.total && c.feitas === c.total ? `<span class="pl-fase-ok" title="A próxima ovelha entra quando houver duas semanas seguidas com prova.">${I.check} ações feitas · <small>falta a prova</small></span>` : "";
+  const dica = !c.total ? `${nome}: sem ações` : c.feitas === 0 && !c.atrasadas && P.semana_atual < f.de ? `${nome}: ainda não começou`
+    : `${nome}: ${c.feitas} de ${c.total} ${c.total === 1 ? "feita" : "feitas"}${c.atrasadas ? ` · ${nAtrasadas(c.atrasadas)}` : ""}`;
+  return { c, conta, ok, dica };
+}
+// Atualiza o selo e o andamento de cada ovelha, sem redesenhar a tela.
 function atualizaProgresso(P) {
   const selo = $("#pl-prog");
   if (selo) selo.outerHTML = seloProgresso(P.plano);
   P.fases.forEach((f) => {
-    const enche = $(`.pl-tr[data-fase="${f.ovelha}"] em`);
-    if (enche) enche.style.width = `${contaAcoes(semanasDaFase(P.plano, f)).pct}%`;
+    const a = andamentoFase(P, f), tr = $(`.pl-tr[data-fase="${f.ovelha}"]`);
+    if (tr) { tr.dataset.dica = a.dica; const em = $("em", tr); if (em) em.style.width = `${a.c.pct}%`; }
+    const conta = $(`[data-conta="${f.ovelha}"]`), ok = $(`[data-ok="${f.ovelha}"]`);
+    if (conta) conta.innerHTML = a.conta;
+    if (ok) ok.innerHTML = a.ok;
   });
 }
 const semanasDe = (f) => (f.de === f.ate ? `Semana ${f.de}` : f.ate === f.de + 1 ? `Semanas ${f.de} e ${f.ate}` : `Semanas ${f.de} a ${f.ate}`);
@@ -1518,10 +1536,9 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
     </article>`;
   const fase = (f) => {
     const t = ovelha(f.ovelha), sems = S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
-    const n = sems.reduce((x, s) => x + s.acoes.length, 0);
-    const atr = sems.reduce((x, s) => x + s.acoes.filter((a) => a.atrasada).length, 0);
+    const and = andamentoFase(P, f);
     return `<details class="pl-fase" style="--c:${t.cor};--t:${t.tom}" ${f === faseAtual ? "open" : ""}>
-      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}</b><small>${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br} · ${n} ${n === 1 ? "ação" : "ações"}${atr && P.estado === "aprovado" ? ` · <span class="pl-atr">${atr} ${atr === 1 ? "atrasada" : "atrasadas"}</span>` : ""}</small>${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
+      <summary>${avatarDe(f.ovelha)}<div><b>${esc(f.nome)} · ${esc(f.engrenagem)}<span data-ok="${f.ovelha}">${and.ok}</span></b><small>${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br} · <span data-conta="${f.ovelha}">${and.conta}</span></small>${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}${f.objetivo ? `<span>${esc(f.objetivo)}</span>` : ""}</div><i class="pl-seta">${I.baixo}</i></summary>
       <div class="pl-sems">${sems.map(semana).join("")}</div>
       ${f.acompanha ? `<p class="pl-pega"><b>Depois, a ${esc(f.nome)} segue conferindo:</b> ${esc(f.acompanha)}</p>` : ""}
       ${f.pega_quando ? `<p class="pl-pega"><b>Quando a ${esc(f.nome)} pegou:</b> ${esc(f.pega_quando)}</p>` : ""}
@@ -1529,8 +1546,8 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   };
   const linha = `<div class="pl-linha${P.estado === "aprovado" ? " com-prog" : ""}">${P.fases.map((f) => {
       const t = ovelha(f.ovelha), agora = f === faseAtual && atual >= 1;
-      const enche = P.estado === "aprovado" ? `<em style="width:${contaAcoes(semanasDaFase(S, f)).pct}%"></em>` : "";
-      return `<div class="pl-tr ${agora ? "agora" : ""}" data-fase="${f.ovelha}" style="--c:${t.cor};--t:${t.tom};flex:${f.ate - f.de + 1}"><i>${enche}</i><b>${esc(f.nome)}</b><small>${f.inicio_br}</small></div>`;
+      const and = andamentoFase(P, f), enche = P.estado === "aprovado" ? `<em style="width:${and.c.pct}%"></em>` : "";
+      return `<div class="pl-tr ${agora ? "agora" : ""}" data-fase="${f.ovelha}"${and.dica ? ` data-dica="${esc(and.dica)}"` : ""} style="--c:${t.cor};--t:${t.tom};flex:${f.ate - f.de + 1}"><i>${enche}</i><b>${esc(f.nome)}</b><small>${f.inicio_br}</small></div>`;
     }).join("")}</div>`;
   // A mensagem nova do Shepherd aparece sendo escrita, como numa conversa: a resposta a um ajuste
   // e, na primeira vez que o plano aparece neste navegador, a abertura dele.
