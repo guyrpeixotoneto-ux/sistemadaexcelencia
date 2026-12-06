@@ -378,7 +378,7 @@ async function conferenciaDoFoco(licencaId, rodada, perguntas, r) {
   const evolucao = ind ? evolucaoDe(ind.nome, historico, dir, ind.meta || pf.foco.numero.meta) : null;
   // Há quantas rodadas seguidas (até esta) o número não é medido.
   let semMedida = 0;
-  for (let k = historico.length - 1; k >= 0 && historico[k].valor == null && !historico[k].base; k--) semMedida++;
+  for (let k = historico.length - 1; k >= 0 && historico[k].valor == null && !historico[k].base && !historico[k].sem_confirmar; k--) semMedida++;
   return { ...lf, leitura: { ...leitura, evolucao, historico, recomendacao: recomendacaoDoFoco(leitura, evolucao, { critico: !!ind?.critico, semMedida }) } };
 }
 const ACAO_MD = { firmar: "firmar o mesmo foco mais uma semana", ajustar: "manter o número e atacar outra causa", menor: "fazer um foco menor, só o primeiro passo",
@@ -632,7 +632,10 @@ const ARVORE_PRESA_MS = 4 * 60e3; // montando há mais que isso: deu errado no m
 // Monta a árvore e guarda na rodada. Nunca lança: se não der, a rodada guarda o erro e o dono pede de novo.
 export async function preparaArvore({ C, licenca, rodadaId, cerebroMd }) {
   const gasto = { entrada: 0, saida: 0 };
-  await q("UPDATE rodadas SET arvore = $2 WHERE id = $1", [rodadaId, JSON.stringify({ estado: "preparando", em: new Date().toISOString() })]);
+  // Se o dono escolheu o foco enquanto o pedido chegava, não remonta. Os focos que ele escreveu ficam.
+  const { rows: ok } = await q(`UPDATE rodadas SET arvore = $2::jsonb || jsonb_build_object('livres', COALESCE(arvore->'livres', '[]'::jsonb))
+    WHERE id = $1 AND jsonb_typeof(arvore->'escolha') IS DISTINCT FROM 'object' RETURNING id`, [rodadaId, JSON.stringify({ estado: "preparando", em: new Date().toISOString() })]);
+  if (!ok.length) return;
   try {
     const m = await materialDaArvore({ C, licenca, rodadaId, cerebroMd });
     const vistas = m.decisoes_vistas;
@@ -650,10 +653,10 @@ export async function preparaArvore({ C, licenca, rodadaId, cerebroMd }) {
     for (const id of Object.keys(a.focos)) a.focos[id] = soDoTime(a.focos[id], m.ativas);
     a = montaQ0(a, m.conf);
     // Uma montagem atrasada (duas ao mesmo tempo) não apaga o foco que o dono já escolheu na outra.
-    await q(`UPDATE rodadas SET arvore = $2 WHERE id = $1 AND jsonb_typeof(arvore->'escolha') IS DISTINCT FROM 'object'`, [rodadaId, JSON.stringify({ estado: "pronta", em: new Date().toISOString(), ...a, livres: [], escolha: null, decisoes_vistas: vistas })]);
+    await q(`UPDATE rodadas SET arvore = $2::jsonb || jsonb_build_object('livres', COALESCE(arvore->'livres', '[]'::jsonb)) WHERE id = $1 AND jsonb_typeof(arvore->'escolha') IS DISTINCT FROM 'object'`, [rodadaId, JSON.stringify({ estado: "pronta", em: new Date().toISOString(), ...a, escolha: null, decisoes_vistas: vistas })]);
   } catch (err) {
     console.error("rodada: árvore", err?.status || "", err?.message);
-    await q(`UPDATE rodadas SET arvore = $2 WHERE id = $1 AND jsonb_typeof(arvore->'escolha') IS DISTINCT FROM 'object'`, [rodadaId, JSON.stringify({ estado: "erro", em: new Date().toISOString() })]).catch(() => {});
+    await q(`UPDATE rodadas SET arvore = $2::jsonb || jsonb_build_object('livres', COALESCE(arvore->'livres', '[]'::jsonb)) WHERE id = $1 AND jsonb_typeof(arvore->'escolha') IS DISTINCT FROM 'object'`, [rodadaId, JSON.stringify({ estado: "erro", em: new Date().toISOString() })]).catch(() => {});
   }
   await somaTokens(rodadaId, gasto).catch(() => {});
 }
@@ -1067,6 +1070,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     const r = await rodadaFechada(req.licenca.id);
     if (r?.arvore?.estado !== "pronta") return res.status(409).json({ erro: "A árvore desta semana ainda não está pronta." });
     const id = String(req.body?.id || "");
+    if (id && arvoreDesatualizada(r)) return res.status(409).json({ erro: "Você mudou uma decisão do resumo: o Shepherd vai refazer as perguntas com ela." });
     if (!id) {
       await q("UPDATE rodadas SET prioridade = NULL, arvore = jsonb_set(arvore, '{escolha}', 'null'::jsonb) WHERE id = $1", [r.id]);
       return res.json({ ok: true, escolha: null });
