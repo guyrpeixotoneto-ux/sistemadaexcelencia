@@ -243,7 +243,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS usos, extras, ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS passagens, usos, extras, ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -917,6 +917,16 @@ comBanco("API", () => {
         const sys = b.system[0].text, msg = b.messages.at(-1).content;
         let texto;
         if (/SUA SUGESTÃO/.test(sys)) texto = "```json\n{\"sugestoes\":[]}\n```";
+        else if (/PASSAGEM DE OVELHA/.test(sys)) {
+          // 1ª resposta: uma pergunta para a Mimosa. Depois: encerra, esperando (com a semana 6 de reforço) ou seguindo.
+          const donos = b.messages.filter((m) => m.role === "user").length - 1;
+          const esperou = /decidiu ficar mais uma semana/.test(sys);
+          texto = donos === 1 && !esperou
+            ? "Entendi: o fechamento ainda depende de você. Quem participa da reunião de segunda?\n\n```json\n" + JSON.stringify({ campos: { reuniao_quem: "Eu, o Paulo e a Bia" }, fim: false, recomenda: null, plano: null }) + "\n```"
+            : esperou
+              ? "Agora pegou. Recomendo seguir com a Mimosa.\n\n```json\n" + JSON.stringify({ campos: {}, fim: true, recomenda: "seguir", plano: null }) + "\n```"
+              : "Ainda não pegou. Recomendo ficar mais uma semana com a Aurora.\n\n```json\n" + JSON.stringify({ campos: {}, fim: true, recomenda: "esperar", plano: { semanas: [{ semana: 6, foco: "Reforço da rotina", acoes: [{ ovelha: "Aurora", texto: "Reforçar o fechamento do dia", quem: "Paulo", ate: "até sexta", prova: "foto" }] }] } }) + "\n```";
+        }
         else if (/RODADA DA SEMANA/.test(sys)) {
           const shep = /Você fecha a rodada/.test(msg);
           const painel = { manchete: "A rotina andou; falta o cliente", decisoes: [{ pergunta: "A Clara pode entrar já?", porque: "As ações dela estão no plano", opcoes: ["Sim", "Ainda não", "Outra data…", "sobra"] }, { pergunta: "" }], andou: { curto: "Notas no dia", detalhe: "3 de 3" }, travou: null, nao_pode_falhar: { curto: "" } };
@@ -1096,6 +1106,55 @@ comBanco("API", () => {
       assert.equal((await chama("e", "GET", "/api/rodada")).corpo.decisoes[0].resposta, "Outra data: em fevereiro");
       assert.equal((await chama("m", "POST", "/api/rodada/decisao", { i: 0, resposta: "x" })).status, 409);
       assert.equal((await chama("anon", "GET", "/api/plano")).status, 401);
+
+      // A passagem: na semana 6 do plano, a Mimosa (semanas 3 e 4) ainda não entrou. Antes, o Shepherd conversa.
+      let G = (await chama("e", "GET", "/api/passagem")).corpo;
+      assert.equal(G.devida, true);
+      assert.equal(G.ovelha.slug, "mimosa-equipe");
+      assert.equal(G.anterior.nome, "Aurora");
+      assert.equal(G.mensagens.length, 1);
+      assert.match(G.mensagens[0].texto, /é a vez da Mimosa/);
+      assert.match(G.mensagens[0].texto, /como foram essas semanas com a Aurora\?/);
+      assert.equal(G.fim, false);
+      assert.equal((await chama("e", "POST", "/api/passagem/decidir", { decisao: "talvez" })).status, 400);
+      assert.equal((await chama("e", "POST", "/api/passagem", { texto: " " })).status, 400);
+      pedidos.length = 0;
+      G = (await chama("e", "POST", "/api/passagem", { texto: "O fechamento ainda depende de mim" })).corpo;
+      assert.equal(G.mensagens.length, 3);
+      assert.equal(G.fim, false);
+      // O Shepherd lê o que a Aurora fez e o que o plano pede agora; o que o dono contou vai para o Marco Zero.
+      assert.match(pedidos[0].system[1].text, /## A parte da Aurora no plano \(até a semana passada\)\n- Semana 1: Combinar a rotina[\s\S]*- Semana 5: ação 5\.2[^\n]*FEITO\nResumo: 1 de 7 feitas/);
+      assert.match(pedidos[0].system[1].text, /## O que o plano pede agora \(a partir da semana 6, a de hoje\)/);
+      assert.equal((await chama("e", "GET", "/api/motor")).corpo.marco.dados.reuniao_quem, "Eu, o Paulo e a Bia");
+      G = (await chama("e", "POST", "/api/passagem", { texto: "Não sei." })).corpo;
+      assert.equal(G.fim, true);
+      assert.equal(G.recomenda, "esperar");
+      assert.equal(G.muda_plano, true);
+      assert.equal((await chama("e", "POST", "/api/passagem", { texto: "mais" })).status, 409);
+      // Esperar: a Mimosa não entra, a semana 6 vira o reforço da Aurora, e a conversa sai desta semana.
+      const dec = (await chama("e", "POST", "/api/passagem/decidir", { decisao: "esperar" })).corpo;
+      assert.equal(dec.plano_mudou, true);
+      assert.equal((await chama("e", "GET", "/api/passagem")).corpo.devida, false);
+      P = (await chama("e", "GET", "/api/plano")).corpo;
+      assert.equal(P.plano.semanas[5].acoes[0].texto, "Reforçar o fechamento do dia");
+      assert.equal(P.plano.semanas[5].acoes[0].ovelha, "aurora-rotina");
+      assert.equal(P.plano.semanas[6].acoes[0].texto, "ação 7.1");
+      const ativa = async (slug) => (await pool.query("SELECT 1 FROM ativacoes a JOIN licencas l ON l.id = a.licenca_id WHERE l.email = 'entrevista@teste.com' AND a.agente = $1", [slug])).rows.length > 0;
+      assert.equal(await ativa("mimosa-equipe"), false);
+      // Na semana seguinte, a conversa volta, lembrando que esperaram. Agora pegou: seguir.
+      await pool.query("UPDATE passagens SET semana = semana - 7");
+      G = (await chama("e", "GET", "/api/passagem")).corpo;
+      assert.equal(G.esperou, 1);
+      assert.match(G.mensagens[0].texto, /decidimos ficar mais uma semana com a Aurora|decidiu ficar mais uma semana|a gente decidiu ficar mais uma semana com a Aurora/);
+      G = (await chama("e", "POST", "/api/passagem", { texto: "Agora roda sozinho" })).corpo;
+      assert.equal(G.recomenda, "seguir");
+      assert.equal((await chama("e", "POST", "/api/passagem/decidir", { decisao: "seguir" })).corpo.ovelha, "Mimosa");
+      assert.equal(await ativa("mimosa-equipe"), true);
+      // Com a Mimosa no time, a próxima troca é a da Clara (semana 5): já chegou, então a conversa seguinte abre.
+      G = (await chama("e", "GET", "/api/passagem")).corpo;
+      assert.equal(G.ovelha.slug, "clara-cliente");
+      assert.equal(G.anterior.nome, "Mimosa");
+      assert.equal((await chama("m", "GET", "/api/passagem")).corpo.devida, false);
     } finally {
       delete process.env.ANTHROPIC_API_KEY;
       delete process.env.ANTHROPIC_BASE_URL;
@@ -1123,7 +1182,7 @@ comBanco("API", () => {
     assert.equal(L.length, 1);
     assert.equal(L[0].empresa, "Operalog");
     assert.equal(L[0].plano.aprovado, true);
-    assert.deepEqual(L[0].time.sort(), ["aurora-rotina", "shepherd"]);
+    assert.deepEqual(L[0].time.sort(), ["aurora-rotina", "mimosa-equipe", "shepherd"]); // a Mimosa entrou na passagem (teste do plano)
     const c = (await chama("e", "GET", `/api/ciclos/${L[0].id}`)).corpo;
     assert.equal(c.dados.marco.dados.processo, "Lançar as notas do dia");
     assert.equal(c.dados.plano.dados.semanas.length, 13);

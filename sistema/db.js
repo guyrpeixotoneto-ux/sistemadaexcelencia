@@ -189,6 +189,23 @@ export async function criaSchema() {
     );
     -- O que o dono marcou como feito em cada ação do plano: { "s1a2": { "estado", "em", "texto" } }.
     ALTER TABLE planos ADD COLUMN IF NOT EXISTS marcas JSONB NOT NULL DEFAULT '{}'::jsonb;
+    -- A passagem de uma ovelha para a próxima: a conversa com o Shepherd a cada troca (uma por semana).
+    CREATE TABLE IF NOT EXISTS passagens (
+      id          SERIAL PRIMARY KEY,
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      ovelha      TEXT NOT NULL,
+      semana      DATE NOT NULL,
+      estado      TEXT NOT NULL DEFAULT 'aberta' CHECK (estado IN ('aberta','seguiu','esperou')),
+      mensagens   JSONB NOT NULL DEFAULT '[]'::jsonb,
+      fim         BOOLEAN NOT NULL DEFAULT FALSE,
+      recomenda   TEXT,
+      proposta    JSONB,
+      tokens_entrada INTEGER NOT NULL DEFAULT 0,
+      tokens_saida   INTEGER NOT NULL DEFAULT 0,
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      fechada_em  TIMESTAMPTZ,
+      UNIQUE (licenca_id, ovelha, semana)
+    );
     -- Os ciclos anteriores: o que o dono fez antes de Recomeçar (cérebro, Marco Zero, entrevista, plano, rodadas).
     CREATE TABLE IF NOT EXISTS ciclos (
       id          SERIAL PRIMARY KEY,

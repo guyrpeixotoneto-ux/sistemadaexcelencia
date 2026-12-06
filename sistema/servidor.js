@@ -22,6 +22,7 @@ import { timingSafeEqual } from "node:crypto";
 import { rotasDoMotor, ovelhaAtiva, mandaLembretes, marcoMd, contextoDaConversa } from "./motor.js";
 import { rotasDaEntrevista } from "./entrevista.js";
 import { rotasDoPlano } from "./plano.js";
+import { rotasDaPassagem, passagemDevida } from "./passagem.js";
 import { rotasDosCiclos } from "./ciclos.js";
 import { rotasDoSite } from "./site.js";
 import { jornadaDe, funil } from "./jornada.js";
@@ -444,6 +445,9 @@ app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) =
     FROM licencas l ORDER BY l.criado_em DESC`);
   for (const l of rows) {
     l.jornada = jornadaDe(l);
+    // Parado na troca de ovelha: a conversa com o Shepherd está pendente há uma semana ou mais.
+    const pg = l.ativa && l.plano === "aprovado" ? await passagemDevida(l.id) : null;
+    if (pg && pg.dias >= 7 && !l.jornada.parado) l.jornada.parado = `Parado na troca para a ${C.agentes.find((a) => a.slug === pg.proxima)?.nome} há ${pg.dias} dias`;
     l.franquia = await franquia({ id: l.id, plano: l.assinatura, admin: false });
     l.custo_mes = await custoDoMes(l.id);
     const preco = planoDe({ plano: l.assinatura }).preco;
@@ -611,6 +615,7 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
 // ---------- O Motor no portal (Começar, o time, a rodada, as pesquisas) ----------
 rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, portalDe });
 const plano = rotasDoPlano(app, { C, assincrono, leCerebro, cerebroMd, portalDe });
+rotasDaPassagem(app, { C, assincrono, leCerebro, cerebroMd });
 rotasDaEntrevista(app, { assincrono, aoTerminar: (licenca, req) => plano.comeca(licenca, portalDe(req)) });
 rotasDosCiclos(app, { assincrono });
 

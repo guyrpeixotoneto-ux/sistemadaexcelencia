@@ -6,7 +6,7 @@ import { pool, q } from "./db.js";
 import { exige, exigeAdmin, limita } from "./auth.js";
 
 // O que é do ciclo (e volta a zero). A ordem importa por causa das chaves.
-const DO_CICLO = ["planos", "entrevistas", "lembretes", "entregas", "rodadas", "ativacoes", "marco_zero", "cerebros"];
+const DO_CICLO = ["passagens", "planos", "entrevistas", "lembretes", "entregas", "rodadas", "ativacoes", "marco_zero", "cerebros"];
 
 // A foto do ciclo, lida dentro da mesma transação que apaga.
 async function fotoDoCiclo(c, id) {

@@ -80,9 +80,9 @@ const abertura = (licenca, cerebro) => {
   const emp = tem(cerebro.empresa) ? cerebro.empresa.trim() : "";
   return `Oi${nome ? ", " + nome : ""}! Eu sou o Shepherd. Vou te fazer umas perguntas para entender ${emp ? "a " + emp : "a sua empresa"} e, com isso, montar com você o caminho até a excelência.
 
-Leva uns 10 minutos. Responda do jeito que vier, escrevendo ou falando. Dá para parar e continuar depois.
+Leva poucos minutos: só o essencial. A cada duas semanas eu volto para conhecer melhor a empresa. Responda do jeito que vier, escrevendo ou falando. Dá para parar e continuar depois.
 
-Para começar: ${emp ? `o que a ${emp} faz? E quantas unidades vocês têm?` : "como a empresa se chama, e o que ela faz?"}`;
+Para começar: ${emp ? `o que a ${emp} faz?` : "como a empresa se chama, e o que ela faz?"}`;
 };
 
 function estadoPublico(cerebro, marco, mensagens) {
@@ -128,6 +128,15 @@ const salvaConversa = (licencaId, mensagens, entrada = 0, saida = 0) => q(
    ON CONFLICT (licenca_id) DO UPDATE SET mensagens = $2, tokens_entrada = entrevistas.tokens_entrada + $3,
      tokens_saida = entrevistas.tokens_saida + $4, atualizado_em = now()`,
   [licencaId, JSON.stringify(mensagens.slice(-MAX_MENSAGENS)), entrada, saida]);
+
+// Guarda no cérebro e no Marco Zero o que o dono contou fora da entrevista (na passagem de ovelha).
+export async function guardaCampos(licenca, campos) {
+  const { cerebro, marco } = await leTudo(licenca);
+  const { cer, mz } = separaCampos(campos);
+  if (Object.keys(cer).length) await salvaCerebro(licenca.id, { ...cerebro, ...cer });
+  if (Object.keys(mz).length) await salvaMarco(licenca.id, { ...marco.dados, ...mz }, false);
+  return Object.keys(cer).length + Object.keys(mz).length;
+}
 
 export function rotasDaEntrevista(app, { assincrono, aoTerminar }) {
   app.get("/api/entrevista", exige, assincrono(async (req, res) => {

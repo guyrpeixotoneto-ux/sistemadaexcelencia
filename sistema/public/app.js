@@ -1745,9 +1745,93 @@ async function telaRodada() {
   if (!estado.motor.marco.feito) return ir("/comecar", true);
   const R = await api("/api/rodada");
   if (R.sem_plano) return rodadaSemPlano(R);
-  if (R.estado === "processando") return rodadaPreparando(R);
-  if (R.estado === "fechada") return rodadaFechada(R);
-  rodadaAberta(R);
+  // Semana de troca de ovelha: o primeiro passo é a conversa com o Shepherd.
+  const Pg = R.ia ? await api("/api/passagem").catch(() => null) : null;
+  if (Pg?.devida && !estado.pulouPassagem) return passagem(Pg);
+  if (R.estado === "processando") rodadaPreparando(R);
+  else if (R.estado === "fechada") rodadaFechada(R);
+  else rodadaAberta(R);
+  if (Pg?.devida) avisoPassagem(Pg);
+}
+
+// ---------- A passagem: o Shepherd conversa antes de a próxima ovelha entrar ----------
+// Pulou a conversa? A rodada mostra um lembrete no topo, para voltar a ela.
+function avisoPassagem(Pg) {
+  const h = $("main .heroi");
+  if (!h || $("#pg-aviso")) return;
+  const t = ovelha(Pg.ovelha.slug);
+  h.insertAdjacentHTML("afterend", `<div class="cartao pg-aviso" id="pg-aviso" style="--c:${t.cor};--t:${t.tom}">${avatarDe("shepherd")}
+    <div><b>Falta a conversa com o Shepherd para a ${esc(Pg.ovelha.nome)} entrar.</b><span>Umas 3 a 5 perguntas, uns 3 minutos. Enquanto isso, as ovelhas que já estão no time seguem com você.</span></div>
+    <button class="btn peq" type="button" id="pg-volta">Conversar agora ${I.seta}</button></div>`);
+  $("#pg-volta").onclick = () => { estado.pulouPassagem = false; window.scrollTo(0, 0); passagem(Pg); };
+}
+
+function passagem(Pg, { esperando = false, escreve = false } = {}) {
+  const sh = ovelha("shepherd"), A = ovelha(Pg.anterior.slug), B = ovelha(Pg.ovelha.slug);
+  const ult = Pg.mensagens.length - 1;
+  const bolha = (m, i) => m.papel === "dono"
+    ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}</div></div>`
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${escreve && !esperando && i === ult ? `<span class="tx" data-texto="${esc(m.texto)}" data-rapido></span>` : textoIA(m.texto)}</div></div>`;
+  const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "";
+  const n = Pg.numeros || { feitas: 0, total: 0 };
+  const lado = `<div class="cartao pg-troca">
+      <span class="kick">A troca desta semana</span>
+      <div class="pg-par"><span class="pg-ov" style="--c:${A.cor};--t:${A.tom}">${avatarDe(Pg.anterior.slug)}<b>${esc(Pg.anterior.nome)}</b><small>${esc(Pg.anterior.engrenagem)}</small></span>
+        <span class="pg-seta">${I.seta}</span>
+        <span class="pg-ov" style="--c:${B.cor};--t:${B.tom}">${avatarDe(Pg.ovelha.slug)}<b>${esc(Pg.ovelha.nome)}</b><small>${esc(Pg.ovelha.engrenagem)}</small></span></div>
+      ${n.total ? `<div class="pg-num"><b>${n.feitas} de ${n.total}</b> ações da ${esc(Pg.anterior.nome)} feitas${n.atrasadas ? ` · <span class="pl-atr">${n.atrasadas} atrasada${n.atrasadas > 1 ? "s" : ""}</span>` : ""}</div>` : ""}
+      <p>O Shepherd confere se a parte da ${esc(Pg.anterior.nome)} pegou e pergunta o que a ${esc(Pg.ovelha.nome)} vai precisar saber. No fim, você decide se ela entra agora ou se fica mais uma semana com a ${esc(Pg.anterior.nome)}.</p>
+    </div>
+    <div class="en-atalhos"><button class="en-atalho" type="button" id="pg-pula"><span class="ic">${I.relogio}</span><span><b>Fazer a rodada primeiro</b><small>A conversa fica guardada para depois</small></span>${I.seta}</button></div>`;
+  const y = $("#msgs.pg-msgs") ? window.scrollY : null;
+  casca(`<section class="heroi rd-heroi pg-heroi"><div class="kick">Rodada da semana · antes de tudo</div>
+    <h1>A ${esc(Pg.ovelha.nome)} entra agora.<br><span>Antes, uma conversa com o Shepherd.</span></h1>
+    <p>${Pg.esperou ? `Na semana passada, vocês decidiram ficar mais uma semana com a ${esc(Pg.anterior.nome)}. O Shepherd confere de novo.` : `A cada troca de ovelha, o Shepherd para uns minutos com você: confere o que pegou e se aprofunda no que vem.`} Responda escrevendo ou falando; "não sei" também vale.</p></section>
+    <div class="rd-grade">
+      <div class="rd-chat"><div class="rd-msgs pg-msgs en-msgs" id="msgs">${Pg.mensagens.map(bolha).join("")}${digitando}</div><div class="rd-resp" id="resp"></div></div>
+      <div class="rd-lado">${lado}</div>
+    </div>`, "rodada");
+  const msgs = $("#msgs"), resp = $("#resp");
+  const fim = () => { if (y != null) { window.scrollTo(0, y); encaixaChat(); } msgs.scrollTop = msgs.scrollHeight; };
+  msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
+  $("#pg-pula").onclick = () => { estado.pulouPassagem = true; window.scrollTo(0, 0); telaRodada(); };
+  if (Pg.fim && !esperando) {
+    const seguir = `Seguir com a ${esc(Pg.ovelha.nome)}`, esperar = `Ficar mais uma semana com a ${esc(Pg.anterior.nome)}`;
+    const rec = Pg.recomenda;
+    const botao = (d, txt) => `<button class="btn ${rec === d ? "" : "sec"}" type="button" data-decide="${d}">${rec === d ? I.check + " " : ""}${txt}</button>`;
+    resp.innerHTML = `<div class="pg-decide"><div><b>A decisão é sua.</b><span>${rec ? `O Shepherd recomenda ${rec === "seguir" ? `seguir com a ${esc(Pg.ovelha.nome)}` : `ficar mais uma semana com a ${esc(Pg.anterior.nome)}`}${Pg.muda_plano ? ", e ajusta o plano junto" : ""}.` : "Escolha como seguir."}</span></div>
+      <div class="pg-botoes">${rec === "esperar" ? botao("esperar", esperar) + botao("seguir", seguir) : botao("seguir", seguir) + botao("esperar", esperar)}</div></div>`;
+    fim();
+    escreveUltima(msgs);
+    $$("[data-decide]", resp).forEach((b) => (b.onclick = async () => {
+      $$("[data-decide]", resp).forEach((x) => (x.disabled = true));
+      try {
+        const r = await api("/api/passagem/decidir", { method: "POST", body: { decisao: b.dataset.decide } });
+        await carregaRebanho(true);
+        aviso(r.decisao === "seguir" ? `A ${r.ovelha} entrou no time${r.plano_mudou ? ", e o plano foi ajustado" : ""}. Agora, a rodada da semana.` : `Combinado: mais uma semana com a ${r.anterior}${r.plano_mudou ? ". O plano desta semana foi ajustado" : ""}. Agora, a rodada da semana.`);
+        estado.pulouPassagem = false;
+        window.scrollTo(0, 0);
+        telaRodada();
+      } catch (e) { aviso(e.message); $$("[data-decide]", resp).forEach((x) => (x.disabled = false)); }
+    }));
+    return;
+  }
+  resp.innerHTML = `<form class="rd-texto"><textarea rows="2" maxlength="4000" placeholder="${window.SpeechRecognition || window.webkitSpeechRecognition ? "Escreva aqui, ou toque no microfone e fale" : "Escreva aqui"}" ${esperando ? "disabled" : ""}></textarea>
+      <div class="rd-linha"><button class="btn fantasma peq" type="button" id="pg-naosei" ${esperando ? "disabled" : ""}>Não sei</button><button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>`;
+  fim();
+  escreveUltima(msgs);
+  if (esperando) return;
+  const f = $("form", resp), ta = $("textarea", f);
+  if (matchMedia("(pointer: fine)").matches) ta.focus({ preventScroll: true });
+  ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer: fine)").matches) { e.preventDefault(); f.requestSubmit(); } };
+  const envia = async (texto) => {
+    Pg.mensagens.push({ papel: "dono", texto });
+    passagem(Pg, { esperando: true });
+    try { passagem(await api("/api/passagem", { method: "POST", body: { texto } }), { escreve: true }); }
+    catch (e) { aviso(e.message); Pg.mensagens.pop(); passagem(Pg); $("#resp textarea").value = texto; }
+  };
+  f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (!v) return aviso("Escreva ou fale a sua resposta."); envia(v); };
+  $("#pg-naosei").onclick = () => envia("Não sei.");
 }
 
 // Sem o Plano da Excelência aprovado, a rodada orienta a fazer o plano primeiro.
