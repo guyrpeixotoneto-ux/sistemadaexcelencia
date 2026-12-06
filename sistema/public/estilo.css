@@ -1287,3 +1287,5 @@ button.pl-bola:hover svg{color:var(--lilas)}
 @media (min-width:900px){.lj-prod.destaque{grid-column:span 2;flex-direction:row}.lj-prod.destaque .lj-capa{aspect-ratio:auto;width:46%;flex:none}.lj-prod.destaque .lj-info{padding:28px}.lj-prod.destaque h3{font-size:24px}}
 .lateral .jor{flex:0 1 auto}
 .nav-loja-box + .nav-titulo{margin-top:auto}
+.lj-bts{display:flex;gap:8px;width:100%}
+.lj-bts .btn{flex:1;justify-content:center;margin:0;min-width:0;padding-left:10px;padding-right:10px}

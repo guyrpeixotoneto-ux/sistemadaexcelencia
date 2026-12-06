@@ -1,5 +1,5 @@
 {
-  "_como_editar": "A vitrine da tela Loja (/loja). Cada produto: categoria (livros, ebooks, baralhos, cursos, mentorias, palestras ou eventos), titulo, descricao, preco (texto livre, ex.: 'R$ 59,90'; vazio esconde), imagem (caminho em public/, ex.: '/img/loja/livro.webp'; vazio mostra a capa padrão), link (a página do produto no site da loja; vazio mostra 'Em breve'), destaque (true põe o produto no topo, maior). Nas categorias com vendas: true (mentorias, palestras, eventos) o botão é 'Falar com vendas' e abre o mesmo contato do site (SITE_CONTATO), com uma mensagem sobre o produto; um link no produto passa na frente. Os produtos abaixo são exemplos: troque pelos reais. A categoria ebooks já mostra sozinha os materiais do Método (com as capas e o leitor de PDF); um e-book posto aqui aparece junto. Esses materiais já vêm com o sistema, por isso aparecem com o selo Incluído na assinatura.",
+  "_como_editar": "A vitrine da tela Loja (/loja). Cada produto: categoria (livros, ebooks, baralhos, cursos, mentorias, palestras ou eventos), titulo, descricao, preco (texto livre, ex.: 'R$ 59,90'; vazio esconde), imagem (caminho em public/, ex.: '/img/loja/livro.webp'; vazio mostra a capa padrão), pagina (a página do produto no site: botão 'Ver detalhes', ou 'Quero conhecer' quando não há compra), compra (o link direto do pagamento: botão 'Comprar'), destaque (true põe o produto no topo, maior). Sem pagina nem compra, o botão é 'Falar com vendas', com o contato do site (SITE_CONTATO). Em mentorias, palestras e eventos o botão é sempre 'Falar com vendas', com uma mensagem sobre o produto, a não ser que o produto tenha pagina ou compra. A categoria ebooks já mostra sozinha os materiais do Método (com as capas e o leitor de PDF), com o selo Incluído na assinatura; um e-book vendido à parte, posto aqui com preço e links, aparece junto. Os produtos abaixo são exemplos: troque pelos reais.",
   "categorias": [
     {
       "slug": "livros",
@@ -41,8 +41,9 @@
       "descricao": "Como construir uma empresa que funciona sem você. O livro que deu origem ao Método e ao rebanho.",
       "preco": "",
       "imagem": "",
-      "link": "",
-      "destaque": true
+      "destaque": true,
+      "pagina": "",
+      "compra": ""
     },
     {
       "categoria": "baralhos",
@@ -50,7 +51,8 @@
       "descricao": "Cartas para a reunião da semana com a equipe: uma pergunta por engrenagem do Motor.",
       "preco": "",
       "imagem": "",
-      "link": ""
+      "pagina": "",
+      "compra": ""
     },
     {
       "categoria": "cursos",
@@ -58,7 +60,8 @@
       "descricao": "As sete engrenagens em aulas curtas, com os modelos para aplicar na sua empresa.",
       "preco": "",
       "imagem": "",
-      "link": ""
+      "pagina": "",
+      "compra": ""
     },
     {
       "categoria": "mentorias",
@@ -66,7 +69,8 @@
       "descricao": "Encontros com um especialista para implantar o Motor de 90 dias com você.",
       "preco": "",
       "imagem": "",
-      "link": ""
+      "pagina": "",
+      "compra": ""
     },
     {
       "categoria": "palestras",
@@ -74,7 +78,8 @@
       "descricao": "Para a sua empresa ou evento: como fazer o negócio funcionar sem depender do dono.",
       "preco": "",
       "imagem": "",
-      "link": ""
+      "pagina": "",
+      "compra": ""
     },
     {
       "categoria": "eventos",
@@ -82,7 +87,8 @@
       "descricao": "Um dia com donos de empresa aplicando o Método, com a equipe do No Ritmo da Excelência.",
       "preco": "",
       "imagem": "",
-      "link": ""
+      "pagina": "",
+      "compra": ""
     }
   ]
 }
