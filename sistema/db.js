@@ -161,6 +161,11 @@ export async function criaSchema() {
     -- O resumo da semana em partes (manchete, decisões, sinais) e as respostas do dono às decisões.
     ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS painel JSONB;
     ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS decisoes JSONB NOT NULL DEFAULT '[]'::jsonb;
+    -- A Árvore de Decisão do fim da rodada: as perguntas e os focos que o Shepherd montou, e o foco que o dono escolheu.
+    -- O título do foco escolhido também vai para "prioridade", o campo de sempre.
+    ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS arvore JSONB;
+    ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS arvore_tokens_entrada INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS arvore_tokens_saida INTEGER NOT NULL DEFAULT 0;
     -- A entrevista do Shepherd (o Começar em conversa): as mensagens, na ordem.
     CREATE TABLE IF NOT EXISTS entrevistas (
       licenca_id  INTEGER PRIMARY KEY REFERENCES licencas(id) ON DELETE CASCADE,

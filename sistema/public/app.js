@@ -1874,13 +1874,15 @@ function rodadaSemPlano(R) {
 }
 
 // O plano desta semana, ao lado da rodada: as ações e a ovelha que acompanha cada uma.
-const cartaoPlanoDaSemana = (P) => {
+// Com o foco da semana escolhido na Árvore, ele aparece junto, com as ações dele.
+const cartaoPlanoDaSemana = (P, foco = null) => {
   const s = P?.agora;
   if (!s) return "";
   const antes = P.semana < 1;
   return `<div class="cartao rd-plano"><div class="ov-plano-cab"><span class="kick">${antes ? "O plano começa" : `Plano · semana ${P.semana} de ${P.total}`}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
     <h3>${antes ? `Semana 1 · ${s.inicio_br}` : "Esta semana"}${s.foco ? `: ${esc(s.foco)}` : ""}</h3>
-    <ul class="ov-plano-l">${s.acoes.map((a) => itemAcao({ ...a, prova: "" }, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul></div>`;
+    <ul class="ov-plano-l">${s.acoes.map((a) => itemAcao({ ...a, prova: "" }, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul>
+    ${foco ? `<div class="ar-noplano"><span class="kick">O foco da semana</span><b>${esc(foco.titulo)}</b>${acoesDoFoco(foco)}</div>` : ""}</div>`;
 };
 
 const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
@@ -2197,10 +2199,11 @@ function rodadaResumo(R, aberto = {}) {
     ${R.erro ? `<div class="alerta-rd"><div><b>Atenção</b><p>${esc(R.erro)}</p></div>${R.ia ? `<button class="btn peq" id="refaz">Tentar de novo</button>` : ""}</div>` : ""}
     <div class="rs-grade">
       <div class="rs-col">
+        ${cartaoDoFoco(R)}
         ${dec.length ? `<h2>Precisa de você <span class="rs-n">${falta}</span></h2>${dec.map(cartaoDec).join("")}
           ${!falta ? `<div class="cartao rs-pronto">${I.check}<div><b>Tudo decidido.</b><span>O Shepherd leva as suas respostas para as ovelhas na próxima rodada.</span></div></div>` : ""}`
           : `<h2>Precisa de você <span class="rs-n">0</span></h2><div class="cartao rs-pronto">${I.check}<div><b>Nada para decidir esta semana.</b><span>As ovelhas seguem o plano.</span></div></div>`}
-        ${cartaoPlanoDaSemana(R.plano)}
+        ${cartaoPlanoDaSemana(R.plano, R.arvore?.escolha?.foco)}
       </div>
       <div class="rs-col">
         ${sinais ? `<h2>A semana</h2><div class="cartao rs-sinais">${sinais}</div>` : ""}
@@ -2240,12 +2243,135 @@ function rodadaResumo(R, aberto = {}) {
     if ($("[data-muda]", c)) $("[data-muda]", c).onclick = () => responde(d.i, "");
   });
   $$("[data-sinal] .rs-ver").forEach((b) => (b.onclick = () => { const k = b.closest("[data-sinal]").dataset.sinal; aberto[k] = !aberto[k]; rodadaResumo(R, aberto); }));
+  if ($("#rs-foco")) $("#rs-foco").onclick = () => { window.scrollTo(0, 0); telaArvore(R); };
   $("#rs-tudo").onclick = () => { aberto.completo = !aberto.completo; $("#rs-completo").hidden = !aberto.completo; if (aberto.completo) $("#rs-completo").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
   if ($("#rs-ent")) $("#rs-ent").onclick = () => $("#rs-entregas").scrollIntoView({ behavior: "smooth", block: "start" });
   if ($("#refaz")) $("#refaz").onclick = async () => {
     try { await api("/api/rodada/refazer", { method: "POST", body: {} }); telaRodada(); }
     catch (e) { aviso(e.message); telaRodada(); }
   };
+}
+
+// ---------- A Árvore de Decisão: o último passo da rodada ----------
+// O Shepherd montou as perguntas no fechamento. O dono toca nas opções (ou escreve) até o foco da semana.
+const acoesDoFoco = (f) => f.acoes?.length ? `<ul class="ov-plano-l">${f.acoes.map((a) => `<li class="ac"><span class="pl-bola trava" aria-hidden="true">${I.check}</span><div><p>${esc(a.texto)}</p>
+    <div class="pl-meta">${f.ovelha ? tagOvelha(f.ovelha) : ""}${a.quem ? `<span>${I.pessoa}${esc(a.quem)}</span>` : ""}${a.ate ? `<span>${I.relogio}${esc(a.ate)}</span>` : ""}</div></div></li>`).join("")}</ul>` : "";
+const numeroDoFoco = (f) => f.numero ? `<div class="ar-num"><b>${esc(f.numero.nome)}</b><span>hoje: ${esc(f.numero.hoje)}${f.numero.meta ? ` · meta: ${esc(f.numero.meta)}` : ""}</span></div>` : "";
+
+function cartaoDoFoco(R) {
+  if (!R.ia) return "";
+  const f = R.arvore?.escolha?.foco;
+  if (f) return `<div class="cartao rs-dec feito ar-cartao"><span class="kick">O foco da semana</span><p class="rs-q">${esc(f.titulo)}</p>${numeroDoFoco(f)}
+    <div class="rs-bts"><button class="btn sec peq" id="rs-foco">Ver ou trocar o foco</button></div></div>`;
+  const ctx = R.arvore?.estado === "pronta" && R.arvore.contexto;
+  return `<div class="cartao rs-dec ar-cartao ar-pede"><span class="kick">Antes de fechar · uns 2 minutos</span><p class="rs-q">Qual vai ser o foco desta semana?</p>
+    <p class="rs-porque">${ctx ? esc(ctx) + " " : ""}O Shepherd faz 2 ou 3 perguntas com o que já sabe da empresa e fecha o foco com você.</p>
+    <div class="rs-bts"><button class="btn peq" id="rs-foco">Escolher o foco ${I.seta}</button></div></div>`;
+}
+
+async function telaArvore(R, st = { caminho: [], no: null, foco: null }) {
+  const A = R.arvore;
+  const sh = ovelha("shepherd");
+  const moldura = (miolo) => casca(`<div class="rs ar" id="ar">
+    <button class="btn fantasma peq ar-volta" type="button" id="ar-resumo">Voltar ao resumo</button>
+    <div class="kick">Rodada de ${R.semana_br} · o foco da semana</div>
+    <div class="rs-topo" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<h1>${esc(A?.estado === "pronta" && A.contexto ? A.contexto : "Vamos fechar o foco da semana.")}</h1></div>
+    ${miolo}</div>`, "rodada");
+  const liga = () => { $("#ar-resumo").onclick = () => { window.scrollTo(0, 0); telaRodada(); }; };
+  // Ainda não está pronta: pede ao Shepherd (se for preciso) e confere de novo a cada 3 segundos.
+  if (A?.estado !== "pronta") {
+    if (A?.estado === "erro" && !st.pediu) {
+      moldura(`<div class="cartao alerta-rd"><div><b>Não consegui montar as perguntas desta vez.</b><p>O serviço de IA está instável. As respostas da rodada estão guardadas.</p></div><button class="btn peq" id="ar-refaz">Tentar de novo</button></div>`);
+      liga();
+      $("#ar-refaz").onclick = () => telaArvore({ ...R, arvore: null }, { ...st, pediu: false });
+      return;
+    }
+    moldura(`<div class="cartao ar-pensa">${avatarDe("shepherd")}<div><b>O Shepherd está montando as perguntas com o que você respondeu na rodada.</b><span>Costuma levar menos de um minuto. <span class="rd-dig"><i></i><i></i><i></i></span></span></div></div>`);
+    liga();
+    try {
+      if (!st.pediu) { await api("/api/rodada/arvore", { method: "POST", body: {} }); st.pediu = true; }
+      clearTimeout(telaArvore.t);
+      telaArvore.t = setTimeout(async () => {
+        if (!$("#ar")) return;
+        const N = await api("/api/rodada").catch(() => null);
+        if (!$("#ar") || !N) return;
+        telaArvore(N, N.arvore?.estado === "erro" ? { ...st, pediu: false } : st);
+      }, 3000);
+    } catch (e) { aviso(e.message); }
+    return;
+  }
+  // O caminho até aqui: cada pergunta e o que o dono tocou ou escreveu.
+  const feito = st.caminho.map((c) => `<div class="ar-feito"><small>${esc(c.pergunta)}</small><span class="ar-esc">${esc(c.resposta)}</span></div>`).join("");
+  const escolha = A.escolha;
+  let atual;
+  if (escolha && !st.trocando) {
+    const f = escolha.foco;
+    st.caminho = [];
+    atual = (escolha.caminho || []).map((c) => `<div class="ar-feito"><small>${esc(c.pergunta)}</small><span class="ar-esc">${esc(c.resposta)}</span></div>`).join("") + focoCartao(f, true);
+  } else if (st.pensando) {
+    atual = `<div class="cartao ar-pensa">${avatarDe("shepherd")}<div><b>O Shepherd está montando o foco com o que você escreveu.</b><span><span class="rd-dig"><i></i><i></i><i></i></span></span></div></div>`;
+  } else if (st.foco) {
+    atual = focoCartao(st.foco, false);
+  } else {
+    const n = A.perguntas[st.no || A.raiz];
+    atual = `<div class="cartao ar-perg"><div class="ar-fala">${avatarDe("shepherd")}<div><small>Shepherd</small><p class="ar-q">${esc(n.pergunta)}</p>${n.contexto ? `<p class="ar-ctx">${esc(n.contexto)}</p>` : ""}</div></div>
+      <div class="ar-ops">${n.opcoes.map((o, i) => `<button class="ar-opt${o.recomenda ? " rec" : ""}" type="button" data-op="${i}"><span class="ar-topo"><span class="t">${esc(o.texto)}</span>${o.recomenda ? `<span class="ar-rec">Shepherd recomenda</span>` : ""}</span>
+        ${o.evidencia || o.recomenda ? `<span class="ev">${esc(o.evidencia)}${o.recomenda ? ` <b>${esc(o.evidencia ? "· " : "")}${esc(o.recomenda)}</b>` : ""}</span>` : ""}</button>`).join("")}</div>
+      <form class="ar-livre" id="ar-livre"><input maxlength="1000" placeholder="Ou escreva com as suas palavras" aria-label="Ou escreva com as suas palavras"><button class="btn sec peq">Enviar ${I.enviar}</button></form>
+      ${st.caminho.length ? `<button class="btn fantasma peq ar-volta" type="button" id="ar-volta">Voltar uma pergunta</button>` : ""}</div>`;
+  }
+  moldura(`<div class="ar-raiz"><small>Árvore de decisão</small><span>${escolha && !st.trocando ? "O foco que você escolheu" : "Fechar o foco da semana"}</span></div>
+    <div class="ar-tronco">${escolha && !st.trocando ? "" : feito}${atual}</div>`);
+  liga();
+  const de = (no) => A.perguntas[no || A.raiz];
+  $$("[data-op]").forEach((b) => (b.onclick = () => {
+    const n = de(st.no), o = n.opcoes[Number(b.dataset.op)];
+    st.caminho.push({ no: st.no, pergunta: n.pergunta, resposta: o.texto });
+    if (A.focos[o.leva_a]) st.foco = { id: o.leva_a, ...A.focos[o.leva_a] };
+    else st.no = o.leva_a;
+    telaArvore(R, st);
+  }));
+  if ($("#ar-volta")) $("#ar-volta").onclick = () => { const c = st.caminho.pop(); st.no = c.no; st.foco = null; telaArvore(R, st); };
+  if ($("#ar-livre")) $("#ar-livre").onsubmit = async (e) => {
+    e.preventDefault();
+    const texto = $("input", e.target).value.trim();
+    if (!texto) return aviso("Escreva o que é mais importante nesta semana.");
+    const n = de(st.no);
+    const caminho = [...st.caminho, { no: st.no, pergunta: n.pergunta, resposta: texto }];
+    telaArvore(R, { ...st, pensando: true });
+    try {
+      const r = await api("/api/rodada/foco/livre", { method: "POST", body: { texto, caminho } });
+      telaArvore(R, { ...st, caminho, foco: r.foco, pensando: false });
+    } catch (err) { aviso(err.message); telaArvore(R, { ...st, pensando: false }); }
+  };
+  if ($("#ar-sim")) $("#ar-sim").onclick = async () => {
+    $("#ar-sim").disabled = true;
+    try {
+      const r = await api("/api/rodada/foco", { method: "POST", body: { id: st.foco.id, caminho: st.caminho } });
+      R.arvore = { ...A, escolha: r.escolha };
+      R.prioridade = r.escolha.foco.titulo;
+      aviso("Combinado. O Shepherd pergunta por ele na próxima rodada.");
+      window.scrollTo(0, 0);
+      rodadaResumo(R);
+    } catch (err) { aviso(err.message); $("#ar-sim").disabled = false; }
+  };
+  if ($("#ar-outra")) $("#ar-outra").onclick = () => { const c = st.caminho.pop(); st.no = c?.no || null; st.foco = null; telaArvore(R, st); };
+  if ($("#ar-troca")) $("#ar-troca").onclick = async () => {
+    try {
+      await api("/api/rodada/foco", { method: "POST", body: { id: "" } });
+      R.arvore = { ...A, escolha: null }; R.prioridade = null;
+      telaArvore(R, { caminho: [], no: null, foco: null });
+    } catch (err) { aviso(err.message); }
+  };
+}
+// O foco, como o Shepherd propõe (com os botões) ou como ficou escolhido.
+function focoCartao(f, escolhido) {
+  return `<div class="cartao ar-foco"><span class="kick">${escolhido ? "O foco da semana" : "Shepherd · o foco da semana"}</span><h3>${esc(f.titulo)}</h3>
+    ${f.livre ? `<p class="ar-ctx">Você escreveu: “${esc(f.livre)}”</p>` : ""}${numeroDoFoco(f)}
+    ${f.porque?.length ? `<div><span class="kick apagado">Por que este</span><ul class="ar-porque">${f.porque.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></div>` : ""}
+    ${f.acoes?.length ? `<div><span class="kick apagado">Entra na semana do plano${f.ovelha ? ` · acompanha: ${esc(ovelha(f.ovelha)?.nome || "")}` : ""}</span>${acoesDoFoco(f)}</div>` : ""}
+    ${escolhido ? `<div class="rs-bts"><button class="btn sec peq" type="button" id="ar-troca">Trocar o foco</button></div>`
+      : `<div class="rs-bts"><button class="btn" type="button" id="ar-sim">${I.check} Esse é o foco</button><button class="btn sec" type="button" id="ar-outra">Voltar uma pergunta</button></div>`}</div>`;
 }
 
 // ---------- A página de cada ovelha, no seu time ----------

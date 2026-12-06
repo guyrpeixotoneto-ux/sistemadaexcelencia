@@ -25,8 +25,54 @@ Você recebeu este e-mail porque solicitou o resultado do Diagnóstico da Excel�
 // O relatório completo do Diagnóstico salvo em PDF (feito com o mesmo texto da página do Cloone).
 const pdfDoRelatorio = () => import("node:fs/promises").then((fs) => fs.readFile(new URL("./relatorio-diagnostico.pdf", import.meta.url)));
 
+// A árvore que a IA simulada devolve: com uma opção quebrada, uma que volta, duas recomendações
+// na mesma pergunta e um foco solto. O portal tem que limpar tudo isso.
+const ARVORE_DA_IA = {
+  contexto: "A perda de pão travou.",
+  perguntas: [
+    { id: "p1", pergunta: "Qual é a sua maior prioridade nesta semana?", opcoes: [
+      { texto: "Perda de pão", evidencia: "4,1% (Minha empresa)", recomenda: "porque é o que mais custa", leva_a: "p2" },
+      { texto: "Equipe", evidencia: "", recomenda: "porque também", leva_a: "f2" },
+      { texto: "Quebrada", leva_a: "p9" }] },
+    { id: "p2", pergunta: "Onde sobra?", opcoes: [{ texto: "Tarde", leva_a: "f1" }, { texto: "Volta", leva_a: "p1" }] },
+  ],
+  focos: [
+    { id: "f1", titulo: "Cortar a sobra da tarde", ovelha: "Dolly", numero: { nome: "Sobra", hoje: "4,1%", meta: "3%" }, porque: ["a"], acoes: [{ texto: "Anotar", quem: "Rita", ate: "segunda" }] },
+    { id: "f2", titulo: "Montar a escala", ovelha: "Mimosa" },
+    { id: "f3", titulo: "Solto" },
+  ],
+};
+
 process.env.IA_ESPERA_MS = "5"; // as novas tentativas da IA, sem esperar
+import { normalizaArvore, ovelhaDe, soDoTime, MAX_PERGUNTAS } from "../arvore.js";
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
+
+describe("a Árvore de Decisão", () => {
+  test("o que a IA manda vira uma árvore que sempre chega a um foco", () => {
+    const a = normalizaArvore(structuredClone(ARVORE_DA_IA));
+    assert.equal(a.raiz, "p1");
+    assert.deepEqual(a.perguntas.p1.opcoes.map((o) => o.leva_a), ["p2", "f2"]); // a quebrada sai
+    assert.deepEqual(a.perguntas.p2.opcoes.map((o) => o.leva_a), ["f1"]); // a que volta sai
+    assert.equal(a.perguntas.p1.opcoes.filter((o) => o.recomenda).length, 1); // uma recomendação por pergunta
+    assert.deepEqual(Object.keys(a.focos).sort(), ["f1", "f2"]); // o foco solto sai
+    assert.equal(a.focos.f2.numero, null);
+    assert.equal(ovelhaDe("Estrela"), "estrela-meta");
+    assert.equal(ovelhaDe("Shepherd"), "shepherd");
+    assert.equal(ovelhaDe("Fulana"), null);
+    assert.equal(soDoTime({ titulo: "x", ovelha: "dolly-padrao" }, new Set(["shepherd", "aurora-rotina"])).ovelha, "shepherd");
+  });
+  test("no máximo 3 perguntas até o foco, e a primeira com pelo menos 2 opções", () => {
+    const fundo = { perguntas: [1, 2, 3, 4].map((n) => ({ id: `p${n}`, pergunta: `P${n}`, opcoes: [{ texto: "a", leva_a: n < 4 ? `p${n + 1}` : "f1" }, { texto: "b", leva_a: "f2" }] })),
+      focos: [{ id: "f1", titulo: "Fundo" }, { id: "f2", titulo: "Raso" }] };
+    const a = normalizaArvore(fundo);
+    assert.equal(MAX_PERGUNTAS, 3);
+    assert.deepEqual(Object.keys(a.perguntas).sort(), ["p1", "p2", "p3"]);
+    assert.deepEqual(a.perguntas.p3.opcoes.map((o) => o.leva_a), ["f2"]);
+    assert.equal(a.focos.f1, undefined);
+    assert.equal(normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }] }], focos: [{ id: "f1", titulo: "x" }] }), null);
+    assert.equal(normalizaArvore(null), null);
+  });
+});
 
 describe("conteúdo", () => {
   const C = carregaTudo();
@@ -647,6 +693,7 @@ comBanco("API", () => {
     const http = await import("node:http");
     const pedidos = [];
     const sugeridos = [];
+    const arvores = []; // os pedidos da Árvore de Decisão (a árvore inteira e o foco escrito pelo dono)
     const falhas = {}; // quantas vezes a entrega de cada ovelha ainda vai falhar
     const fake = http.createServer((req, res) => {
       let corpo = "";
@@ -654,11 +701,15 @@ comBanco("API", () => {
       req.on("end", () => {
         const b = JSON.parse(corpo);
         const quem = b.system[0].text.match(/Você é (?:o|a) (\w+)/)[1];
+        const daArvore = /Você monta agora, de uma vez/.test(b.system[0].text) ? "arvore" : /Transforme o que ele escreveu/.test(b.system[0].text) ? "livre" : null;
         // As sugestões da rodada: sugere a resposta de cada pergunta listada na mensagem.
         const ids = /SUA SUGESTÃO/.test(b.system[0].text) ? [...b.messages[0].content.matchAll(/- id "([^"]+)"/g)].map((m) => m[1]) : null;
         if (!ids && falhas[quem] > 0) { falhas[quem]--; res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
-        if (ids) sugeridos.push({ quem, ids }); else pedidos.push(b);
-        const texto = ids ? "```json\n" + JSON.stringify({ sugestoes: [...ids.map((id) => ({ pergunta: id, texto: "Sugestão " + id, porque: "porque Padrão está em 22%" })), { pergunta: "inventada", texto: "x" }] }) + "\n```" : `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
+        if (daArvore) arvores.push({ tipo: daArvore, b });
+        else if (ids) sugeridos.push({ quem, ids }); else pedidos.push(b);
+        const texto = daArvore === "arvore" ? "```json\n" + JSON.stringify(ARVORE_DA_IA) + "\n```"
+          : daArvore === "livre" ? "```json\n" + JSON.stringify({ foco: { titulo: "Vender mais encomendas", ovelha: "Clara", numero: { nome: "Encomendas", hoje: "não é medido", meta: "10" }, porque: ["Você escreveu."], acoes: [{ texto: "Ligar para 5 clientes", quem: "Rita", ate: "quarta" }] } }) + "\n```"
+          : ids ? "```json\n" + JSON.stringify({ sugestoes: [...ids.map((id) => ({ pergunta: id, texto: "Sugestão " + id, porque: "porque Padrão está em 22%" })), { pergunta: "inventada", texto: "x" }] }) + "\n```" : `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         const ev = (tipo, d) => res.write(`event: ${tipo}\ndata: ${JSON.stringify({ type: tipo, ...d })}\n\n`);
         ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: b.model, content: [], stop_reason: null, usage: { input_tokens: 100, output_tokens: 0 } } });
@@ -752,6 +803,49 @@ comBanco("API", () => {
       assert.equal(pedidos.filter((b) => /Você é a Mimosa/.test(b.system[0].text)).length, 1);
       assert.deepEqual(r.entregas.map((e) => e.agente), ["shepherd", "aurora-rotina", "mimosa-equipe"]);
       assert.match(r.resumo_html, /Entrega da Shepherd/);
+      // A Árvore de Decisão: montada uma vez no fechamento, junto com o resumo, e não de novo ao refazer.
+      assert.equal(arvores.length, 1);
+      assert.equal(arvores[0].b.system[0].cache_control.type, "ephemeral");
+      assert.match(arvores[0].b.system[1].text, /A fornada da tarde/); // o cérebro e o Marco Zero
+      assert.match(arvores[0].b.messages[0].content, /Entrega da Aurora[\s\S]*Nenhum: este é o primeiro foco/);
+      assert.equal(r.arvore.estado, "pronta");
+      assert.equal(r.arvore.raiz, "p1");
+      assert.deepEqual(r.arvore.perguntas.p1.opcoes.map((o) => [o.texto, o.recomenda]), [["Perda de pão", "porque é o que mais custa"], ["Equipe", ""]]);
+      assert.deepEqual(Object.keys(r.arvore.focos).sort(), ["f1", "f2"]);
+      assert.equal(r.arvore.focos.f1.ovelha, "shepherd"); // a Dolly ainda não entrou: o Shepherd acompanha
+      assert.equal(r.arvore.focos.f2.ovelha, "mimosa-equipe");
+      assert.match(arvores[0].b.messages[0].content, /Já estão no time: Shepherd, Aurora, Mimosa\./);
+      assert.equal((await chama("m", "POST", "/api/rodada/arvore", {})).corpo.arvore.estado, "pronta"); // já pronta: não chama a IA
+      assert.equal(arvores.length, 1);
+      // O dono escreve com as palavras dele: o Shepherd devolve um foco, que entra como opção.
+      const caminho = [{ pergunta: "Qual é a sua maior prioridade nesta semana?", resposta: "Quero vender mais encomendas" }];
+      const livre = await chama("m", "POST", "/api/rodada/foco/livre", { texto: "Quero vender mais encomendas", caminho });
+      assert.equal(livre.status, 200);
+      assert.equal(livre.corpo.foco.id, "l1");
+      assert.equal(livre.corpo.foco.ovelha, "shepherd"); // a Clara ainda não entrou
+      assert.match(arvores[1].b.messages[0].content, /## O que o dono escreveu\nQuero vender mais encomendas/);
+      // Confirma um foco da árvore: o título vai para a prioridade da rodada; o resto fica na árvore.
+      assert.equal((await chama("m", "POST", "/api/rodada/foco", { id: "f9" })).status, 404);
+      const conf = await chama("m", "POST", "/api/rodada/foco", { id: "f1", caminho: [{ pergunta: "Qual é a sua maior prioridade nesta semana?", resposta: "Perda de pão" }, { pergunta: "Onde sobra?", resposta: "Tarde" }] });
+      assert.equal(conf.status, 200);
+      r = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(r.prioridade, "Cortar a sobra da tarde");
+      assert.equal(r.arvore.escolha.foco.numero.meta, "3%");
+      assert.equal(r.arvore.escolha.caminho.length, 2);
+      // A conversa com as ovelhas sabe do foco, com o número e as ações.
+      const { contextoDaConversa } = await import("../motor.js");
+      const lic = (await pool.query("SELECT id FROM licencas WHERE email = 'motor@teste.com'")).rows[0].id;
+      assert.match(await contextoDaConversa(lic), /O foco da semana \(o dono escolheu na Árvore de Decisão\): Cortar a sobra da tarde · número: Sobra, hoje 4,1%, meta 3% · ações: Anotar \(Rita, segunda\)/);
+      // Trocar o foco e ficar com o que ele escreveu.
+      await chama("m", "POST", "/api/rodada/foco", { id: "" });
+      assert.equal((await chama("m", "GET", "/api/rodada")).corpo.prioridade, null);
+      await chama("m", "POST", "/api/rodada/foco", { id: "l1" });
+      r = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(r.arvore.escolha.foco.livre, "Quero vender mais encomendas");
+      assert.equal(r.prioridade, "Vender mais encomendas");
+      // O que a árvore gastou entra no custo do mês.
+      const gasto = (await pool.query("SELECT arvore_tokens_entrada AS e FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1", [lic])).rows[0].e;
+      assert.equal(gasto, 200);
       assert.equal(r.entregas[1].propostas[0].titulo, "Ação de Aurora");
       // Aurora e Mimosa uma vez cada; o Shepherd duas vezes em cada fechamento (esta IA simulada não manda
       // o resumo em partes: ele tenta mais uma vez e, na segunda, fica o resumo em texto).

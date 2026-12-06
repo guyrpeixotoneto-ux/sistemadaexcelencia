@@ -6,7 +6,8 @@ import QRCode from "qrcode";
 import { randomBytes } from "node:crypto";
 import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
-import { iaLigada, entregaDaRodada, sugestoesDaRodada, tentaDeNovo } from "./ia.js";
+import { iaLigada, entregaDaRodada, sugestoesDaRodada, arvoreDaRodada, focoLivre, tentaDeNovo } from "./ia.js";
+import { normalizaArvore, normalizaFoco, normalizaCaminho, focoMd, soDoTime } from "./arvore.js";
 import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
 import { criterioMd, ENGRENAGEM } from "./dependencias.js";
@@ -123,7 +124,7 @@ function montaTime(C, at, ult) {
 }
 
 // ---------- A rodada ----------
-const COLS = "id, licenca_id, semana::text AS semana, estado, prioridade, resumo, erro, painel, decisoes";
+const COLS = "id, licenca_id, semana::text AS semana, estado, prioridade, resumo, erro, painel, decisoes, arvore";
 
 // ---------- O Plano da Excelência na rodada ----------
 // Com a API ligada, a rodada parte do plano aprovado: toda segunda, cada ovelha confere as ações
@@ -144,13 +145,15 @@ ${S.semana < 1 ? `O plano começa em ${S.inicio}. A semana 1:` : S.semana > S.to
 ${S.acoes.map(linha).join("\n") || "Nenhuma ação nesta semana."}${S.atrasadas.length ? `\nFicaram para trás:\n${S.atrasadas.map(linha).join("\n")}` : ""}
 As partes do plano, em ordem: ${(pl.dados.fases || []).map((f) => `${f.nome} (semanas ${f.de} a ${f.ate})`).join(", ") || "Aurora, Mimosa, Clara, Firmina, Dolly, Lupita e Estrela"}.`);
   }
-  const { rows: [r] } = await q("SELECT semana::text AS semana, prioridade, painel, decisoes FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1", [licencaId]);
-  if (r?.painel) {
-    const dec = (r.painel.decisoes || []).map((d, i) => `- ${d.pergunta} → ${r.decisoes?.[i]?.resposta || "(sem resposta)"}`).join("\n");
-    partes.push(`## A última rodada (${dataBR(isoData(r.semana))})
-${r.painel.manchete || ""}
-Andou: ${r.painel.andou?.detalhe || r.painel.andou?.curto || "-"}
-Travou: ${r.painel.travou?.detalhe || r.painel.travou?.curto || "-"}${r.prioridade ? `\nA coisa mais importante da semana (escolha do dono): ${r.prioridade}` : ""}${dec ? `\nO que o dono decidiu:\n${dec}` : ""}`);
+  const { rows: [r] } = await q("SELECT semana::text AS semana, prioridade, painel, decisoes, arvore FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1", [licencaId]);
+  const foco = r?.arvore?.escolha?.foco;
+  if (r?.painel || foco) {
+    const P = r.painel || {};
+    const dec = (P.decisoes || []).map((d, i) => `- ${d.pergunta} → ${r.decisoes?.[i]?.resposta || "(sem resposta)"}`).join("\n");
+    partes.push(`## A última rodada (${dataBR(isoData(r.semana))})${r.painel ? `
+${P.manchete || ""}
+Andou: ${P.andou?.detalhe || P.andou?.curto || "-"}
+Travou: ${P.travou?.detalhe || P.travou?.curto || "-"}` : ""}${foco ? `\nO foco da semana (o dono escolheu na Árvore de Decisão): ${focoMd(foco)}` : r.prioridade ? `\nA coisa mais importante da semana (escolha do dono): ${r.prioridade}` : ""}${dec ? `\nO que o dono decidiu:\n${dec}` : ""}`);
   }
   return partes.join("\n\n");
 }
@@ -248,6 +251,7 @@ async function leRodada(licencaId, rodada, marco, md) {
     plano: pl ? planoDaRodada(pl, semana) : null,
     painel: rodada.painel || null,
     decisoes: rodada.decisoes || [],
+    arvore: rodada.arvore || null,
     entregas: ORDEM.map((s) => ent.find((e) => e.agente === s)).filter(Boolean).map((e) => ({ ...e, html: md(e.texto) })),
   };
 }
@@ -319,6 +323,31 @@ export function normalizaPainel(p) {
   };
 }
 
+// ---------- O que a rodada passa para a IA (as entregas, o resumo e a Árvore usam o mesmo) ----------
+const contextoDaRodada = (cerebroMd, marco) => `<cerebro_da_empresa>\n${cerebroMd}\n\n${marcoMd(marco)}\n</cerebro_da_empresa>`;
+// As perguntas da rodada e as respostas do dono, ovelha por ovelha.
+const todasMd = (C, perguntas, r) => ORDEM.map((s) => {
+  const ps = perguntas.filter((p) => p.agente === s);
+  return ps.length ? `### ${C.agentes.find((a) => a.slug === s).nome}\n${ps.map((p) => linhaResposta(p, r(p))).join("\n")}` : "";
+}).filter(Boolean).join("\n\n");
+// As decisões que o dono tomou no resumo da rodada anterior a esta.
+async function decididasAntes(licencaId, semana) {
+  const { rows: [ant] } = await q("SELECT painel, decisoes FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' AND semana < $2 ORDER BY semana DESC LIMIT 1", [licencaId, semana]);
+  return (ant?.painel?.decisoes || []).map((d, i) => `- ${d.pergunta}\n  → ${ant.decisoes?.[i]?.resposta || "(o dono ainda não respondeu)"}`).join("\n");
+}
+// O plano na rodada: a semana que passou e a de agora (de uma ovelha só, com slug).
+function planoMdDe(C, pr, slug = null) {
+  if (!pr) return "";
+  const nome = (x) => C.agentes.find((a) => a.slug === x)?.nome || x;
+  const filtra = (s) => (s?.acoes || []).filter((a) => !slug || a.ovelha === slug).map((a) => ({ ...a, ovelha: nome(a.ovelha) }));
+  const agora = filtra(pr.agora), passou = filtra(pr.passou);
+  return `\n## O Plano da Excelência (aprovado pelo dono): semana ${pr.semana} de ${pr.total}
+Manchete do plano: ${pr.manchete}
+${passou.length ? `${slug ? "As suas ações" : "As ações"} da semana ${pr.passou.semana} (a que passou; o dono respondeu se foram feitas, nas perguntas acima):\n${passou.map(acaoMd).join("\n")}` : "Nenhuma ação" + (slug ? " sua" : "") + " na semana que passou."}
+${agora.length ? `${slug ? "As suas ações" : "As ações"} desta semana (a ${pr.agora.semana}${pr.agora.foco ? `: ${pr.agora.foco}` : ""}):\n${agora.map(acaoMd).join("\n")}` : "Nenhuma ação" + (slug ? " sua" : "") + " nesta semana."}
+`;
+}
+
 // Fecha a rodada: cada ovelha ativa faz a sua entrega; o Shepherd junta e sugere a coisa mais importante da semana.
 // Cada entrega tenta de novo antes de desistir. soFaltam: refaz só as entregas que faltaram (e o resumo do Shepherd).
 export async function processaRodada({ C, licenca, rodadaId, cerebroMd, soFaltam = false, portal = "" }) {
@@ -328,28 +357,12 @@ export async function processaRodada({ C, licenca, rodadaId, cerebroMd, soFaltam
   const perguntas = await perguntasDe(licenca.id, rodada, marco.dados, pl);
   const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei, origem FROM respostas WHERE rodada_id = $1", [rodadaId]);
   const pr = pl ? planoDaRodada(pl, isoData(rodada.semana)) : null;
-  // As decisões que o dono tomou no resumo da rodada passada.
-  const { rows: [ant] } = await q("SELECT painel, decisoes FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' AND semana < $2 ORDER BY semana DESC LIMIT 1", [licenca.id, rodada.semana]);
-  const decididas = (ant?.painel?.decisoes || []).map((d, i) => `- ${d.pergunta}\n  → ${ant.decisoes?.[i]?.resposta || "(o dono ainda não respondeu)"}`).join("\n");
-  const nome = (slug) => C.agentes.find((a) => a.slug === slug)?.nome || slug;
-  const comNome = (a) => ({ ...a, ovelha: nome(a.ovelha) });
-  const planoMd = (slug = null) => {
-    if (!pr) return "";
-    const filtra = (s) => (s?.acoes || []).filter((a) => !slug || a.ovelha === slug).map(comNome);
-    const agora = filtra(pr.agora), passou = filtra(pr.passou);
-    return `\n## O Plano da Excelência (aprovado pelo dono): semana ${pr.semana} de ${pr.total}
-Manchete do plano: ${pr.manchete}
-${passou.length ? `${slug ? "As suas ações" : "As ações"} da semana ${pr.passou.semana} (a que passou; o dono respondeu se foram feitas, nas perguntas acima):\n${passou.map(acaoMd).join("\n")}` : "Nenhuma ação" + (slug ? " sua" : "") + " na semana que passou."}
-${agora.length ? `${slug ? "As suas ações" : "As ações"} desta semana (a ${pr.agora.semana}${pr.agora.foco ? `: ${pr.agora.foco}` : ""}):\n${agora.map(acaoMd).join("\n")}` : "Nenhuma ação" + (slug ? " sua" : "") + " nesta semana."}
-`;
-  };
+  const decididas = await decididasAntes(licenca.id, rodada.semana);
+  const planoMd = (slug = null) => planoMdDe(C, pr, slug);
   const r = (p) => resp.find((x) => x.agente === p.agente && x.pergunta === p.id) || (p.marcada ? MARCADA : undefined);
   const empresa = licenca.cerebro?.empresa || licenca.empresa;
-  const contexto = `<cerebro_da_empresa>\n${cerebroMd}\n\n${marcoMd(marco.dados)}\n</cerebro_da_empresa>`;
-  const todas = ORDEM.map((s) => {
-    const ps = perguntas.filter((p) => p.agente === s);
-    return ps.length ? `### ${C.agentes.find((a) => a.slug === s).nome}\n${ps.map((p) => linhaResposta(p, r(p))).join("\n")}` : "";
-  }).filter(Boolean).join("\n\n");
+  const contexto = contextoDaRodada(cerebroMd, marco.dados);
+  const todas = todasMd(C, perguntas, r);
   const semana = dataBR(isoData(rodada.semana));
   const erros = [];
   const feitas = [];
@@ -395,6 +408,11 @@ Faça agora a sua entrega da semana.`;
   }));
   feitas.push(...prontas.filter(Boolean));
 
+  // Enquanto o Shepherd escreve o resumo, ele mesmo monta a Árvore de Decisão (o último passo da rodada),
+  // com as entregas que acabaram de chegar. Se der errado, a rodada fecha igual: a árvore é montada
+  // quando o dono pedir. Refazendo só o que faltou, a árvore que já está pronta fica.
+  const arvore = soFaltam && rodada.arvore?.estado === "pronta" ? null : preparaArvore({ C, licenca, rodadaId, cerebroMd });
+
   // O Shepherd fecha: o resumo da semana e as sugestões para a coisa mais importante.
   try {
     const sh = C.agentes.find((x) => x.slug === "shepherd");
@@ -428,6 +446,7 @@ No mesmo json, inclua também "painel": o resumo em partes, para a tela do dono,
     console.error("rodada: shepherd", err?.status || "", err?.message);
     erros.push("Shepherd");
   }
+  await arvore;
   await q("UPDATE rodadas SET estado = 'fechada', fechada_em = now(), erro = $2 WHERE id = $1",
     [rodadaId, erros.length ? `Não consegui a entrega de: ${erros.join(", ")}, mesmo tentando de novo. As outras estão abaixo. Toque em Tentar de novo para refazer só o que faltou.` : null]);
   if (erros.length) await avisaDono(licenca, {
@@ -435,6 +454,69 @@ No mesmo json, inclua também "painel": o resumo em partes, para a tela do dono,
     frase: `A rodada da semana fechou, mas não consegui a entrega de: ${erros.join(", ")} (o serviço de IA está instável). As respostas e as outras entregas estão guardadas. Abra a rodada e toque em Tentar de novo: refaz só o que faltou.`,
     botao: "Abrir a rodada", link: portal ? `${portal}/rodada` : "",
   });
+}
+
+// ---------- A Árvore de Decisão ----------
+// O que o Shepherd lê para montar a árvore (ou um foco a partir do que o dono escreveu): a rodada inteira,
+// as entregas, o resumo (se já estiver pronto), o plano e os focos das semanas anteriores.
+async function materialDaArvore({ C, licenca, rodadaId, cerebroMd }) {
+  const { rows: [rodada] } = await q(`SELECT ${COLS} FROM rodadas WHERE id = $1`, [rodadaId]);
+  const marco = await leMarco(licenca.id);
+  const pl = await planoAprovado(licenca.id);
+  const perguntas = await perguntasDe(licenca.id, rodada, marco.dados, pl);
+  const { rows: resp } = await q("SELECT agente, pergunta, texto, prova, nao_sei, origem FROM respostas WHERE rodada_id = $1", [rodadaId]);
+  const { rows: ent } = await q("SELECT agente, texto FROM entregas WHERE rodada_id = $1 AND agente <> 'shepherd'", [rodadaId]);
+  const { rows: antes } = await q("SELECT semana::text AS semana, prioridade, arvore FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' AND semana < $2 ORDER BY semana DESC LIMIT 4", [licenca.id, rodada.semana]);
+  const r = (p) => resp.find((x) => x.agente === p.agente && x.pergunta === p.id) || (p.marcada ? MARCADA : undefined);
+  const pr = pl ? planoDaRodada(pl, isoData(rodada.semana)) : null;
+  const decididas = await decididasAntes(licenca.id, rodada.semana);
+  const nome = (slug) => C.agentes.find((a) => a.slug === slug)?.nome || slug;
+  const ativas = new Set(["shepherd", ...Object.keys(await leAtivacoes(licenca.id))]);
+  const P = rodada.painel;
+  const focos = antes.map((a) => {
+    const f = a.arvore?.escolha?.foco;
+    return f || a.prioridade ? `- Semana de ${dataBR(isoData(a.semana))}: ${f ? focoMd(f) : a.prioridade}` : "";
+  }).filter(Boolean);
+  const mensagem = `Rodada da semana de ${dataBR(isoData(rodada.semana))}.
+
+## O que o dono respondeu nesta rodada
+${todasMd(C, perguntas, r) || "(só o Shepherd está ativo)"}
+
+## As entregas das ovelhas nesta rodada
+${ent.map((e) => `### ${nome(e.agente)}\n${e.texto.slice(0, 2000)}`).join("\n\n") || "Nenhuma."}
+${P ? `\n## O seu resumo desta rodada\n${P.manchete}\nAndou: ${P.andou?.curto || "-"}\nTravou: ${P.travou?.curto || "-"}\nNão pode falhar: ${P.nao_pode_falhar?.curto || "-"}\n` : ""}
+${planoMdDe(C, pr)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
+## O time
+Já estão no time: ${ORDEM.filter((s) => ativas.has(s)).map(nome).join(", ")}. Só quem já está no time acompanha um foco.
+
+## Os focos das semanas anteriores (o número de cada um ainda não foi conferido)
+${focos.join("\n") || "Nenhum: este é o primeiro foco."}`;
+  return { rodada, ativas, mensagem, contexto: contextoDaRodada(cerebroMd, marco.dados), empresa: licenca.cerebro?.empresa || licenca.empresa, shepherd: C.agentes.find((a) => a.slug === "shepherd") };
+}
+
+const somaTokens = (rodadaId, t) => q("UPDATE rodadas SET arvore_tokens_entrada = arvore_tokens_entrada + $2, arvore_tokens_saida = arvore_tokens_saida + $3 WHERE id = $1", [rodadaId, t.entrada, t.saida]);
+const ARVORE_PRESA_MS = 4 * 60e3; // montando há mais que isso: deu errado no meio
+
+// Monta a árvore e guarda na rodada. Nunca lança: se não der, a rodada guarda o erro e o dono pede de novo.
+export async function preparaArvore({ C, licenca, rodadaId, cerebroMd }) {
+  const gasto = { entrada: 0, saida: 0 };
+  await q("UPDATE rodadas SET arvore = $2 WHERE id = $1", [rodadaId, JSON.stringify({ estado: "preparando", em: new Date().toISOString() })]);
+  try {
+    const m = await materialDaArvore({ C, licenca, rodadaId, cerebroMd });
+    const a = await tentaDeNovo(async () => {
+      const e = await arvoreDaRodada({ agente: m.shepherd, empresa: m.empresa, contexto: m.contexto, mensagem: m.mensagem });
+      gasto.entrada += e.entrada; gasto.saida += e.saida;
+      const n = normalizaArvore(e.json);
+      if (!n) throw new Error("árvore fora do formato");
+      return n;
+    }, { rotulo: "rodada: árvore" });
+    for (const id of Object.keys(a.focos)) a.focos[id] = soDoTime(a.focos[id], m.ativas);
+    await q("UPDATE rodadas SET arvore = $2 WHERE id = $1", [rodadaId, JSON.stringify({ estado: "pronta", em: new Date().toISOString(), ...a, livres: [], escolha: null })]);
+  } catch (err) {
+    console.error("rodada: árvore", err?.status || "", err?.message);
+    await q("UPDATE rodadas SET arvore = $2 WHERE id = $1", [rodadaId, JSON.stringify({ estado: "erro", em: new Date().toISOString() })]).catch(() => {});
+  }
+  await somaTokens(rodadaId, gasto).catch(() => {});
 }
 
 // ---------- Pesquisas por link ----------
@@ -744,7 +826,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
 
   // Se o fechamento deu erro, o dono pode refazer: a rodada volta a ficar aberta, com as respostas.
   app.post("/api/rodada/reabrir", exige, assincrono(async (req, res) => {
-    const { rows } = await q(`UPDATE rodadas SET estado = 'aberta', erro = NULL, fechada_em = NULL
+    const { rows } = await q(`UPDATE rodadas SET estado = 'aberta', erro = NULL, fechada_em = NULL, arvore = NULL
       WHERE id = (SELECT id FROM rodadas WHERE licenca_id = $1 ORDER BY semana DESC LIMIT 1) AND estado = 'fechada' AND erro IS NOT NULL RETURNING id`, [req.licenca.id]);
     if (!rows[0]) return res.status(409).json({ erro: "Não há rodada para refazer." });
     res.json({ ok: true });
@@ -770,6 +852,75 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
     const { rows } = await q(`UPDATE rodadas SET prioridade = $2 WHERE id = (SELECT id FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1) RETURNING id`, [req.licenca.id, texto]);
     if (!rows[0]) return res.status(409).json({ erro: "Feche a rodada primeiro." });
     res.json({ ok: true });
+  }));
+
+  // ---------- A Árvore de Decisão: o último passo da rodada fechada ----------
+  const rodadaFechada = async (licencaId) =>
+    (await q(`SELECT ${COLS} FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1`, [licencaId])).rows[0];
+  const comCerebro = async (licenca) => { const cer = await leCerebro(licenca); return { licenca: { ...licenca, cerebro: cer.dados }, cerebroMd: cerebroMd(cer.dados, cer.versao) }; };
+
+  // Pede a árvore: se ainda não ficou pronta no fechamento (ou deu erro), o Shepherd monta agora.
+  app.post("/api/rodada/arvore", exige, assincrono(async (req, res) => {
+    if (!iaLigada()) return res.status(503).json({ erro: "A API do Claude não está ligada neste portal." });
+    const r = await rodadaFechada(req.licenca.id);
+    if (!r) return res.status(409).json({ erro: "Feche a rodada primeiro." });
+    const a = r.arvore;
+    if (a?.estado === "pronta" || (a?.estado === "preparando" && Date.now() - Date.parse(a.em) < ARVORE_PRESA_MS)) return res.json({ arvore: a });
+    if (limita(`arvore:${req.licenca.id}`, 6, 60 * 60e3)) return res.status(429).json({ erro: "Muitas tentativas. Espere um pouco e tente de novo." });
+    const { licenca, cerebroMd: cmd } = await comCerebro(req.licenca);
+    preparaArvore({ C, licenca, rodadaId: r.id, cerebroMd: cmd });
+    res.status(202).json({ arvore: { estado: "preparando" } });
+  }));
+
+  // O dono escreveu com as palavras dele: o Shepherd transforma num foco (que entra na árvore como opção dele).
+  app.post("/api/rodada/foco/livre", exige, assincrono(async (req, res) => {
+    if (!iaLigada()) return res.status(503).json({ erro: "A API do Claude não está ligada neste portal." });
+    const texto = String(req.body?.texto || "").trim().slice(0, 1000);
+    if (!texto) return res.status(400).json({ erro: "Escreva o que é mais importante nesta semana." });
+    const r = await rodadaFechada(req.licenca.id);
+    if (r?.arvore?.estado !== "pronta") return res.status(409).json({ erro: "A árvore desta semana ainda não está pronta." });
+    if (limita(`foco:${req.licenca.id}`, 10, 60 * 60e3)) return res.status(429).json({ erro: "Muitas tentativas. Espere um pouco e tente de novo." });
+    const { licenca, cerebroMd: cmd } = await comCerebro(req.licenca);
+    const m = await materialDaArvore({ C, licenca, rodadaId: r.id, cerebroMd: cmd });
+    const caminho = normalizaCaminho(req.body?.caminho);
+    const gasto = { entrada: 0, saida: 0 };
+    let foco = null;
+    try {
+      foco = await tentaDeNovo(async () => {
+        const e = await focoLivre({ agente: m.shepherd, empresa: m.empresa, contexto: m.contexto,
+          mensagem: `${m.mensagem}\n\n## Na Árvore de Decisão\n${caminho.map((c) => `- ${c.pergunta} → ${c.resposta}`).join("\n") || "(ainda na primeira pergunta)"}\n\n## O que o dono escreveu\n${texto}` });
+        gasto.entrada += e.entrada; gasto.saida += e.saida;
+        const f = normalizaFoco(e.json?.foco);
+        if (!f) throw new Error("foco fora do formato");
+        return soDoTime(f, m.ativas);
+      }, { rotulo: "rodada: foco livre" });
+    } catch (err) {
+      console.error("rodada: foco livre", err?.status || "", err?.message);
+    }
+    await somaTokens(r.id, gasto);
+    if (!foco) return res.status(502).json({ erro: "O Shepherd não conseguiu montar o foco agora. Tente de novo, ou escolha uma das opções." });
+    // Guarda junto com a árvore, para o dono poder confirmar (e para não se perder se ele voltar).
+    const { rows: [n] } = await q(`UPDATE rodadas SET arvore = jsonb_set(arvore, '{livres}', COALESCE(arvore->'livres', '[]'::jsonb) || $2::jsonb)
+      WHERE id = $1 RETURNING jsonb_array_length(arvore->'livres') AS n`, [r.id, JSON.stringify([{ texto, ...foco }])]);
+    res.json({ foco: { id: `l${n.n}`, livre: texto, ...foco } });
+  }));
+
+  // O dono confirma o foco. O título vai para a prioridade da rodada (o campo de sempre);
+  // o foco inteiro, com o número, a meta, as ações e o caminho, fica na árvore. id vazio troca o foco.
+  app.post("/api/rodada/foco", exige, assincrono(async (req, res) => {
+    const r = await rodadaFechada(req.licenca.id);
+    if (r?.arvore?.estado !== "pronta") return res.status(409).json({ erro: "A árvore desta semana ainda não está pronta." });
+    const id = String(req.body?.id || "");
+    if (!id) {
+      await q("UPDATE rodadas SET prioridade = NULL, arvore = jsonb_set(arvore, '{escolha}', 'null'::jsonb) WHERE id = $1", [r.id]);
+      return res.json({ ok: true, escolha: null });
+    }
+    const livre = /^l(\d+)$/.exec(id);
+    const { texto, ...foco } = (livre ? r.arvore.livres?.[Number(livre[1]) - 1] : r.arvore.focos?.[id]) || {};
+    if (!foco.titulo) return res.status(404).json({ erro: "Foco não encontrado." });
+    const escolha = { id, foco: { ...foco, id, ...(livre ? { livre: texto } : {}) }, caminho: normalizaCaminho(req.body?.caminho), em: new Date().toISOString() };
+    await q("UPDATE rodadas SET prioridade = $2, arvore = jsonb_set(arvore, '{escolha}', $3::jsonb) WHERE id = $1", [r.id, foco.titulo, JSON.stringify(escolha)]);
+    res.json({ ok: true, escolha });
   }));
 
   app.post("/api/entregas/:id/aprovar", exige, assincrono(async (req, res) => {
