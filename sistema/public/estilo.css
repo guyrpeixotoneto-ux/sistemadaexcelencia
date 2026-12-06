@@ -497,6 +497,7 @@ h1,h2,h3,h4{color:var(--marinho);letter-spacing:-.02em;line-height:1.15;margin:0
 .jst-agora{background:var(--indigo);color:#fff}
 .jst-vem{background:var(--ambar-bg);color:var(--ambar)}
 .jst-trava{color:var(--apagado);padding:0 4px;display:grid}
+.nav a .jst-trava{margin-left:auto}
 .recolhida .jor a .ji,.recolhida .nav a .ico{display:grid}
 .recolhida .jor a{justify-content:center;padding:6px}
 

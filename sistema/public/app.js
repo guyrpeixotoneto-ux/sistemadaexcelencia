@@ -233,8 +233,9 @@ function casca(html, ativo = "") {
       <a class="marca" href="/" data-ir><img src="/img/cloone-indigo.svg" alt=""><span><b>Rebanho</b><small>Método da Excelência · ${esc(eu.versao)}</small></span></a>
       <nav class="nav">
         ${nav("/", I.painel, "Painel", "painel")}
-        ${m?.marco.feito && (m.ia || m.plano) ? nav("/plano", I.plano, "Plano da Excelência", "plano") : ""}
-        ${m?.marco.feito ? nav("/rodada", I.rodada, "Rodada da semana", "rodada", seloRodada(m)) : nav("/comecar", I.rodada, "Começar", "comecar", `<span class="rd-selo">agora</span>`)}
+        ${m?.marco.feito ? "" : nav("/comecar", I.rodada, "Começar", "comecar", `<span class="rd-selo">agora</span>`)}
+        ${m && (m.ia || m.plano) ? nav("/plano", I.plano, "Plano da Excelência", "plano", m.marco.feito ? "" : SELO_ANTES_DO_COMECAR) : ""}
+        ${m ? nav("/rodada", I.rodada, "Rodada da semana", "rodada", m.marco.feito ? seloRodada(m) : SELO_ANTES_DO_COMECAR) : ""}
         ${nav(m?.marco.feito ? "/comecar" : "/cerebro", I.cerebro, "Minha empresa", m?.marco.feito ? "comecar" : "cerebro")}
         ${nav("/materiais", I.livro, "Materiais", "materiais")}
         ${nav("/conta", I.cartao, "Minha assinatura", "conta")}
@@ -632,6 +633,29 @@ function cabAgente(a) {
     ${a.liberado ? `<div class="chips"><span class="chip verde">✓ No seu time</span>
       <span class="chip ${inst ? "verde" : ""}">${inst ? "✓ No seu Claude" : pr.n ? `No Claude: etapa ${pr.n + 1} de ${pr.total}` : "⏱ No Claude em 3 a 5 min"}</span></div>` : ""}</div>
     <img src="/img/${a.imagem}" alt="${esc(a.nome)}"></section>`;
+}
+
+// Plano e Rodada aparecem no menu desde o primeiro acesso, com o cadeado, até o Começar terminar.
+const SELO_ANTES_DO_COMECAR = `<span class="jst jst-trava" title="Termine o Começar primeiro">${CAD}</span>`;
+const ANTES_DO_COMECAR = {
+  plano: {
+    kick: "Plano da Excelência · 90 dias",
+    titulo: "O caminho dos próximos 90 dias,<br><span>semana a semana.</span>",
+    texto: "O Shepherd monta o plano com o que aprende sobre a sua empresa no Começar: o básico da empresa, o problema que mais custa hoje e o Diagnóstico da Excelência.",
+    trava: "Sem o Começar, o plano sairia genérico. Assim que você terminar, o Shepherd monta o seu plano em uns dois minutos.",
+  },
+  rodada: {
+    kick: "Rodada da semana",
+    titulo: "Toda semana, poucos minutos,<br><span>o Motor andando.</span>",
+    texto: "Na rodada, as ovelhas perguntam como foi a semana, conferem o que o plano pedia e preparam o que fazer na próxima.",
+    trava: "A rodada confere o Plano da Excelência, que nasce do Começar. Termine o Começar, aprove o plano, e a rodada passa a abrir toda semana.",
+  },
+};
+function telaAntesDoComecar(qual) {
+  const t = ANTES_DO_COMECAR[qual];
+  casca(`<section class="heroi rd-heroi pl-heroi"><div class="kick">${t.kick}</div><h1>${t.titulo}</h1><p>${t.texto}</p></section>
+    <div class="trava-card"><span class="cad">${CAD}</span><div><h3>Termine o Começar primeiro</h3><p>${t.trava}</p></div>
+    <a class="btn" href="/comecar" data-ir>Ir para o Começar ${I.seta}</a></div>`, qual);
 }
 
 function travaCard(a) {
@@ -1280,7 +1304,7 @@ function fraseDoShepherd(faltam, passo) {
 
 async function telaPlano() {
   await carregaRebanho();
-  if (!estado.motor.marco.feito) return ir("/comecar", true);
+  if (!estado.motor.marco.feito) return telaAntesDoComecar("plano");
   plano(await api("/api/plano"));
 }
 
@@ -1742,7 +1766,7 @@ async function telaComecar(abrir = null) {
 // ---------- A rodada da semana ----------
 async function telaRodada() {
   await carregaRebanho(true);
-  if (!estado.motor.marco.feito) return ir("/comecar", true);
+  if (!estado.motor.marco.feito) return telaAntesDoComecar("rodada");
   const R = await api("/api/rodada");
   if (R.sem_plano) return rodadaSemPlano(R);
   // Semana de troca de ovelha: o primeiro passo é a conversa com o Shepherd.
