@@ -251,6 +251,18 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
     const p = await lePlano(req.licenca.id);
     if (p?.estado !== "aprovado" || !p.dados) return res.status(409).json({ erro: "Aprove o plano antes de marcar as ações." });
     const id = String(req.body?.id || "");
+    // As ações do foco da semana (escolhido na Árvore) usam as mesmas marcas: id "f<rodada>a<n>".
+    // A rodada tem que ser desta licença.
+    const doFoco = /^f(\d+)a(\d+)$/.exec(id);
+    if (doFoco) {
+      const { rows: [r] } = await q("SELECT id, semana, arvore->'escolha'->'foco' AS foco FROM rodadas WHERE id = $1 AND licenca_id = $2", [Number(doFoco[1]), req.licenca.id]);
+      const fa = r?.foco?.acoes?.[Number(doFoco[2]) - 1];
+      if (!fa) return res.status(404).json({ erro: "Ação não encontrada." });
+      const a = { ...fa, id, ovelha: r.foco.ovelha };
+      await marcaAcao(req.licenca.id, a, req.body?.feito === false ? null : "feito");
+      const { rows: [n] } = await q("SELECT marcas FROM planos WHERE licenca_id = $1", [req.licenca.id]);
+      return res.json({ ...(await estadoPublico(req.licenca)), foco_acao: comEstado(a, { inicio: r.semana }, n?.marcas || {}) });
+    }
     const a = p.dados.semanas.flatMap((s) => s.acoes).find((x) => x.id === id);
     if (!a) return res.status(404).json({ erro: "Ação não encontrada." });
     await marcaAcao(req.licenca.id, a, req.body?.feito === false ? null : "feito");

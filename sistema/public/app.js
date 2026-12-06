@@ -1371,7 +1371,7 @@ function ligaAcoes(raiz = document, aoMudar = null) {
     b.disabled = true;
     try {
       const P = await api("/api/plano/acao", { method: "POST", body: { id: b.dataset.acao, feito: marcar } });
-      const a = P.plano.semanas.flatMap((s) => s.acoes).find((x) => x.id === b.dataset.acao);
+      const a = P.foco_acao || P.plano.semanas.flatMap((s) => s.acoes).find((x) => x.id === b.dataset.acao);
       $$(`li[data-ac="${b.dataset.acao}"]`).forEach((li) => {
         const novo = document.createElement("template");
         novo.innerHTML = itemAcao(a, { marcavel: true, ovelhaTag: li.querySelector(".pl-ov")?.outerHTML || "" });
@@ -1851,14 +1851,14 @@ function rodadaSemPlano(R) {
 
 // O plano desta semana, ao lado da rodada: as ações e a ovelha que acompanha cada uma.
 // Com o foco da semana escolhido na Árvore, ele aparece junto, com as ações dele.
-const cartaoPlanoDaSemana = (P, foco = null) => {
+const cartaoPlanoDaSemana = (P, foco = null, focoAcoes = []) => {
   const s = P?.agora;
   if (!s) return "";
   const antes = P.semana < 1;
   return `<div class="cartao rd-plano"><div class="ov-plano-cab"><span class="kick">${antes ? "O plano começa" : `Plano · semana ${P.semana} de ${P.total}`}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
     <h3>${antes ? `Semana 1 · ${s.inicio_br}` : "Esta semana"}${s.foco ? `: ${esc(s.foco)}` : ""}</h3>
     <ul class="ov-plano-l">${s.acoes.map((a) => itemAcao({ ...a, prova: "" }, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul>
-    ${foco ? `<div class="ar-noplano"><span class="kick">O foco da semana</span><b>${esc(foco.titulo)}</b>${acoesDoFoco(foco)}</div>` : ""}</div>`;
+    ${foco ? `<div class="ar-noplano"><span class="kick">O foco da semana</span><b>${esc(foco.titulo)}</b>${focoAcoes?.length ? `<ul class="ov-plano-l">${focoAcoes.map((a) => itemAcao(a, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul>` : acoesDoFoco(foco)}</div>` : ""}</div>`;
 };
 
 const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
@@ -1981,6 +1981,13 @@ function respostaDe(R, p, el, ajustando = false) {
     $$("button", el).forEach((b) => (b.disabled = true));
     try {
       const r = await api("/api/rodada/resposta", { method: "POST", body: { agente: p.agente, pergunta: p.id, ...origem, ...corpo } });
+      // O texto tinha mais de um número: o Shepherd pergunta qual é o desta semana antes de gravar.
+      if (r.confirmar) {
+        el.innerHTML = `<p class="rd-q">${esc(r.confirmar.texto)}</p><div class="rd-ops">${r.confirmar.candidatos.map((c, k) => `<button class="rd-op" data-v="${k}">${esc(c.texto)}</button>`).join("")}<button class="rd-op nsei" id="rd-reescreve">Escrever de novo</button></div>`;
+        $$("[data-v]", el).forEach((b) => (b.onclick = () => envia({ ...corpo, valor: r.confirmar.candidatos[b.dataset.v].valor })));
+        $("#rd-reescreve", el).onclick = () => respostaDe(R, p, el, ajustando);
+        return;
+      }
       if (r.quem_sabe) aviso("Deixei a pergunta pronta ao lado, para mandar a quem sabe.");
       if (r.sugere) aviso(`Combinado: ${maiuscula(oA(ovelha(p.agente)))} sugere na entrega, e você confirma.`);
       rodadaAberta(await api("/api/rodada"));
@@ -2182,7 +2189,7 @@ function rodadaResumo(R, aberto = {}) {
         ${dec.length ? `<h2>Precisa de você <span class="rs-n">${falta}</span></h2>${dec.map(cartaoDec).join("")}
           ${!falta ? `<div class="cartao rs-pronto">${I.check}<div><b>Tudo decidido.</b><span>O Shepherd leva as suas respostas para as ovelhas na próxima rodada.</span></div></div>` : ""}`
           : `<h2>Precisa de você <span class="rs-n">0</span></h2><div class="cartao rs-pronto">${I.check}<div><b>Nada para decidir esta semana.</b><span>As ovelhas seguem o plano.</span></div></div>`}
-        ${cartaoPlanoDaSemana(R.plano, R.arvore?.escolha?.foco)}
+        ${cartaoPlanoDaSemana(R.plano, R.arvore?.escolha?.foco, R.foco_acoes)}
       </div>
       <div class="rs-col">
         ${sinais ? `<h2>A semana</h2><div class="cartao rs-sinais">${sinais}</div>` : ""}
@@ -2237,8 +2244,26 @@ const acoesDoFoco = (f) => f.acoes?.length ? `<ul class="ov-plano-l">${f.acoes.m
     <div class="pl-meta">${f.ovelha ? tagOvelha(f.ovelha) : ""}${a.quem ? `<span>${I.pessoa}${esc(a.quem)}</span>` : ""}${a.ate ? `<span>${I.relogio}${esc(a.ate)}</span>` : ""}</div></div></li>`).join("")}</ul>` : "";
 // A evolução do número do foco, semana a semana: 15% → 11% → 9% · meta 8%.
 const evolucaoHtml = (e) => e ? `<div class="evol">${e.pontos.map((v) => `<span>${esc(v)}</span>`).join("<i>→</i>")}${e.meta ? `<i class="meta">· meta <span>${esc(e.meta)}</span></i>` : ""}</div>` : "";
-const ACAO_FOCO = { firmar: "firmar o foco mais uma semana", ajustar: "manter o número e atacar outra causa", menor: "fazer menor: só o primeiro passo", trocar: "trocar de foco" };
-const numeroDoFoco = (f) => f.numero ? `<div class="ar-num"><b>${esc(f.numero.nome)}</b><span>hoje: ${esc(f.numero.hoje)}${f.numero.meta ? ` · meta: ${esc(f.numero.meta)}` : ""}</span></div>` : "";
+const ACAO_FOCO = { firmar: "firmar o foco mais uma semana", ajustar: "manter o número e atacar outra causa", menor: "fazer menor: só o primeiro passo", medir: "firmar o foco e combinar como medir", trocar: "trocar de foco" };
+// O nome da engrenagem como o dono vê no portal (o mesmo do Começar).
+const nomeEngrenagem = (id) => (estado.motor?.marco?.engrenagens || []).find(([k]) => k === id)?.[1] || id;
+const DIRECAO = (d) => !d ? "" : d.direcao === "menor" ? "quanto menor, melhor" : d.direcao === "maior" ? "quanto maior, melhor" : `melhor entre ${d.min} e ${d.max}`;
+const numeroDoFoco = (f) => f.numero ? `<div class="ar-num"><b>${esc(f.numero.nome)}</b><span>hoje: ${esc(f.numero.hoje)}${f.numero.meta ? ` · meta: ${esc(f.numero.meta)}` : ""}${f.numero.direcao ? ` · ${esc(DIRECAO(f.numero.direcao))}` : ""}</span></div>` : "";
+// Como medir o número (quando ele ainda não é medido): o jeito, quem e quando, e a folha para imprimir.
+const medicaoDoFoco = (f) => { const m = f.numero?.medicao; return m ? `<div><span class="kick apagado">Como medir</span><ul class="ar-porque"><li>${esc(m.como)}</li>${m.quem || m.quando ? `<li>${esc([m.quem, m.quando].filter(Boolean).join(", "))}</li>` : ""}</ul>
+    <div class="rs-bts"><button class="btn sec peq" type="button" data-folha>${I.imprimir} Imprimir a folha de medição</button></div></div>` : ""; };
+// A folha de medição: só aparece na impressão (o mesmo jeito de imprimir das entregas).
+const folhaDeMedicao = (f) => { const n = f.numero, m = n?.medicao; if (!m) return "";
+  return `<div class="ar-folha" id="ar-folha"><h2>Folha de medição: ${esc(n.nome)}</h2><p>${esc(f.titulo)}</p>
+    <p><b>Como medir:</b> ${esc(m.como)}${m.quem ? ` · <b>Quem:</b> ${esc(m.quem)}` : ""}${m.quando ? ` · <b>Quando:</b> ${esc(m.quando)}` : ""}${n.meta ? ` · <b>Meta:</b> ${esc(n.meta)}` : ""}${n.direcao ? ` (${esc(DIRECAO(n.direcao))})` : ""}</p>
+    <table><thead><tr><th>Dia</th><th>${esc(n.nome)}</th><th>Quem anotou</th><th>Observação</th></tr></thead><tbody>${["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"].map((d) => `<tr><td>${d}</td><td></td><td></td><td></td></tr>`).join("")}</tbody></table>
+    <p>Na rodada de segunda, é este o número que o Shepherd pergunta.</p></div>`; };
+const ligaFolha = (raiz = document) => $$("[data-folha]", raiz).forEach((b) => (b.onclick = () => {
+  const el = $("#ar-folha"); if (!el) return;
+  el.classList.add("imprime"); document.body.classList.add("imprimindo");
+  window.print();
+  el.classList.remove("imprime"); document.body.classList.remove("imprimindo");
+}));
 
 function cartaoDoFoco(R) {
   if (!R.ia) return "";
@@ -2326,6 +2351,7 @@ async function telaArvore(R, st = { caminho: [], no: null, foco: null }) {
       telaArvore(R, { ...st, caminho, foco: r.foco, pensando: false });
     } catch (err) { aviso(err.message); telaArvore(R, { ...st, pensando: false }); }
   };
+  ligaFolha();
   if ($("#ar-sim")) $("#ar-sim").onclick = async () => {
     $("#ar-sim").disabled = true;
     try {
@@ -2349,11 +2375,11 @@ async function telaArvore(R, st = { caminho: [], no: null, foco: null }) {
 // O foco, como o Shepherd propõe (com os botões) ou como ficou escolhido.
 function focoCartao(f, escolhido) {
   return `<div class="cartao ar-foco"><span class="kick">${escolhido ? "O foco da semana" : "Shepherd · o foco da semana"}</span><h3>${esc(f.titulo)}</h3>
-    ${f.livre ? `<p class="ar-ctx">Você escreveu: “${esc(f.livre)}”</p>` : ""}${numeroDoFoco(f)}
+    ${f.livre ? `<p class="ar-ctx">Você escreveu: “${esc(f.livre)}”</p>` : ""}${numeroDoFoco(f)}${medicaoDoFoco(f)}
     ${f.porque?.length ? `<div><span class="kick apagado">Por que este</span><ul class="ar-porque">${f.porque.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></div>` : ""}
-    ${f.acoes?.length ? `<div><span class="kick apagado">Entra na semana do plano${f.ovelha ? ` · acompanha: ${esc(ovelha(f.ovelha)?.nome || "")}` : ""}</span>${acoesDoFoco(f)}</div>` : ""}
+    ${f.acoes?.length ? `<div><span class="kick apagado">Entra na semana do plano${f.engrenagem ? ` · engrenagem: ${esc(nomeEngrenagem(f.engrenagem))}` : ""}${f.ovelha ? ` · acompanha: ${esc(ovelha(f.ovelha)?.nome || "")}` : ""}</span>${acoesDoFoco(f)}</div>` : ""}
     ${escolhido ? `<div class="rs-bts"><button class="btn sec peq" type="button" id="ar-troca">Trocar o foco</button></div>`
-      : `<div class="rs-bts"><button class="btn" type="button" id="ar-sim">${I.check} Esse é o foco</button><button class="btn sec" type="button" id="ar-outra">Voltar uma pergunta</button></div>`}</div>`;
+      : `<div class="rs-bts"><button class="btn" type="button" id="ar-sim">${I.check} Esse é o foco</button><button class="btn sec" type="button" id="ar-outra">Voltar uma pergunta</button></div>`}</div>${folhaDeMedicao(f)}`;
 }
 
 // ---------- A página de cada ovelha, no seu time ----------
