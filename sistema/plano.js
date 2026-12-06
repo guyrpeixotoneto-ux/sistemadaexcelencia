@@ -261,7 +261,8 @@ ${conversa.slice(-20).map((m) => `${m.papel === "dono" ? "Dono" : "Shepherd"}: $
 ## O que o dono pede agora
 ${texto}
 
-Responda ao dono. Se ele pediu uma mudança, faça e devolva o plano inteiro já mudado. Se for só uma pergunta, responda e use {"plano":null}.` }],
+Responda ao dono. Se for só uma pergunta, responda e use {"plano":null}.
+Se ele pediu uma mudança, faça e devolva SÓ o que mudou, para a resposta sair rápida: em "semanas", apenas as semanas alteradas, cada uma inteira (com foco e todas as ações dela); "manchete" e "meta" só se mudarem. As semanas que você não mandar ficam como estão.` }],
       });
     } catch (err) {
       console.error("plano ajuste:", err?.status || "", err?.message);
@@ -269,7 +270,14 @@ Responda ao dono. Se ele pediu uma mudança, faça e devolva o plano inteiro já
     }
     let dados = p.dados, mudou = false;
     if (r.plano) {
-      try { dados = normalizaPlano(r.plano, p.inicio); mudou = true; } catch { /* plano incompleto: mantém o de antes */ }
+      // O Shepherd manda só as semanas que mudaram: junta com as que ficaram como estavam.
+      const atual = JSON.parse(planoParaIA(p.dados));
+      const novas = Array.isArray(r.plano.semanas) ? r.plano.semanas : [];
+      const junto = {
+        manchete: r.plano.manchete || atual.manchete, meta: r.plano.meta || atual.meta,
+        semanas: atual.semanas.map((s) => novas.find((n) => Number(n?.semana) === s.semana) || s),
+      };
+      try { dados = normalizaPlano(junto, p.inicio); mudou = novas.length > 0 || !!r.plano.manchete || !!r.plano.meta; } catch { /* plano incompleto: mantém o de antes */ }
     }
     const em = new Date().toISOString();
     const nova = [...conversa, { papel: "dono", texto, em }, { papel: "shepherd", texto: r.texto || (mudou ? "Pronto, mudei o plano." : "Certo."), mudou, em }].slice(-MAX_CONVERSA);

@@ -1132,6 +1132,7 @@ details.caixa-cc p{margin:10px 0 0}
 button.pl-bola{padding:0;cursor:pointer;background:#fff;transition:background .15s,border-color .15s}
 button.pl-bola:hover{border-color:var(--indigo);background:var(--lavanda)}
 button.pl-bola.trava{border-style:dashed;background:transparent}
+.rd-digitando .pl-demora{display:block;margin-top:6px;font-size:12.5px;color:var(--apagado);font-weight:400}
 button.pl-bola.trava:hover{border-color:var(--lilas);background:transparent}
 button.pl-bola.trava:hover svg{color:transparent}
 @keyframes pl-pisca{0%,100%{box-shadow:0 0 0 0 rgba(59,31,217,0)}50%{box-shadow:0 0 0 8px rgba(59,31,217,.25)}}

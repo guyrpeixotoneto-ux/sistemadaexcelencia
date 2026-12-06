@@ -934,7 +934,7 @@ comBanco("API", () => {
           else {
             const atual = JSON.parse(msg.split("\n")[1]);
             atual.semanas[0].acoes[0].texto = "Combinar a rotina com a equipe na segunda";
-            texto = "Pronto: a semana 1 começa pela conversa com a equipe.\n\n```json\n" + JSON.stringify({ plano: atual }) + "\n```";
+            texto = "Pronto: a semana 1 começa pela conversa com a equipe.\n\n```json\n" + JSON.stringify({ plano: { semanas: [atual.semanas[0]] } }) + "\n```"; // só a semana que mudou
           }
         } else {
           const semanas = [];
@@ -1018,6 +1018,8 @@ comBanco("API", () => {
       P = (await chama("e", "POST", "/api/plano/ajuste", { texto: "Quero começar conversando com a equipe" })).corpo;
       assert.equal(P.conversa.at(-1).mudou, true);
       assert.equal(P.plano.semanas[0].acoes[0].texto, "Combinar a rotina com a equipe na segunda");
+      assert.equal(P.plano.semanas[1].acoes[0].texto, "ação 2.1"); // as semanas que não vieram ficam como estavam
+      assert.equal(P.plano.manchete, "Despesa financeira sob controle em 90 dias");
       assert.match(pedidos.at(-1).messages[0].content, /Dono: Por que a Mimosa vem depois\?/);
       assert.match(pedidos.at(-1).messages[0].content, /"ovelha":"Aurora","texto":"ação 1.1"[\s\S]*"ovelha":"Aurora","texto":"ação 5.2"/); // o Shepherd lê a ovelha pelo nome
       assert.equal(P.plano.semanas[0].acoes[0].ovelha, "aurora-rotina");

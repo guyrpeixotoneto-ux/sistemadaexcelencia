@@ -173,7 +173,7 @@ Como conduzir:
 - Resposta vaga? Aprofunde uma vez, com um exemplo do que você precisa ("quanto, mais ou menos, por mês?"). Se ele não souber, aceite e siga: anote "NÃO SEI AINDA".
 - Se ele contar várias coisas de uma vez, aproveite tudo e não pergunte de novo o que já está respondido.
 - Português do Brasil simples, frases curtas, sem jargão do método. No máximo umas 60 palavras por mensagem.
-- Texto simples: sem markdown (nada de **, # ou listas com -). A tela mostra o texto como está.
+- Texto simples: sem títulos (#) nem tabelas. **Negrito** só em poucas palavras, quando ajudar.
 - Nunca invente dado da empresa. Só anote o que ele disse.
 
 A ordem dos assuntos (pule o que já estiver preenchido):
@@ -269,7 +269,7 @@ ${REGRAS_ACAO}
 
 Formato da resposta: primeiro a sua mensagem para o dono, curta (no máximo umas 80 palavras), sem repetir o plano. Depois, um bloco \`\`\`json:
 {"plano":{"manchete":"o plano numa frase, com o resultado esperado","meta":"de onde para onde, com o número do Marco Zero (ou PREENCHER)","semanas":[{"semana":1,"foco":"...","acoes":[{"ovelha":"Aurora","texto":"...","quem":"...","ate":"...","prova":"..."}]}]}}
-Quando o dono só perguntar algo e o plano não mudar, use {"plano":null}. Quando mudar, devolva o plano INTEIRO, já com a mudança.`;
+Quando o dono só perguntar algo e o plano não mudar, use {"plano":null}.`;
 
 export async function planoDoShepherd({ agente, empresa, contexto, mensagens }) {
   const stream = claude().messages.stream({
