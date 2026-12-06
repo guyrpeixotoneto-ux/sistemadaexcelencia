@@ -195,6 +195,9 @@ async function leCerebro(licenca) {
   const { rows } = await q("SELECT dados, versao, atualizado_em FROM cerebros WHERE licenca_id = $1", [licenca.id]);
   const dados = rows[0]?.dados || { empresa: licenca.empresa };
   if (!dados.empresa && licenca.empresa) dados.empresa = licenca.empresa;
+  // Quem está logado: vai para o CEREBRO.md que as ovelhas leem, para chamarem a pessoa pelo nome
+  // certo (e não pelo nome do CEO ou de alguém da equipe). Não enumerável: nunca é gravado no cérebro.
+  if (String(licenca.nome || "").trim()) Object.defineProperty(dados, "__quem", { value: String(licenca.nome).trim(), enumerable: false, configurable: true });
   return { dados, versao: rows[0]?.versao || 1, atualizado_em: rows[0]?.atualizado_em || null };
 }
 
@@ -308,8 +311,9 @@ app.post("/api/agentes/:slug/etapas/:etapa", exige, assincrono(async (req, res) 
 
 app.get("/api/cerebro", exige, assincrono(async (req, res) => {
   const c = await leCerebro(req.licenca);
+  // { ...c.dados }: a cópia perde a linha de quem está logado, que é só para as ovelhas lerem.
   res.json({ blocos: CEREBRO_BLOCOS.map((b) => ({ ...b, campos: b.campos.map((x) => ({ ...x, variavel: variavel(x.id) })) })),
-    ...c, pendentes: pendentes(c.dados), md: cerebroMd(c.dados, c.versao), guia_html: md(C.cerebroGuia) });
+    ...c, pendentes: pendentes(c.dados), md: cerebroMd({ ...c.dados }, c.versao), guia_html: md(C.cerebroGuia) });
 }));
 
 app.put("/api/cerebro", exige, assincrono(async (req, res) => {
@@ -328,7 +332,7 @@ app.get("/baixar/cerebro", exige, assincrono(async (req, res) => {
   const c = await leCerebro(req.licenca);
   // Para quem usa as ovelhas no próprio Claude: o ponto de partida e o Diagnóstico vão junto.
   const { rows: [mz] } = await q("SELECT dados FROM marco_zero WHERE licenca_id = $1", [req.licenca.id]);
-  res.attachment("CEREBRO.md").type("text/markdown; charset=utf-8").send(cerebroMd(c.dados, c.versao) + (mz ? "\n\n" + marcoMd(mz.dados) + "\n" : ""));
+  res.attachment("CEREBRO.md").type("text/markdown; charset=utf-8").send(cerebroMd({ ...c.dados }, c.versao) + (mz ? "\n\n" + marcoMd(mz.dados) + "\n" : ""));
 }));
 
 // ---------- Downloads (só com sessão) ----------
