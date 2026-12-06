@@ -231,8 +231,9 @@ const resumo = (a, p, j) => ({
 
 // A vitrine da Loja: lida de loja.json a cada pedido, para trocar produtos sem reiniciar.
 app.get("/api/loja", exige, (_req, res) => {
-  try { res.json(JSON.parse(readFileSync(join(AQUI, "loja.json"), "utf8"))); }
-  catch { res.json({ categorias: [], produtos: [] }); }
+  const contato = (process.env.SITE_CONTATO || process.env.SUPORTE || "").trim() || null;
+  try { res.json({ ...JSON.parse(readFileSync(join(AQUI, "loja.json"), "utf8")), contato }); }
+  catch { res.json({ categorias: [], produtos: [], contato }); }
 });
 
 app.get("/api/rebanho", exige, assincrono(async (req, res) => {

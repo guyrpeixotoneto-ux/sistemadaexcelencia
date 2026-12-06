@@ -397,11 +397,25 @@ async function telaLoja() {
   const l = await api("/api/loja");
   const cats = l.categorias || [], prods = l.produtos || [];
   const nomeCat = (slug) => cats.find((c) => c.slug === slug)?.nome || "";
+  // Mentorias, palestras e eventos: o mesmo "Falar com vendas" do site, já dizendo de qual produto é.
+  const vendas = (p) => cats.find((c) => c.slug === p.categoria)?.vendas;
+  const falarComVendas = (p) => {
+    const msg = `Olá! Vim pelo portal do Rebanho e quero saber mais sobre: ${p.titulo} (${nomeCat(p.categoria)} · No Ritmo da Excelência).`;
+    try {
+      const u = new URL(l.contato);
+      if (/(^|\.)wa\.me$|whatsapp\.com$/.test(u.hostname)) { u.searchParams.set("text", msg); u.search = u.search.replace(/\+/g, "%20"); }
+      else if (u.protocol === "mailto:") return `${l.contato}${l.contato.includes("?") ? "&" : "?"}subject=${encodeURIComponent("Interesse: " + p.titulo)}&body=${encodeURIComponent(msg)}`;
+      return u.href;
+    } catch { return l.contato; }
+  };
+  const botao = (p) => p.link ? `<a class="btn peq" href="${esc(p.link)}" target="_blank" rel="noopener">Quero conhecer ${I.seta}</a>`
+    : vendas(p) && l.contato ? `<a class="btn peq" href="${esc(falarComVendas(p))}" target="_blank" rel="noopener">Falar com vendas ${I.seta}</a>`
+    : `<span class="selo">Em breve</span>`;
   const cartao = (p) => `<article class="lj-prod${p.destaque ? " destaque" : ""}" data-cat="${esc(p.categoria || "")}">
     <div class="lj-capa">${p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy">` : `<span class="lj-capa-ico">${I.loja}</span><b>${esc(p.titulo)}</b>`}</div>
     <div class="lj-info"><span class="kick">${esc(nomeCat(p.categoria))}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.descricao || "")}</p>
       <div class="lj-pe">${p.preco ? `<span class="lj-preco">${esc(p.preco)}</span>` : ""}
-        ${p.link ? `<a class="btn peq" href="${esc(p.link)}" target="_blank" rel="noopener">Quero conhecer ${I.seta}</a>` : `<span class="selo">Em breve</span>`}</div></div></article>`;
+        ${botao(p)}</div></div></article>`;
   const usadas = cats.filter((c) => prods.some((p) => p.categoria === c.slug));
   const ordem = [...prods.filter((p) => p.destaque), ...prods.filter((p) => !p.destaque)];
   casca(`<section class="heroi"><div class="kick">Loja · No Ritmo da Excelência</div><h1>Conheça mais<br><span>produtos do Método.</span></h1>

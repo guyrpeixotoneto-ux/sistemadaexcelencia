@@ -1274,15 +1274,15 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .lj-prod{display:flex;flex-direction:column;background:#fff;border-radius:22px;box-shadow:inset 0 0 0 1px var(--linha);overflow:hidden}
 .lj-prod[hidden]{display:none}
 .lj-capa{aspect-ratio:4/3;background:linear-gradient(150deg,#f1eefe 0%,#e2dbff 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center;color:var(--indigo)}
-.lj-capa img{width:100%;height:100%;object-fit:cover}
-.lj-capa:has(img){padding:0}
+.lj-capa img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 18px rgba(33,28,99,.25))}
+.lj-capa:has(img){padding:18px}
 .lj-capa-ico svg{width:34px;height:34px}
 .lj-capa b{font-size:18px;color:var(--marinho);max-width:16ch}
 .lj-info{display:flex;flex-direction:column;gap:6px;padding:18px 20px 20px;flex:1}
 .lj-info h3{margin:0;font-size:18px;color:var(--marinho)}
 .lj-info p{margin:0;color:var(--suave);font-size:14px;flex:1}
 .lj-pe{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
-.lj-preco{font-weight:700;color:var(--marinho);font-size:17px}
+.lj-preco{white-space:nowrap;font-weight:700;color:var(--marinho);font-size:17px}
 .lj-pe .btn{margin-left:auto}
 @media (min-width:900px){.lj-prod.destaque{grid-column:span 2;flex-direction:row}.lj-prod.destaque .lj-capa{aspect-ratio:auto;width:46%;flex:none}.lj-prod.destaque .lj-info{padding:28px}.lj-prod.destaque h3{font-size:24px}}
 .lateral .jor{flex:0 1 auto}
