@@ -4,6 +4,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// Texto escrito pela IA nas conversas: **negrito** vira negrito de verdade; # de título e ** soltos somem.
+const textoIA = (t) => esc(String(t ?? "").replace(/^#+\s*/gm, "")).replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>").replace(/\*\*/g, "");
 
 const estado = { eu: null, rebanho: null, recolhida: localStorage.getItem("recolhida") === "1", agentes: {} };
 
@@ -1243,9 +1245,9 @@ async function telaCiclo(id) {
       ${d.rodadas?.length ? `<section class="cartao"><span class="kick">As rodadas da semana</span>
         ${d.rodadas.slice().reverse().map((r) => `<details class="ci-rod"><summary><b>Semana de ${r.semana.split("-").reverse().join("/")}</b><small>${r.estado === "fechada" ? "fechada" : "não fechada"}${r.prioridade ? ` · prioridade: ${esc(r.prioridade)}` : ""}</small></summary>
           ${r.resumo ? `<p class="ci-txt">${esc(r.resumo)}</p>` : ""}
-          ${r.entregas.filter((e) => e.agente !== "shepherd").map((e) => `<details class="ci-ent"><summary>A entrega da ${esc(nome(e.agente))}</summary><p class="ci-txt">${esc(e.texto)}</p></details>`).join("")}</details>`).join("")}</section>` : ""}
+          ${r.entregas.filter((e) => e.agente !== "shepherd").map((e) => `<details class="ci-ent"><summary>A entrega da ${esc(nome(e.agente))}</summary><p class="ci-txt">${textoIA(e.texto)}</p></details>`).join("")}</details>`).join("")}</section>` : ""}
       ${d.entrevista?.length ? `<section class="cartao"><details class="ci-rod"><summary><b>A entrevista do Começar</b><small>${d.entrevista.length} mensagens</small></summary>
-        ${d.entrevista.map((m) => `<p class="ci-fala ${m.papel === "dono" ? "eu" : ""}"><b>${m.papel === "dono" ? "Você" : "Shepherd"}:</b> ${esc(m.texto)}</p>`).join("")}</details></section>` : ""}
+        ${d.entrevista.map((m) => `<p class="ci-fala ${m.papel === "dono" ? "eu" : ""}"><b>${m.papel === "dono" ? "Você" : "Shepherd"}:</b> ${m.papel === "dono" ? esc(m.texto) : textoIA(m.texto)}</p>`).join("")}</details></section>` : ""}
     </div>`, "comecar");
 }
 
@@ -1416,8 +1418,8 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
     }).join("")}</div>`;
   const bolha = (m) => m.papel === "dono"
     ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}</div></div>`
-    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(m.texto)}${m.mudou ? '<span class="tg pl-mudou">plano atualizado</span>' : ""}</div></div>`;
-  const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "";
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${textoIA(m.texto)}${m.mudou ? '<span class="tg pl-mudou">plano atualizado</span>' : ""}</div></div>`;
+  const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span><small class="pl-demora">Se for mudar o plano, leva uns 30 segundos.</small></div></div>` : "";
   const aprovado = P.estado === "aprovado";
   const aprovadoEm = aprovado && P.aprovado_em ? new Date(P.aprovado_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "";
   casca(`<section class="heroi rd-heroi pl-heroi"><div class="kick">Plano da Excelência · 90 dias · ${P.inicio_br} a ${P.fim_br}</div>
@@ -1495,14 +1497,14 @@ async function telaEntrevista() {
 function escreveUltima(msgs) {
   const tx = msgs.querySelector(".rd-m:last-child .tx[data-texto]");
   if (!tx) return;
-  const texto = tx.dataset.texto, espera = "rapido" in tx.dataset ? 120 : 900; // na resposta, os pontinhos já apareceram enquanto ele pensava
+  const bruto = tx.dataset.texto, texto = semMarcas(bruto), espera = "rapido" in tx.dataset ? 120 : 900; // na resposta, os pontinhos já apareceram enquanto ele pensava
   delete tx.dataset.texto;
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { tx.textContent = texto; return; }
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { tx.innerHTML = textoIA(bruto); return; }
   tx.innerHTML = '<span class="rd-dig"><i></i><i></i><i></i></span>';
   msgs.scrollTop = msgs.scrollHeight;
   let i = 0, fim = false;
   const passo = Math.max(1, Math.round(texto.length / 160)); // textos longos andam mais rápido (uns 3 segundos no máximo)
-  const termina = () => { fim = true; tx.textContent = texto; msgs.scrollTop = msgs.scrollHeight; };
+  const termina = () => { fim = true; tx.innerHTML = textoIA(bruto); msgs.scrollTop = msgs.scrollHeight; };
   tx.closest(".b").addEventListener("click", termina, { once: true });
   setTimeout(() => {
     if (fim) return;
@@ -1511,13 +1513,13 @@ function escreveUltima(msgs) {
       i = Math.min(texto.length, i + passo);
       tx.textContent = texto.slice(0, i);
       msgs.scrollTop = msgs.scrollHeight;
-      if (i >= texto.length) { clearInterval(t); fim = true; }
+      if (i >= texto.length) { clearInterval(t); termina(); }
     }, 18);
   }, espera);
 }
 
 // O Shepherd escreve texto simples; se vier marcação (**negrito**), ela não aparece crua.
-const semMarcas = (t) => String(t).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "");
+const semMarcas = (t) => String(t).replace(/^#+\s*/gm, "").replace(/\*\*/g, "");
 
 function entrevista(E, { esperando = false, escreve = false } = {}) {
   const sh = ovelha("shepherd");
@@ -1530,7 +1532,7 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
   const novaDoShepherd = escreve && !esperando && E.mensagens[E.mensagens.length - 1]?.papel === "shepherd";
   const bolha = (m, i) => m.papel === "dono"
     ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}${m.diagnostico ? '<span class="tg">relatório do Diagnóstico</span>' : ""}</div></div>`
-    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${novaDoShepherd && i === E.mensagens.length - 1 ? `<span class="tx" data-texto="${esc(semMarcas(m.texto))}"${escreve === "resposta" ? " data-rapido" : ""}></span>` : esc(semMarcas(m.texto))}</div></div>`;
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${novaDoShepherd && i === E.mensagens.length - 1 ? `<span class="tx" data-texto="${esc(m.texto)}"${escreve === "resposta" ? " data-rapido" : ""}></span>` : textoIA(m.texto)}</div></div>`;
   const ultima = E.mensagens[E.mensagens.length - 1];
   const pedeDiag = !E.feito && ultima?.papel === "shepherd" && ultima.pede_diagnostico;
   const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "";
@@ -1778,7 +1780,7 @@ const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.
 const respostaTxt = (r, p) => (!r.nao_sei ? r.texto : p.sugere ? `Não sei: ${ovelha(p.agente).nome}, sugira você` : "Não sei");
 const ORIGEM = { plano: "marcado no plano", aceita: "sugestão aceita", ajustada: "sugestão ajustada", recusada: "sugestão recusada" };
 // A sugestão da ovelha, logo abaixo da pergunta.
-const bolhaSugestao = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)} · minha sugestão</small><div class="sug-txt">${esc(p.sugestao.texto)}</div>${p.sugestao.porque ? `<p class="sug-porque">Por quê: ${esc(p.sugestao.porque)}</p>` : ""}</div></div>`; };
+const bolhaSugestao = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)} · minha sugestão</small><div class="sug-txt">${textoIA(p.sugestao.texto)}</div>${p.sugestao.porque ? `<p class="sug-porque">Por quê: ${textoIA(p.sugestao.porque)}</p>` : ""}</div></div>`; };
 const bolhaPreparando = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>Estou preparando uma sugestão com o que já sei da empresa <span class="rd-dig"><i></i><i></i><i></i></span></div></div>`; };
 
 function rodadaAberta(R, focoIdx = null) {
@@ -1810,7 +1812,7 @@ function rodadaAberta(R, focoIdx = null) {
     const t = ovelha(p.agente);
     const nq = novo(`q:${p.agente}/${p.id}`);
     if (nq && k === atual) digita = p.agente;
-    const q = `<div class="rd-m${nq}${nq && k === atual ? " espera" : ""}" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>${esc(p.texto)}</div></div>`;
+    const q = `<div class="rd-m${nq}${nq && k === atual ? " espera" : ""}" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>${textoIA(p.texto)}</div></div>`;
     const extra = (html, chave) => html.replace('class="rd-m', `class="rd-m${novo(chave)}${digita === p.agente && k === atual ? " espera" : ""}`);
     if (!p.resposta || k === atual) return q + (k === atual ? (p.sugestao ? extra(bolhaSugestao(p), `s:${p.agente}/${p.id}`) : p.rascunho && R.preparando.includes(p.agente) ? extra(bolhaPreparando(p), `p:${p.agente}/${p.id}`) : "") : "");
     return q + `<div class="rd-m eu${novo(`r:${p.agente}/${p.id}:${p.resposta.texto}`)}"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}${ORIGEM[p.resposta.origem] ? `<span class="tg">${ORIGEM[p.resposta.origem]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
