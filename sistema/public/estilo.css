@@ -894,6 +894,8 @@ details.caixa-cc p{margin:10px 0 0}
 .es-pasto{display:flex;flex-wrap:wrap;gap:14px}
 .es-ov{background:#fff;border-radius:18px;padding:14px 16px 12px;width:168px;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 6px 20px rgba(33,28,99,.08);border:2px solid transparent;transition:border-color .3s}
 .es-ov b{color:var(--marinho);font-size:15px;margin-top:8px}
+.es-txt{display:flex;flex-direction:column;align-items:center}
+.es-ov.es-junta .es-txt{align-items:flex-start}
 .es-faz{font-size:12.5px;color:var(--suave);min-height:34px;line-height:1.35;margin-top:2px}
 .es-av{position:relative;width:72px;height:72px;border-radius:20px;background:var(--t);display:grid;place-items:center}
 .es-av img{width:64px;height:64px;object-fit:contain}
@@ -905,6 +907,20 @@ details.caixa-cc p{margin:10px 0 0}
 .es-ov.ok{border-color:#1f9d55}
 .es-ov.ok .es-ok{transform:scale(1)}
 .es-ov.ok .es-faz{color:#1f7a45;font-weight:700}
+/* Com muitas ovelhas, cartões menores, para caberem numa linha. */
+.es-pasto.muitas{gap:10px}
+.es-pasto.muitas .es-ov{width:132px;padding:12px 10px 10px}
+.es-pasto.muitas .es-av{width:60px;height:60px;border-radius:17px}
+.es-pasto.muitas .es-av img{width:54px;height:54px}
+/* O Shepherd à parte: vem depois das ovelhas e junta tudo. */
+.es-depois{display:flex;align-items:center;gap:10px;margin:14px 0 10px;max-width:560px;color:var(--suave);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.es-depois::before,.es-depois::after{content:"";flex:1;height:1px;background:rgba(59,31,217,.18)}
+.es-ov.es-junta{width:auto;max-width:560px;flex-direction:row;align-items:center;text-align:left;gap:14px;padding:12px 18px 12px 12px}
+.es-ov.es-junta b{margin-top:0;display:block}
+.es-ov.es-junta>div:last-child,.es-ov.es-junta .es-txt{min-width:0}
+.es-papel{display:block;font-size:12.5px;color:var(--suave);line-height:1.35;margin-top:1px}
+.es-ov.es-junta .es-faz{min-height:0;display:block;margin-top:4px;font-weight:600;color:var(--indigo)}
+.es-ov.es-junta.aguarda .es-faz{color:var(--suave)}
 .es-barra{height:10px;border-radius:999px;background:rgba(59,31,217,.12);overflow:hidden;margin-top:20px;max-width:560px}
 .es-barra i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--indigo),#8b5cf6,var(--indigo));background-size:200% 100%;animation:esbrilho 1.6s linear infinite;transition:width .8s ease}
 .es-conta{font-size:13.5px;color:var(--suave);margin:8px 0 0}

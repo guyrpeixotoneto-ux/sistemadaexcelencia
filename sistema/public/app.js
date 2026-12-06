@@ -1441,7 +1441,11 @@ function planoPreparando(P) {
       <div class="es-av"><img src="/img/${t.imagem}" alt=""><span class="es-ok">${I.check}</span></div>
       <b>${esc(t.nome)}</b><small class="es-faz">${frase}</small></div>`;
   };
-  const html = `<div class="es-pasto">${todas.map(cartao).join("")}</div>
+  // As ovelhas trabalham lado a lado; o Shepherd fica à parte, embaixo, porque ele vem depois: junta o que elas prepararem.
+  const sh = cartao("shepherd").replace('class="es-ov ', 'class="es-ov es-junta ')
+    .replace("</b>", '</b><span class="es-papel">Junta o que ' + (ovelhas.length === 1 ? `a ${esc(ovelha(ovelhas[0]).nome)} preparar` : "as ovelhas prepararem") + " e escolhe a coisa mais importante da semana</span>");
+  const html = `<div class="es-pasto${ovelhas.length >= 5 ? " muitas" : ""}">${ovelhas.map(cartao).join("")}</div>
+    <div class="es-depois"><span>depois</span></div>${sh}
     <div class="es-barra"><i style="width:${pct}%"></i></div>
     <p class="es-conta">${prontas ? `${prontas} de ${ovs.length} ovelhas já mandaram a sua parte` : "As ovelhas estão começando…"}</p>`;
   if ($("#espera.pl-espera")) $("#espera").innerHTML = html;
@@ -2225,14 +2229,24 @@ function rodadaPreparando(R) {
   const desde = (rodadaPreparando.desde ??= Date.now());
   const tempo = Math.min(0.9, (Date.now() - desde) / 90000);
   const pct = Math.round(Math.max(feitas / todas.length, tempo * (feitas + 1) / todas.length) * 100);
+  // O que o cartão diz enquanto trabalha. O Shepherd só "espera" enquanto falta ovelha; depois, junta.
+  const fazendo = (s, espera) => {
+    const f = FAZENDO[s] || FAZENDO.outra;
+    if (s !== "shepherd") return f[(rodadaPreparando.passo || 0) % f.length];
+    return espera ? f[0] : f.slice(1)[(rodadaPreparando.passo || 0) % (f.length - 1)];
+  };
   const cartao = (s) => {
     const t = ovelha(s), ok = prontas.has(s);
     const espera = s === "shepherd" && !ok && ovelhas.some((o) => !prontas.has(o));
     return `<div class="es-ov ${ok ? "ok" : espera ? "aguarda" : "trab"}" data-ov="${s}" style="--c:${t.cor};--t:${t.tom}">
       <div class="es-av"><img src="/img/${t.imagem}" alt=""><span class="es-ok">✓</span></div>
-      <b>${esc(t.nome)}</b><small class="es-faz">${ok ? "Pronta!" : espera && ovelhas.length === 1 ? `Esperando a ${esc(ovelha(ovelhas[0]).nome)}` : (FAZENDO[s] || FAZENDO.outra)[espera ? 0 : (rodadaPreparando.passo || 0) % (FAZENDO[s] || FAZENDO.outra).length]}${ok ? "" : "…"}</small></div>`;
+      <div class="es-txt"><b>${esc(t.nome)}</b><small class="es-faz">${ok ? (s === "shepherd" ? "Pronto!" : "Pronta!") : espera && ovelhas.length === 1 ? `Esperando a ${esc(ovelha(ovelhas[0]).nome)}` : fazendo(s, espera)}${ok ? "" : "…"}</small></div></div>`;
   };
-  const html = `<div class="es-pasto">${todas.map(cartao).join("")}</div>
+  // As ovelhas trabalham lado a lado; o Shepherd fica à parte, embaixo, porque ele vem depois: junta o que elas prepararem.
+  const sh = cartao("shepherd").replace('class="es-ov ', 'class="es-ov es-junta ')
+    .replace("</b>", '</b><span class="es-papel">Junta o que ' + (ovelhas.length === 1 ? `a ${esc(ovelha(ovelhas[0]).nome)} preparar` : "as ovelhas prepararem") + " e escolhe a coisa mais importante da semana</span>");
+  const html = `<div class="es-pasto${ovelhas.length >= 5 ? " muitas" : ""}">${ovelhas.map(cartao).join("")}</div>
+    <div class="es-depois"><span>depois</span></div>${sh}
     <div class="es-barra"><i style="width:${pct}%"></i></div>
     <p class="es-conta">${feitas ? `${feitas} de ${todas.length} prontas` : "Começando…"}</p>`;
   if ($("#espera")) $("#espera").innerHTML = html;
