@@ -229,8 +229,16 @@ const JEITO = {
 const num = (t) => { const m = String(t ?? "").replace(/(\d)\.(\d{3})/g, "$1$2").match(/-?\d+(?:,\d+)?/); return m ? Number(m[0].replace(",", ".")) : null; };
 const br1 = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
 // O valor da semana: anda a fração pedida em direção à meta (ou ao melhor lado), a partir da última medida.
+// Um número que o portal ainda não conhece ("não é medido"): no mundo do dono ele existe, e parte daqui.
+function partidaDe(n) {
+  const d = n.direcao || { direcao: "menor" }, m = num(n.meta);
+  if (d.direcao === "faixa") return d.max + (d.max - d.min);
+  if (m == null) return 10;
+  return d.direcao === "maior" ? Math.max(1, Math.round(m * 0.4)) : m === 0 ? 10 : m * 2;
+}
+const inteiro = (n) => !String(n.hoje || "").includes("%") && !String(n.meta || "").includes("%") && Number.isInteger(num(n.meta) ?? 1);
 function proximoValor(ult, n, anda) {
-  if (ult == null || !anda) return ult;
+  if (!anda) return ult;
   const d = n.direcao || { direcao: "menor" };
   const meta = d.direcao === "faixa" ? (d.min + d.max) / 2 : num(n.meta);
   const alvo = meta != null ? meta : d.direcao === "maior" ? ult * 1.5 : ult * 0.5;
@@ -248,10 +256,11 @@ async function acompanha(api, E, lic, etapa, R, semanas) {
     let fato = null;
     if (m && foco) {
       const n = foco.numero, ref = n?.indicador;
-      const ult = ultimo.has(ref) ? ultimo.get(ref) : num(n?.hoje);
-      const v = n && m.mede ? proximoValor(ult, n, m.anda) : null;
+      const ult = ultimo.has(ref) ? ultimo.get(ref) : num(n?.hoje) ?? (n ? partidaDe(n) : null);
+      let v = n && m.mede ? proximoValor(ult, n, m.anda) : null;
+      if (v != null && inteiro(n)) v = Math.round(v) === Math.round(ult) && m.anda ? Math.round(v) + (n.direcao?.direcao === "menor" ? -1 : 1) : Math.round(v);
       fato = { ...m, indicador: ref, nome: n?.nome, antes: ult, valor: v == null ? null : Math.round(v * 10) / 10, unidade: n?.unidade || (String(n?.hoje || "").includes("%") ? "%" : "") };
-      if (fato.valor != null) ultimo.set(ref, fato.valor);
+      ultimo.set(ref, fato.valor ?? ult);
     }
     const info = await rodada(api, E, lic, `semana-${k + 1}`, etapa, { fato, arvore: true });
     R.acompanhamento.push({ semana: k + 1, plano_semana: antes.plano?.semana, fato, ...info });

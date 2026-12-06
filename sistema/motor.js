@@ -367,7 +367,10 @@ async function conferenciaDoFoco(licencaId, rodada, perguntas, r) {
   const lf = { foco: pf.foco, depois: doFoco.at(-1), leitura, indicador: ind };
   if (!leitura) return lf;
   const evolucao = ind ? evolucaoDe(ind.nome, historico, dir, ind.meta || pf.foco.numero.meta) : null;
-  return { ...lf, leitura: { ...leitura, evolucao, historico, recomendacao: recomendacaoDoFoco(leitura, evolucao, { critico: !!ind?.critico }) } };
+  // Há quantas rodadas seguidas (até esta) o número não é medido.
+  let semMedida = 0;
+  for (let k = historico.length - 1; k >= 0 && historico[k].valor == null && !historico[k].base; k--) semMedida++;
+  return { ...lf, leitura: { ...leitura, evolucao, historico, recomendacao: recomendacaoDoFoco(leitura, evolucao, { critico: !!ind?.critico, semMedida }) } };
 }
 const ACAO_MD = { firmar: "firmar o mesmo foco mais uma semana", ajustar: "manter o número e atacar outra causa", menor: "fazer um foco menor, só o primeiro passo",
   medir: "firmar o foco e combinar quem mede, quando e como", trocar: "trocar de foco" };
@@ -604,7 +607,7 @@ ${focos.join("\n") || "Nenhum: este é o primeiro foco."}${conf ? `
 O portal abre a árvore perguntando ao dono o que fazer com o foco “${conf.foco.titulo}”: firmar mais uma semana, atacar outra causa, fazer menor ou trocar de foco. Você não repete essa pergunta. Inclua em "focos", além dos seus:
 - "${EXTRAS.firmar}": o mesmo foco por mais uma semana, com o mesmo número (o mesmo "indicador") e a meta, e as ações desta semana${conf.leitura?.resultado === "sem_medida" || rec?.acao === "medir" ? `. O número não foi medido: este foco tem que trazer "numero.medicao" (como medir, quem mede e quando, do jeito mais simples possível) e a primeira ação é medir` : ""};
 - "${EXTRAS.ajustar}": o mesmo número e a mesma meta, atacando outra causa (diga qual, com o dado);
-- "${EXTRAS.menor}": o mesmo número, só o primeiro passo, que caiba nesta semana.
+- "${EXTRAS.menor}": o mesmo número, só o primeiro passo, que caiba nesta semana${conf.leitura?.resultado === "sem_medida" ? `. O número não foi medido: aqui o primeiro passo é a medida menor possível (uma coisa só, que leve 1 minuto, feita por quem já está lá na hora), com "numero.medicao", e a meta continua sendo a do número` : ""}.
 As suas "perguntas" são para quem decidir trocar de foco: no máximo 2, e nenhum dos seus focos repete o foco atual.` : ""}`;
   return { rodada, ativas, conf, etapa: metodo.etapa, mensagem, contexto: contextoDaRodada(cerebroMd, marco.dados), empresa: licenca.cerebro?.empresa || licenca.empresa, shepherd: C.agentes.find((a) => a.slug === "shepherd") };
 }

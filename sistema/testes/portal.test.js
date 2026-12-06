@@ -44,7 +44,7 @@ const ARVORE_DA_IA = {
 };
 
 process.env.IA_ESPERA_MS = "5"; // as novas tentativas da IA, sem esperar
-import { normalizaArvore, ovelhaDe, soDoTime, MAX_PERGUNTAS, perguntasDoFoco, leituraDoFoco, numeroDe, evolucaoDe, recomendacaoDoFoco, montaQ0, EXTRAS,
+import { normalizaArvore, normalizaFoco, ovelhaDe, soDoTime, MAX_PERGUNTAS, perguntasDoFoco, leituraDoFoco, numeroDe, evolucaoDe, recomendacaoDoFoco, montaQ0, EXTRAS,
   interpretaNumero, direcaoDaResposta, etapaDe, seguiuRecomendacao, engrenagemDe, naMeta } from "../arvore.js";
 import { padroesDoDono } from "../padroes.js";
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
@@ -184,6 +184,13 @@ describe("a evolução do número e a recomendação", () => {
     assert.equal(rec("Feito", "7%", { meta_duas: true, parado: 0 }).acao, "trocar"); // duas semanas na meta
     // Não mediu: o Shepherd ajuda a medir (e não manda trocar nem ajustar no escuro).
     assert.equal(rec("Feito", null).acao, "medir");
+    // Combinar como medir não saiu de novo: a medida que se combinou não cabe. Menor: uma coisa só.
+    assert.equal(rec("Feito", null, null, { semMedida: 1 }).acao, "medir");
+    assert.equal(rec("Feito", null, null, { semMedida: 2 }).acao, "menor");
+    assert.match(rec("Feito", null, null, { semMedida: 4 }).porque, /há 4 rodadas seguidas o número não é medido/);
+    // O texto da IA é cortado na palavra inteira, nunca no meio.
+    const longo = normalizaFoco({ titulo: "x", engrenagem: "Rotina", numero: { nome: "n", hoje: "1", meta: "saber o número das 6 manhãs, de segunda a sábado, seja ele qual for, para decidir o próximo passo com o Rui e a Marina na reunião de segunda às 8h, sem chute" } });
+    assert.ok(longo.numero.meta.endsWith("…") && !/\sq…$/.test(longo.numero.meta) && longo.numero.meta.length <= 120);
     assert.match(rec("Em parte: só na segunda", null).porque, /folha de medição/);
     // Parado há 3 medidas: não troca sozinho. Investiga a causa (combinado feito) ou muda a intervenção (não feito).
     const parado = { parado: 3, pontos: ["15%", "16%", "15%", "15%"], meta: "8%" };

@@ -7,7 +7,14 @@ import { ORDEM } from "./perguntas.js";
 import { estadoDaResposta } from "./acoes.js";
 import { ENGRENAGENS as DO_METODO } from "./dependencias.js";
 
-const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+// O texto da IA, no tamanho máximo: corta na última palavra inteira, com reticências (nunca no meio da palavra).
+const str = (v, max) => {
+  if (typeof v !== "string") return "";
+  const t = v.trim();
+  if (t.length <= max) return t;
+  const c = t.slice(0, max - 1), sp = c.lastIndexOf(" ");
+  return (sp > max * 0.6 ? c.slice(0, sp) : c).replace(/[\s,;:.\-–—]+$/, "") + "…";
+};
 const lista = (v) => (Array.isArray(v) ? v : []);
 export const semAcento = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 export const MAX_PERGUNTAS = 3; // do começo até um foco
@@ -79,7 +86,7 @@ export function normalizaFoco(f) {
     // A engrenagem diz quem acompanha: a ovelha dela (se ainda não está no time, soDoTime passa para o Shepherd).
     ovelha: ovelhaDaEngrenagem(engrenagem) || ovelhaDe(f.ovelha),
     numero: str(n.nome, 120) ? {
-      nome: str(n.nome, 120), hoje: str(n.hoje, 60) || "não é medido", meta: str(n.meta, 60), unidade: str(n.unidade, 20),
+      nome: str(n.nome, 120), hoje: str(n.hoje, 120) || "não é medido", meta: str(n.meta, 120), unidade: str(n.unidade, 20),
       direcao: direcaoDe(n.direcao, n.faixa), indicador: str(String(n.indicador ?? ""), 20), medicao,
     } : null,
     porque: lista(f.porque).map((x) => str(x, 240)).filter(Boolean).slice(0, 3),
@@ -302,12 +309,17 @@ export const evolucaoMd = (e) => `${e.pontos.join(" → ")}${e.meta ? ` (meta ${
 // Número parado não é motivo para trocar: primeiro se investiga a causa ou se muda a intervenção.
 // critico: o número é o problema que mais custa (o do Marco Zero): insistir nele, mudando o jeito.
 export const SEMANAS_SEM_ANDAR = 3;
-export function recomendacaoDoFoco(leitura, ev, { critico = false } = {}) {
+// semMedida: há quantas rodadas seguidas (contando esta) o número não é medido.
+export const SEMANAS_SEM_MEDIR = 2;
+export function recomendacaoDoFoco(leitura, ev, { critico = false, semMedida = 0 } = {}) {
   if (!leitura) return null;
   const { tarefa, resultado } = leitura;
   const insistir = critico ? " Este é o problema que mais custa (o do Marco Zero): vale insistir nele, mudando o jeito, e não largar." : "";
   if (resultado === "sem_direcao") return { acao: "firmar",
     porque: "porque, sem combinar se o número é melhor maior ou menor, eu não julgo o foco: mais uma semana, com a direção combinada." };
+  // Combinar como medir já foi tentado e não saiu: a medida que se combinou não cabe na rotina. Menor: uma coisa só.
+  if (resultado === "sem_medida" && semMedida >= SEMANAS_SEM_MEDIR) return { acao: "menor",
+    porque: `porque há ${semMedida} rodadas seguidas o número não é medido: o jeito de medir que se combinou não coube na rotina. Antes de qualquer outra coisa, uma medida menor: uma coisa só, que leve 1 minuto, feita por quem já está lá na hora.${insistir}` };
   if (resultado === "sem_medida") return { acao: "medir",
     porque: `porque, sem o número, não dá para julgar o foco: antes de mudar, combine quem mede, quando e como. Eu entrego a folha de medição.${insistir}` };
   if (resultado === "bateu") return ev?.meta_duas
