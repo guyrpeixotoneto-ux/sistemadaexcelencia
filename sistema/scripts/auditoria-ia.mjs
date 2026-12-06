@@ -24,7 +24,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
-import { valorDaResposta } from "../arvore.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(AQUI, "..");
@@ -105,6 +104,8 @@ for (const k of ["RESEND_API_KEY", "ASAAS_API_KEY", "ASAAS_WEBHOOK_TOKEN", "ADMI
 process.env.PORTAL_URL = "";
 
 const db = await import(join(RAIZ, "db.js"));
+// Só depois do schema separado: arvore.js puxa acoes.js, que abre o banco.
+const { valorDaResposta } = await import(join(RAIZ, "arvore.js"));
 const { rows: [sp] } = await db.pool.query("SHOW search_path");
 if (!sp.search_path.includes(SCHEMA)) { console.error("O schema separado não pegou; parando para não tocar nas tabelas do portal."); process.exit(1); }
 await db.criaSchema();
