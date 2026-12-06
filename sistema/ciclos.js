@@ -12,7 +12,7 @@ const DO_CICLO = ["passagens", "planos", "entrevistas", "lembretes", "entregas",
 async function fotoDoCiclo(c, id) {
   const um = async (sql) => (await c.query(sql, [id])).rows[0] || null;
   const todos = async (sql) => (await c.query(sql, [id])).rows;
-  const rodadas = await todos("SELECT id, semana::text AS semana, estado, prioridade, resumo, fechada_em FROM rodadas WHERE licenca_id = $1 ORDER BY semana");
+  const rodadas = await todos("SELECT id, semana::text AS semana, estado, prioridade, resumo, arvore, fechada_em FROM rodadas WHERE licenca_id = $1 ORDER BY semana");
   const entregas = await todos("SELECT rodada_id, agente, texto, propostas, aprovada_em FROM entregas WHERE licenca_id = $1 ORDER BY criado_em");
   const respostas = await todos("SELECT r.rodada_id, r.agente, r.pergunta, r.texto, r.prova, r.nao_sei, r.origem FROM respostas r JOIN rodadas d ON d.id = r.rodada_id WHERE d.licenca_id = $1");
   return {

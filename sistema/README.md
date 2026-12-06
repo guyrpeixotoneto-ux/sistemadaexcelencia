@@ -74,6 +74,21 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    `POST /api/rodada/decisao`), os sinais Andou, Travou e Não pode falhar e a
    próxima ovelha. As decisões vão para a próxima rodada.
 
+   **A Árvore de Decisão (o último passo da rodada):** enquanto escreve o resumo,
+   o Shepherd monta de uma vez as perguntas e os focos possíveis (`arvoreDaRodada`
+   em `ia.js`, `preparaArvore` em `motor.js`, coluna `rodadas.arvore`). No resumo,
+   o cartão "Qual vai ser o foco desta semana?" leva o dono à árvore: 2 ou 3
+   perguntas com opções em cartões (uma recomendada, cada uma com o dado que a
+   sustenta), até um foco com número, meta e de 1 a 3 ações. O que a IA devolve
+   passa por `arvore.js`: toda opção leva a um foco, sem volta, com no máximo 3
+   perguntas, e só acompanha o foco uma ovelha que já está no time. O dono também
+   pode escrever com as palavras dele (`POST /api/rodada/foco/livre`). Ao confirmar
+   (`POST /api/rodada/foco`), o título vai para `rodadas.prioridade`, o campo de
+   sempre, e o foco inteiro fica em `rodadas.arvore.escolha`: aparece no cartão do
+   plano da semana e na conversa com as ovelhas. Se a árvore não ficar pronta no
+   fechamento, ela é montada quando o dono pede (`POST /api/rodada/arvore`). O que
+   ela gasta entra no custo do mês.
+
    **Marcar as ações do plano:** cada ação tem um círculo que o dono toca para
    marcar como feita (no plano, na página da ovelha e na rodada; rota
    `POST /api/plano/acao`, coluna `planos.marcas`, `acoes.js`). A ação marcada já

@@ -1259,3 +1259,53 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .adm-plano small,.adm-custo+small{display:block;color:var(--suave);font-size:12px;margin:4px 0}
 .adm-custo{font-weight:700;color:var(--marinho);white-space:nowrap}
 .adm-custo.alto{color:#fff;background:var(--vermelho);border-radius:8px;padding:2px 8px}
+
+/* ---------- A Árvore de Decisão (o último passo da rodada) ---------- */
+.ar{max-width:860px}
+.ar-volta{align-self:flex-start;margin:0 0 10px -12px}
+.ar .rs-topo h1{font-size:24px}
+.ar-cartao .kick{display:block;margin-bottom:6px}
+.ar-pede{border-left-color:var(--indigo);box-shadow:var(--sombra),inset 0 0 0 1px var(--lavanda-2)}
+.ar-raiz{background:var(--indigo);color:#fff;border-radius:18px;padding:16px 20px;display:flex;flex-direction:column;gap:2px}
+.ar-raiz small{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#d9d1ff}
+.ar-raiz span{font-size:18px;font-weight:600}
+.ar-tronco{margin-left:20px;border-left:2px solid var(--lavanda-2);padding:16px 0 4px 24px;display:flex;flex-direction:column;gap:16px}
+.ar-feito{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.ar-feito small{font-size:13px;color:var(--suave);font-weight:600}
+.ar-esc{background:var(--indigo);color:#fff;font-weight:600;font-size:14px;padding:8px 12px;border-radius:10px}
+.ar-perg{display:flex;flex-direction:column;gap:14px}
+.ar-fala{display:flex;gap:12px;align-items:flex-start}
+.ar-fala img,.ar-pensa img{width:40px;height:40px;border-radius:50%;background:var(--t,var(--lavanda));object-fit:contain;flex:none}
+.ar-fala small{font-size:12px;color:var(--apagado)}
+.ar-q{margin:2px 0 0;font-size:19px;font-weight:650;color:var(--marinho);line-height:1.3}
+.ar-ctx{margin:4px 0 0;font-size:14px;color:var(--suave)}
+.ar-ops{display:grid;gap:10px}
+.ar-opt{display:flex;flex-direction:column;gap:8px;text-align:left;border:1px solid var(--linha);background:#fff;color:var(--texto);padding:14px 16px;border-radius:14px;min-height:44px;transition:.15s}
+.ar-opt:hover{border-color:var(--lilas);background:#fbfaff}
+.ar-opt.rec{border:2px solid var(--indigo);box-shadow:0 6px 20px rgba(59,31,217,.12)}
+.ar-topo{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.ar-opt .t{font-size:16px;font-weight:600;line-height:1.3;color:var(--marinho)}
+.ar-rec{flex:none;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;background:var(--indigo);color:#fff;padding:4px 8px;border-radius:999px;white-space:nowrap}
+.ar-opt .ev{border-top:1px solid #f0eef6;padding-top:8px;font-size:13.5px;color:var(--suave)}
+.ar-opt .ev b{color:var(--indigo);font-weight:600}
+.ar-livre{display:flex;gap:8px;flex-wrap:wrap}
+.ar-livre input{flex:1 1 240px;border:1px solid var(--linha);border-radius:12px;padding:10px 14px;min-height:44px;background:#fff}
+.ar-perg .ar-volta{margin:0}
+.ar-pensa{display:flex;gap:12px;align-items:center}
+.ar-pensa b{display:block;color:var(--marinho)}
+.ar-pensa span{font-size:14px;color:var(--suave)}
+.ar-foco{border:2px solid var(--indigo);display:flex;flex-direction:column;gap:14px;box-shadow:0 12px 40px rgba(59,31,217,.14)}
+.ar-foco h3{font-size:24px;margin-top:-6px}
+.ar-num{display:flex;gap:6px 14px;align-items:center;background:var(--lavanda);border-radius:14px;padding:12px 14px;flex-wrap:wrap}
+.ar-num b{font-size:16px;color:var(--marinho)}
+.ar-num span{font-size:14px;color:var(--suave)}
+.ar-cartao .ar-num{margin-top:10px}
+.ar-porque{margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:14.5px}
+.ar-foco .ov-plano-l,.ar-noplano .ov-plano-l{margin-top:8px}
+.ar-noplano{margin-top:14px;padding-top:14px;border-top:1px dashed var(--linha);display:flex;flex-direction:column;gap:4px}
+.ar-noplano b{color:var(--marinho)}
+@media (max-width:640px){
+  .ar-tronco{margin-left:6px;padding-left:12px}
+  .ar-topo{flex-direction:column-reverse;align-items:flex-start;gap:6px}
+  .ar .rs-topo h1{font-size:20px}
+}
