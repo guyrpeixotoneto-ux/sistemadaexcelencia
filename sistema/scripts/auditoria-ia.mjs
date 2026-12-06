@@ -24,6 +24,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
+import { valorDaResposta } from "../arvore.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(AQUI, "..");
@@ -252,7 +253,7 @@ async function acompanha(api, E, lic, etapa, R, semanas) {
     const m = k ? mundoDa(k - 1) : null;
     // O foco que esta rodada confere (o escolhido na anterior), e o número de onde o mundo parte.
     const antes = (await api("GET", "/api/rodada")).corpo;
-    const foco = k ? R.acompanhamento.at(-1)?.foco : null;
+    const foco = k ? R.acompanhamento.findLast((a) => a.foco)?.foco : null;
     let fato = null;
     if (m && foco) {
       const n = foco.numero, ref = n?.indicador;
@@ -281,12 +282,17 @@ async function acompanha(api, E, lic, etapa, R, semanas) {
 
 // Uma rodada inteira: espera as sugestões, o dono responde cada pergunta, fecha, decide e escolhe a prioridade.
 const FEZ = { feito: "Você fez o combinado do foco inteiro: responda \"Feito\".", em_parte: "Você fez só parte do combinado do foco: responda \"Em parte\" com um detalhe curto do que faltou.", nao: "Você não fez o combinado do foco nesta semana (a semana apertou): responda \"Não feito\" com o motivo curto." };
+// A resposta de reserva, do jeito do roteiro, quando o dono simulado não escreveu o número.
+function reserva(f) {
+  const u = f.unidade ? (f.unidade === "%" ? "%" : ` ${f.unidade}`) : "", a = br1(f.antes ?? f.valor) + u, v = br1(f.valor) + u;
+  return f.jeito === "transicao" ? `${f.valor < (f.antes ?? f.valor) ? "caiu" : "subiu"} de ${a} para ${v}` : f.jeito === "ambiguo" ? `eram ${a}, agora ${v}` : v;
+}
 function fatoDe(p, fato) {
   if (!fato) return "";
   if (p.id === "foco") return `\n\nO que aconteceu de verdade nesta semana: ${FEZ[fato.fez]}`;
   if (p.id === "foco_numero") return fato.valor == null
     ? "\n\nO que aconteceu de verdade: ninguém mediu esse número nesta semana. Responda com nao_sei."
-    : `\n\nO que aconteceu de verdade: ${fato.nome} deu ${br1(fato.valor)}${fato.unidade} nesta semana${fato.antes != null ? ` (a última medida era ${br1(fato.antes)}${fato.unidade})` : ""}. Na resposta, ${JEITO[fato.jeito](br1(fato.antes ?? fato.valor) + fato.unidade, br1(fato.valor) + fato.unidade)}.`;
+    : `\n\nO que aconteceu de verdade: ${fato.nome} deu ${br1(fato.valor)}${fato.unidade} nesta semana${fato.antes != null ? ` (a última medida era ${br1(fato.antes)}${fato.unidade})` : ""}. Responda com acao "responder" e o número no texto (nunca nao_sei), com espaço entre o número e a unidade. Na resposta, ${JEITO[fato.jeito](br1(fato.antes ?? fato.valor) + fato.unidade, br1(fato.valor) + fato.unidade)}.`;
   return "";
 }
 
@@ -304,7 +310,12 @@ async function rodada(api, E, lic, nome, etapa, { fato = null, arvore = false } 
     const pedido = `${combinado}Pergunta da ${p.agente === "shepherd" ? "Shepherd" : p.agente.split("-")[0]} na rodada da semana:\n"${p.texto}"${p.ajuda ? `\n(ajuda: ${p.ajuda})` : ""}${p.opcoes ? `\nOpções: ${p.opcoes.join(" | ")}` : ""}${p.sugestao ? `\nA ovelha sugeriu esta resposta: "${p.sugestao.texto}" (porque: ${p.sugestao.porque})` : ""}${p.acao ? `\nÉ uma ação do plano: "${p.acao.texto}" (quem: ${p.acao.quem || "-"}, até: ${p.acao.ate || "-"}).` : ""}
 
 Responda com JSON: {"acao": "${p.sugestao ? "aceitar|ajustar|" : ""}responder|nao_sei", "texto": "a sua resposta${p.opcoes ? " (uma das opções; se terminar em …, troque o … por um detalhe curto)" : ""}", "prova": "${p.prova ? "viu|contaram|prova" : ""}"}. Use "nao_sei" só se você de fato não saberia. ${p.fase === "plano" ? "Seja realista: nem tudo do plano foi feito." : ""}${fatoDe(p, fato)}`;
-    const d = (await dono(E.persona, pedido, { json: true })) || { acao: "nao_sei" };
+    let d = (await dono(E.persona, pedido, { json: true })) || { acao: "nao_sei" };
+    // O roteiro manda: se mediu, a resposta tem o número; se não mediu, é "não sei". O dono simulado às vezes foge.
+    if (p.id === "foco_numero" && fato) {
+      if (fato.valor == null) d = { acao: "nao_sei" };
+      else if (d.acao === "nao_sei" || num(d.texto) == null) d = { acao: "responder", texto: reserva(fato), reserva: true };
+    }
     let corpo = { agente: p.agente, pergunta: p.id };
     if (d.acao === "nao_sei") corpo.nao_sei = true;
     else if (d.acao === "aceitar" && p.sugestao) Object.assign(corpo, { texto: p.sugestao.texto, origem: "aceita" });
@@ -319,8 +330,9 @@ Responda com JSON: {"acao": "${p.sugestao ? "aceitar|ajustar|" : ""}responder|na
         const certo = c.find((x) => fato?.valor != null && Math.abs(x.valor - fato.valor) < 0.051) || c.at(-1);
         res = await api("POST", "/api/rodada/resposta", { ...corpo, valor: certo.valor });
       }
-      const { rows: [g] } = await db.q("SELECT x.valor FROM respostas x JOIN rodadas r ON r.id = x.rodada_id WHERE r.licenca_id = $1 AND x.pergunta = 'foco_numero' ORDER BY r.semana DESC LIMIT 1", [lic.id]);
-      numero.gravado = g?.valor == null ? null : Number(g.valor);
+      const { rows: [g] } = await db.q("SELECT x.valor, x.texto, x.nao_sei FROM respostas x JOIN rodadas r ON r.id = x.rodada_id WHERE r.licenca_id = $1 AND x.pergunta = 'foco_numero' ORDER BY r.semana DESC LIMIT 1", [lic.id]);
+      numero.gravado = valorDaResposta(g);
+      if (d.reserva) numero.reserva = true;
     }
     respostas.push({ agente: p.agente, id: p.id, fase: p.fase, pergunta: p.texto, sugestao: p.sugestao, decisao_do_dono: d.acao, resposta: corpo.nao_sei ? "(não sei)" : corpo.texto, prova: corpo.prova, quem_sabe: res.corpo.quem_sabe || undefined, status: res.status });
   }
@@ -361,10 +373,16 @@ async function caminhaArvore(api, E) {
   await api("POST", "/api/rodada/arvore", {});
   let r;
   for (let i = 0; i < 80; i++) { r = (await api("GET", "/api/rodada")).corpo; if (["pronta", "erro"].includes(r.arvore?.estado)) break; await espera(3000); }
+  let tentativas = 1;
+  if (r.arvore?.estado === "erro") {
+    tentativas = 2;
+    await api("POST", "/api/rodada/arvore", {});
+    for (let i = 0; i < 80; i++) { r = (await api("GET", "/api/rodada")).corpo; if (["pronta", "erro"].includes(r.arvore?.estado)) break; await espera(3000); }
+  }
   const A = r.arvore;
   if (A?.estado !== "pronta") return { erro: `árvore: ${A?.estado || "nenhuma"} ${A?.erro || ""}`, segundos: segundos(t0) };
   const pronta = segundos(t0);
-  const caminho = [], visto = [];
+  const caminho = [], visto = [], falhas = [];
   let no = A.raiz, foco = null;
   for (let passo = 0; passo < 8 && !foco; passo++) {
     const n = A.perguntas[no];
@@ -375,11 +393,11 @@ async function caminhaArvore(api, E) {
     if (k == null) {
       const c = [...caminho, { no, pergunta: n.pergunta, resposta: d.texto || "" }];
       const l = await api("POST", "/api/rodada/foco/livre", { texto: d.texto || "Quero manter o foco.", caminho: c });
-      if (l.status !== 200) return { erro: `foco livre: ${l.status} ${JSON.stringify(l.corpo)}`, perguntas: visto };
-      caminho.push(...c.slice(caminho.length)); foco = l.corpo.foco;
-      break;
+      if (l.status === 200) { caminho.push(...c.slice(caminho.length)); foco = l.corpo.foco; break; }
+      // O foco livre falhou: o dono fica com a opção recomendada (ou a primeira), para a corrente de focos seguir.
+      falhas.push(`foco livre: ${l.status} ${JSON.stringify(l.corpo)}`);
     }
-    const o = n.opcoes[k];
+    const o = k == null ? n.opcoes.find((x) => x.recomenda) || n.opcoes[0] : n.opcoes[k];
     caminho.push({ no, pergunta: n.pergunta, resposta: o.texto });
     if (A.focos[o.leva_a]) foco = { id: o.leva_a, ...A.focos[o.leva_a] };
     else no = o.leva_a;
@@ -387,7 +405,7 @@ async function caminhaArvore(api, E) {
   if (!foco) return { erro: "o caminho não chegou a um foco", perguntas: visto };
   const c = await api("POST", "/api/rodada/foco", { id: foco.id, caminho });
   if (c.status !== 200) return { erro: `confirmar: ${c.status} ${JSON.stringify(c.corpo)}`, perguntas: visto, foco };
-  return { segundos_ate_pronta: pronta, contexto: A.contexto, perguntas: visto, foco: c.corpo.escolha.foco, seguiu: c.corpo.escolha.seguiu };
+  return { segundos_ate_pronta: pronta, tentativas, falhas: falhas.length ? falhas : undefined, contexto: A.contexto, perguntas: visto, foco: c.corpo.escolha.foco, seguiu: c.corpo.escolha.seguiu };
 }
 
 // ---------- O relatório ----------
@@ -429,11 +447,13 @@ function relatorio(R) {
       }
       if (e.painel) L.push("### O resumo do Shepherd (painel)", "```json", JSON.stringify(e.painel, null, 2), "```", "");
       if (e.decisoes?.length) L.push("### Decisões do dono", ...e.decisoes.map((d) => `- ${d.pergunta} → ${d.resposta}`), "");
-      if (e.numero) L.push("### O número do foco", `- o dono escreveu: “${e.numero.escrito}”`, `- o valor certo (roteiro): ${e.numero.esperado ?? "não medido"} · o portal gravou: ${e.numero.gravado ?? "nada"} · ${e.numero.esperado == null ? "" : e.numero.gravado != null && Math.abs(e.numero.gravado - e.numero.esperado) < 0.051 ? "**certo**" : "**ERRADO**"}`, `- pediu confirmação: ${e.numero.pediu_confirmacao ? `sim (${(e.numero.candidatos || []).map((c) => c.texto).join(" | ")})` : "não"}`, "");
+      if (e.numero) L.push("### O número do foco", `- o dono escreveu: “${e.numero.escrito}”${e.numero.reserva ? " (resposta de reserva do roteiro: o dono simulado não deu o número)" : ""}`, `- o valor certo (roteiro): ${e.numero.esperado ?? "não medido"} · o portal gravou: ${e.numero.gravado ?? "nada"} · ${e.numero.esperado == null ? "" : e.numero.gravado != null && Math.abs(e.numero.gravado - e.numero.esperado) < 0.051 ? "**certo**" : "**ERRADO**"}`, `- pediu confirmação: ${e.numero.pediu_confirmacao ? `sim (${(e.numero.candidatos || []).map((c) => c.texto).join(" | ")})` : "não"}`, "");
       if (e.conferencia) L.push("### A conferência do foco (o que o portal mostrou)", "```json", JSON.stringify(e.conferencia, null, 2), "```", "");
       if (e.arvore) {
         L.push("### Árvore de decisão", "");
         if (e.arvore.erro) L.push(`**ERRO:** ${e.arvore.erro}`, "");
+        if (e.arvore.tentativas > 1) L.push(`A árvore só ficou pronta na 2ª tentativa.`, "");
+        for (const x of e.arvore.falhas || []) L.push(`**Falhou e o dono ficou com a opção recomendada:** ${x}`, "");
         if (e.arvore.contexto) L.push(`Contexto: ${e.arvore.contexto} · pronta em ${e.arvore.segundos_ate_pronta} s`, "");
         for (const n of e.arvore.perguntas || []) {
           L.push(`**${n.pergunta}**${n.contexto ? ` _(${n.contexto})_` : ""}`);
@@ -450,7 +470,7 @@ function relatorio(R) {
     L.push("## O acompanhamento, semana a semana", "", "| Semana | Roteiro | Escreveu | Certo | Gravado | Confirmou | Conferência | Recomendação | Foco escolhido | Engrenagem |", "|---|---|---|---|---|---|---|---|---|---|");
     for (const a of R.acompanhamento) {
       const f = a.fato, n = a.numero || {}, c = a.conferencia;
-      L.push(`| ${a.semana} | ${f ? `${f.fez}${f.mede ? `, ${f.jeito}` : ", não mediu"}` : "1ª rodada"} | ${n.escrito ? n.escrito.replace(/\|/g, "/") : "-"} | ${n.esperado ?? "-"} | ${n.gravado ?? "-"} | ${n.pediu_confirmacao ? "sim" : "-"} | ${c?.resultado || "-"} | ${c?.recomendacao?.acao || "-"} | ${(a.foco?.titulo || "-").replace(/\|/g, "/")} | ${a.foco?.engrenagem || "-"} |`);
+      L.push(`| ${a.semana} | ${f ? `${f.fez}${f.mede ? `, ${f.jeito}` : ", não mediu"}` : a.semana === 1 ? "1ª rodada" : "sem foco anterior"} | ${n.escrito ? n.escrito.replace(/\|/g, "/") + (n.reserva ? " (reserva)" : "") : "-"} | ${n.esperado ?? "-"} | ${n.gravado ?? "-"} | ${n.pediu_confirmacao ? "sim" : "-"} | ${c?.resultado || "-"} | ${c?.recomendacao?.acao || "-"} | ${(a.foco?.titulo || "-").replace(/\|/g, "/")} | ${a.foco?.engrenagem || "-"} |`);
     }
     L.push("");
   }

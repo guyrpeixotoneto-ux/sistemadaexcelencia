@@ -1047,7 +1047,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
           mensagem: `${m.mensagem}\n\n## Na Árvore de Decisão\n${caminho.map((c) => `- ${c.pergunta} → ${c.resposta}`).join("\n") || "(ainda na primeira pergunta)"}\n\n## O que o dono escreveu\n${texto}` });
         gasto.entrada += e.entrada; gasto.saida += e.saida;
         const f = normalizaFoco(e.json?.foco || e.json); // às vezes a IA manda o foco sem o envelope
-        if (!f) throw new Error("foco fora do formato");
+        if (!f) throw new Error(`foco fora do formato: ${JSON.stringify(e.json ?? null).slice(0, 300)}`);
         return soDoTime(f, m.ativas);
       }, { rotulo: "rodada: foco livre" });
     } catch (err) {

@@ -101,6 +101,8 @@ describe("a rodada seguinte confere o foco", () => {
     assert.equal(v("caiu de 15% para 11%").valor, 11);
     assert.equal(v("de 15% pra 11%, a meta é 8%").valor, 11);
     assert.equal(v("15% → 11%").valor, 11);
+    assert.equal(v("subiu de 1 manhã para 2 manhãs").valor, 2); // a unidade entre o número e o "para"
+    assert.equal(v("eram 3 dias e agora 2").ambiguo, true);
     assert.equal(v("ficou em 11%").valor, 11);
     assert.equal(v("caiu para 11% (era 15%)").valor, 11);
     assert.equal(v("dia 12/11 deu 11%").valor, 11); // a data não é número

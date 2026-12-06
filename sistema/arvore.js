@@ -204,7 +204,8 @@ export const valorDoTexto = (t) => interpretaNumero(t).valor ?? numeroDe(t);
 export const naoMedido = (hoje) => /^não/i.test(String(hoje || "").trim());
 // O valor desta semana no que o dono escreveu. "caiu de 15% para 11%" é 11%. Quando não dá para ter certeza
 // (dois números soltos, uma faixa), não escolhe: ambiguo, com os candidatos, para o dono confirmar.
-const TRANSICAO = /^\s*(?:para|pra|p\/|→|->|=>|até|ate|a)\s*$/i;
+// "1 manhã para 2 manhãs": até duas palavras de unidade antes da seta ainda contam como transição.
+const TRANSICAO = /^\s*(?:\p{L}+\s+){0,2}(?:para|pra|p\/|→|->|=>|até|ate|a)\s*$/iu;
 const VERBO = /(?:caiu|baixou|desceu|subiu|aumentou|diminuiu|foi|ficou|fechou|deu|chegou|bateu|terminou|está|esta|estamos|tá|ta)\s+(?:para|pra|em|a|uns|umas|perto de|cerca de)?\s*$/i;
 export function interpretaNumero(texto) {
   const s = String(texto ?? "");
