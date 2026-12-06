@@ -416,15 +416,19 @@ async function padroesDe(licencaId, rodada) {
 const somaDiasIso = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 // A etapa do Método e os números da empresa, para a IA (a Árvore e o foco escrito pelo dono).
-async function metodoMd(licencaId, ativas, marcoDados) {
-  const et = etapaDe(ativas);
+async function metodoMd(licencaId, ativas, marcoDados, doFoco = null) {
+  // A próxima engrenagem só entra depois que a última montada pegou (o engate da ovelha dela).
+  const at = await leAtivacoes(licencaId), ult = await ultimasEntregas(licencaId);
+  const ultima = ENG_DO_METODO.filter((e) => ativas.has(e.slug)).at(-1)?.slug;
+  const engatada = !ultima || !!(at[ultima]?.engatada_em || ult[ultima]?.engate?.pronto);
+  const et = etapaDe(ativas, { engatada, doFoco });
   const crit = (id) => ENG_DO_METODO.find((e) => e.id === id);
   const lista = await indicadoresDe(licencaId);
   const h = await historicos(licencaId);
   const mz = !lista.some((i) => i.origem === "marco_zero") && marcoDados?.dor ? `${marcoDados.dor}${marcoDados.dor_numero ? ` — ${marcoDados.dor_numero}` : ""}` : null;
   return { etapa: et, md: `## A etapa da empresa no Método (Motor da Excelência)
 ${etapaMd(et)}
-Um foco só pode ser de uma engrenagem já montada ou da próxima: o Método monta uma engrenagem de cada vez, e um foco fora disso é descartado pelo portal.
+Um foco só pode ser de uma engrenagem já montada${et.liberada ? " ou da próxima, que já está liberada" : ""}: o Método monta uma engrenagem de cada vez, e um foco fora disso é descartado pelo portal.
 ${et.montadas.map((id) => `- ${NOME_ENGRENAGEM[id]}: ${criterioMd(crit(id).slug)}`).join("\n")}
 
 ## Os números que a empresa acompanha (com o histórico e a origem de cada medida)
@@ -590,7 +594,7 @@ async function materialDaArvore({ C, licenca, rodadaId, cerebroMd }) {
   const ativas = new Set(["shepherd", ...Object.keys(await leAtivacoes(licenca.id))]);
   const P = rodada.painel;
   const conf = await conferenciaDoFoco(licenca.id, rodada, perguntas, r);
-  const metodo = await metodoMd(licenca.id, ativas, marco.dados);
+  const metodo = await metodoMd(licenca.id, ativas, marco.dados, conf?.foco?.engrenagem || null);
   const padroes = await padroesDe(licenca.id, rodada);
   const rec = conf?.leitura?.recomendacao;
   const focos = antes.map((a) => {

@@ -241,6 +241,16 @@ describe("a evolução do número e a recomendação", () => {
     const a = normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }, { texto: "c", leva_a: "f3" }] }],
       focos: [{ id: "f1", titulo: "Rotina", engrenagem: "Rotina" }, { id: "f2", titulo: "Equipe", engrenagem: "equipe" }, { id: "f3", titulo: "Meta, cedo demais", engrenagem: "Meta" }] }, { etapa: et });
     assert.deepEqual(Object.keys(a.focos).sort(), ["f1", "f2"]); // a Meta fica para quando chegar a vez dela
+    // A próxima (Equipe) só entra depois que a Rotina pegou (o engate da Aurora).
+    const presa = etapaDe(new Set(["shepherd", "aurora-rotina"]), { engatada: false });
+    assert.deepEqual([...presa.permitidas], ["rotina"]);
+    assert.deepEqual(Object.keys(normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }, { texto: "c", leva_a: "f3" }] }],
+      focos: [{ id: "f1", titulo: "Rotina", engrenagem: "Rotina" }, { id: "f2", titulo: "Equipe", engrenagem: "equipe" }, { id: "f3", titulo: "Rotina 2", engrenagem: "rotina" }] }, { etapa: presa })?.focos || {}).sort(), ["f1", "f3"]);
+    assert.deepEqual([...etapaDe(new Set(["shepherd"]), { engatada: false }).permitidas], ["rotina"]); // nada montado: a primeira está liberada
+    // O foco atual (de Equipe, de antes da regra) ainda pode ser firmado; a troca segue a etapa.
+    const comFoco = etapaDe(new Set(["shepherd", "aurora-rotina"]), { engatada: false, doFoco: "equipe" });
+    const exEq = normalizaArvore({ perguntas: [], focos: [{ id: "f_firmar", titulo: "Firmar", engrenagem: "equipe" }, { id: "f_menor", titulo: "Menor", engrenagem: "equipe" }, { id: "f9", titulo: "Troca", engrenagem: "equipe" }] }, { extras: ["f_firmar", "f_ajustar", "f_menor"], etapa: comFoco });
+    assert.deepEqual(Object.keys(exEq.focos).sort(), ["f_firmar", "f_menor"]);
     // O nome que o dono vê no portal (e que a IA lê no plano) também vale.
     assert.deepEqual([engrenagemDe("Tarefas do dia a dia"), engrenagemDe("Combinados com dono e prazo"), engrenagemDe("Conferência")], ["rotina", "acoes", "auditoria"]);
     // Com foco anterior, firmar/ajustar/menor bastam: sem a árvore de quem troca, a pergunta do portal se monta assim mesmo.
@@ -971,6 +981,8 @@ comBanco("API", () => {
         await chama("m", "POST", "/api/rodada/resposta", { agente: p.agente, pergunta: p.id, texto: "Resposta " + p.id });
       falhas.Aurora = 1; // falha uma vez: a nova tentativa resolve
       falhas.Mimosa = 2; // falha as duas: a rodada fecha avisando, e o dono refaz só a dela
+      // A Equipe já pegou (engate da Mimosa): a Cliente, a próxima, está liberada para virar foco.
+      await pool.query("UPDATE ativacoes SET engatada_em = now() WHERE agente = 'mimosa-equipe' AND licenca_id = (SELECT licenca_id FROM rodadas WHERE estado = 'aberta' ORDER BY semana DESC LIMIT 1)");
       assert.equal((await chama("m", "POST", "/api/rodada/refazer", {})).status, 409); // ainda não há o que refazer
       const f = await chama("m", "POST", "/api/rodada/fechar", {});
       assert.equal(f.status, 202);
@@ -1148,7 +1160,7 @@ comBanco("API", () => {
       assert.ok(r.arvore.focos.f_firmar);
       // A IA recebe a etapa do Método, os números da empresa (com a origem de cada medida) e os padrões.
       const msg = arvores.at(-1).b.messages[0].content;
-      assert.match(msg, /## A etapa da empresa no Método \(Motor da Excelência\)\nEngrenagens já montadas: Rotina, Equipe\. A próxima a montar: Cliente\./);
+      assert.match(msg, /## A etapa da empresa no Método \(Motor da Excelência\)\nEngrenagens já montadas: Rotina, Equipe\. A próxima a montar: Cliente \(liberada\)\./);
       assert.match(msg, /- i\d+: Encomendas · direção: maior é melhor \(estava no foco que o dono confirmou\) · meta 10\n  4 encomendas \[rodada de [\d/]+: o dono respondeu\]/);
       assert.match(msg, /## O que os fatos mostram sobre o dono \(últimas semanas\)\nAinda não há semanas suficientes/);
       // Semana 3: o dono troca de foco (a Sobra). Semana 4: volta às encomendas. O histórico do número continua.
