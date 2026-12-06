@@ -44,7 +44,7 @@ const ARVORE_DA_IA = {
 };
 
 process.env.IA_ESPERA_MS = "5"; // as novas tentativas da IA, sem esperar
-import { normalizaArvore, ovelhaDe, soDoTime, MAX_PERGUNTAS, perguntasDoFoco, leituraDoFoco, numeroDe } from "../arvore.js";
+import { normalizaArvore, ovelhaDe, soDoTime, MAX_PERGUNTAS, perguntasDoFoco, leituraDoFoco, numeroDe, evolucaoDe, recomendacaoDoFoco, montaQ0, EXTRAS } from "../arvore.js";
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
 describe("a Árvore de Decisão", () => {
@@ -102,6 +102,65 @@ describe("a rodada seguinte confere o foco", () => {
     assert.equal(lei("Feito", "5", { titulo: "x", numero: { nome: "Fora do caderno", hoje: "não é medido", meta: "0" } }).texto, "Tarefa feita. Primeira medida: 5. Agora dá para acompanhar até a meta: 0.");
     assert.equal(leituraDoFoco(foco, { texto: "Feito" }, null), null); // ainda falta o número
     assert.equal(leituraDoFoco({ titulo: "x", numero: null }, { texto: "Feito" }, null).texto, "Tarefa feita. Este foco não tinha número para conferir.");
+  });
+});
+
+// Com foco anterior, a IA escreve também os focos de firmar, ajustar e fazer menor.
+const EXTRAS_DA_IA = [
+  { id: "f_firmar", titulo: "Firmar o foco", numero: { nome: "Encomendas", hoje: "4", meta: "10" } },
+  { id: "f_ajustar", titulo: "Outra causa", numero: { nome: "Encomendas", hoje: "4", meta: "10" } },
+  { id: "f_menor", titulo: "Só o primeiro passo", numero: { nome: "Encomendas", hoje: "4", meta: "10" } },
+];
+
+describe("a evolução do foco e a recomendação", () => {
+  const f = (meta = "8%", hoje = "15%", nome = "Sobra do pão às 19h") => ({ titulo: "Cortar a sobra", numero: { nome, hoje, meta } });
+  test("a evolução segue enquanto o foco mede o mesmo número", () => {
+    // da semana mais nova para a mais antiga
+    const e = evolucaoDe([{ foco: f("8%", "11%"), medido: "9%" }, { foco: f(), medido: "11%" }, { foco: f("10", "3", "Encomendas"), medido: "5" }]);
+    assert.deepEqual(e.pontos, ["15%", "11%", "9%"]);
+    assert.equal(e.meta, "8%");
+    assert.equal(e.semanas, 2);
+    assert.equal(e.parado, 0);
+    assert.equal(evolucaoDe([{ foco: f(), medido: "11%" }]).pontos.length, 2);
+    assert.equal(evolucaoDe([{ foco: f("8%", "não é medido"), medido: "11%" }]), null); // um ponto só
+    assert.equal(evolucaoDe([{ foco: f("8%", "15%"), medido: "15%" }, { foco: f(), medido: "15%" }, { foco: f(), medido: "16%" }]).parado, 3);
+  });
+  test("firmar, ajustar, fazer menor ou trocar: o servidor decide, com o porquê", () => {
+    const rec = (fez, medido, ev = null) => recomendacaoDoFoco(leituraDoFoco(f(), { texto: fez }, medido === null ? { nao_sei: true } : { texto: medido }), ev)?.acao;
+    assert.equal(rec("Feito", "11%"), "firmar");
+    assert.equal(rec("Feito", "15%"), "ajustar");
+    assert.equal(rec("Feito", "17%"), "ajustar");
+    assert.equal(rec("Não feito: faltou gente", "16%"), "menor");
+    assert.equal(rec("Em parte: só na segunda", null), "menor");
+    assert.equal(rec("Feito", null), "firmar"); // sem medida: mais uma semana, medindo
+    assert.equal(rec("Feito", "7%"), "firmar"); // bateu agora: confirmar
+    assert.equal(rec("Feito", "7%", { meta_duas: true, parado: 0 }), "trocar"); // duas semanas na meta
+    assert.equal(rec("Feito", "15%", { parado: 3, pontos: ["15%", "15%", "16%", "15%"], meta: "8%" }), "trocar");
+    assert.match(recomendacaoDoFoco(leituraDoFoco(f(), { texto: "Feito" }, { texto: "15%" }), null).porque, /^porque o combinado foi feito e o número não andou/);
+    assert.equal(recomendacaoDoFoco(null, null), null);
+  });
+  test("com foco anterior, a primeira pergunta da árvore é do portal", () => {
+    const ia = { ...structuredClone(ARVORE_DA_IA), focos: [...ARVORE_DA_IA.focos, ...EXTRAS_DA_IA] };
+    const a = normalizaArvore(ia, { max: 2, extras: Object.values(EXTRAS) });
+    assert.ok(a.focos.f_firmar && a.focos.f_menor); // ficam mesmo sem opção da IA
+    assert.deepEqual(a.perguntas.p2.opcoes.map((o) => o.leva_a), ["f1"]);
+    const leitura = leituraDoFoco(f(), { texto: "Feito" }, { texto: "15%" });
+    const conf = { foco: f(), leitura: { ...leitura, evolucao: null, recomendacao: recomendacaoDoFoco(leitura, null) } };
+    const q = montaQ0(a, conf);
+    assert.equal(q.raiz, "portal");
+    const p = q.perguntas.portal;
+    assert.equal(p.pergunta, "O que fazer com o foco “Cortar a sobra”?");
+    assert.equal(p.contexto, leitura.texto);
+    assert.deepEqual(p.opcoes.map((o) => o.leva_a), ["f_firmar", "f_ajustar", "f_menor", "p1"]);
+    assert.deepEqual(p.opcoes.filter((o) => o.recomenda).map((o) => o.texto), ["Atacar outra causa"]);
+    // Bateu a meta: só firmar ou trocar (o foco de ajustar e o menor saem).
+    const bateu = leituraDoFoco(f(), { texto: "Feito" }, { texto: "7%" });
+    const qb = montaQ0(a, { foco: f(), leitura: { ...bateu, recomendacao: recomendacaoDoFoco(bateu, null) } });
+    assert.deepEqual(qb.perguntas.portal.opcoes.map((o) => o.texto), ["Firmar mais uma semana", "Trocar de foco"]);
+    assert.equal(qb.focos.f_ajustar, undefined);
+    // Sem foco anterior, nada muda; e a IA não pode usar o id da pergunta do portal.
+    assert.equal(montaQ0(a, null), a);
+    assert.equal(normalizaArvore({ perguntas: [{ id: "portal", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }] }], focos: [{ id: "f1", titulo: "x" }, { id: "f2", titulo: "y" }] }), null);
   });
 });
 
@@ -738,7 +797,7 @@ comBanco("API", () => {
         if (!ids && falhas[quem] > 0) { falhas[quem]--; res.writeHead(400, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"falhou"}}'); }
         if (daArvore) arvores.push({ tipo: daArvore, b });
         else if (ids) sugeridos.push({ quem, ids }); else pedidos.push(b);
-        const texto = daArvore === "arvore" ? "```json\n" + JSON.stringify(ARVORE_DA_IA) + "\n```"
+        const texto = daArvore === "arvore" ? "```json\n" + JSON.stringify(/A primeira pergunta é do portal/.test(b.messages[0].content) ? { ...ARVORE_DA_IA, focos: [...ARVORE_DA_IA.focos, ...EXTRAS_DA_IA] } : ARVORE_DA_IA) + "\n```"
           : daArvore === "livre" ? "```json\n" + JSON.stringify({ foco: { titulo: "Vender mais encomendas", ovelha: "Clara", numero: { nome: "Encomendas", hoje: "não é medido", meta: "10" }, porque: ["Você escreveu."], acoes: [{ texto: "Ligar para 5 clientes", quem: "Rita", ate: "quarta" }] } }) + "\n```"
           : ids ? "```json\n" + JSON.stringify({ sugestoes: [...ids.map((id) => ({ pergunta: id, texto: "Sugestão " + id, porque: "porque Padrão está em 22%" })), { pergunta: "inventada", texto: "x" }] }) + "\n```" : `Entrega da ${quem}.\n\n\`\`\`json\n{"propostas":[{"titulo":"Ação de ${quem}","detalhe":"Rita · sexta · foto"}],"engate":{"pronto":${quem === "Aurora"},"motivo":"teste"}}\n\`\`\``;
         res.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -938,6 +997,16 @@ comBanco("API", () => {
       assert.match(doShepherd[0].messages[0].content, conferencia);
       assert.match(arvores.at(-1).b.messages[0].content, conferencia);
       assert.match(arvores.at(-1).b.messages[0].content, /## Os focos das semanas anteriores\n- Semana de [\d/]+: Vender mais encomendas/);
+      // A recomendação do portal (primeira medida: firmar) vai para a IA, e a árvore nova abre com a pergunta do portal.
+      assert.match(arvores.at(-1).b.messages[0].content, /O portal recomenda firmar o mesmo foco mais uma semana, porque esta foi a primeira medida/);
+      assert.match(arvores.at(-1).b.messages[0].content, /## A primeira pergunta é do portal\nO portal abre a árvore perguntando ao dono o que fazer com o foco “Vender mais encomendas”/);
+      r = (await chama("m", "GET", "/api/rodada")).corpo;
+      assert.equal(r.perguntas[1].leitura.recomendacao.acao, "firmar");
+      assert.equal(r.arvore.raiz, "portal");
+      const q0 = r.arvore.perguntas.portal;
+      assert.equal(q0.pergunta, "O que fazer com o foco “Vender mais encomendas”?");
+      assert.deepEqual(q0.opcoes.map((o) => [o.leva_a, !!o.recomenda]), [["f_firmar", true], ["f_ajustar", false], ["f_menor", false], ["p1", false]]);
+      assert.ok(r.arvore.focos.f_firmar);
     } finally {
       delete process.env.ANTHROPIC_API_KEY;
       delete process.env.ANTHROPIC_BASE_URL;

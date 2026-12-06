@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
 import { iaLigada, entregaDaRodada, sugestoesDaRodada, arvoreDaRodada, focoLivre, tentaDeNovo } from "./ia.js";
-import { normalizaArvore, normalizaFoco, normalizaCaminho, focoMd, soDoTime, perguntasDoFoco, leituraDoFoco } from "./arvore.js";
+import { normalizaArvore, normalizaFoco, normalizaCaminho, focoMd, soDoTime, perguntasDoFoco, leituraDoFoco, evolucaoDe, evolucaoMd, recomendacaoDoFoco, montaQ0, EXTRAS } from "./arvore.js";
 import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
 import { criterioMd, ENGRENAGEM } from "./dependencias.js";
@@ -246,7 +246,7 @@ async function leRodada(licencaId, rodada, marco, md) {
   const semana = isoData(rodada.semana);
   // As ovelhas que ainda estão escrevendo as sugestões das perguntas sem resposta.
   const preparando = sug.filter((s) => s.estado === "preparando" && perguntas.some((p) => p.agente === s.agente && p.rascunho && !respostas[chave(p)])).map((s) => s.agente);
-  const lf = leituraDaRodada(perguntas, (p) => respostas[chave(p)]);
+  const lf = await conferenciaDoFoco(licencaId, rodada, perguntas, (p) => respostas[chave(p)]);
   return {
     id: rodada.id, semana, semana_br: dataBR(semana), atrasada: semana < segundaDe(), estado: rodada.estado, prioridade: rodada.prioridade,
     resumo_html: md(rodada.resumo || ""), erro: rodada.erro,
@@ -333,11 +333,27 @@ function leituraDaRodada(perguntas, r) {
   const pf = perguntas.find((p) => p.agente === "shepherd" && p.id === "foco");
   if (!pf) return null;
   const pn = perguntas.find((p) => p.agente === "shepherd" && p.id === "foco_numero");
-  return { foco: pf.foco, depois: pn || pf, leitura: leituraDoFoco(pf.foco, r(pf), pn ? r(pn) : null) };
+  return { foco: pf.foco, depois: pn || pf, leitura: leituraDoFoco(pf.foco, r(pf), pn ? r(pn) : null), medido: pn ? r(pn) : null };
 }
-const focoPassadoMd = (perguntas, r) => {
+// A leitura desta semana com a evolução do número (das semanas em que o foco mediu o mesmo número)
+// e o que o portal recomenda: firmar, ajustar, fazer menor ou trocar.
+async function conferenciaDoFoco(licencaId, rodada, perguntas, r) {
   const lf = leituraDaRodada(perguntas, r);
-  return lf ? `\n## O foco da semana passada (o dono escolheu na Árvore de Decisão)\n${focoMd(lf.foco)}\n${lf.leitura ? `A conferência do portal (tarefa × resultado): ${lf.leitura.texto}` : "O dono não respondeu sobre ele."}\nUse esta conferência: não diga que o foco funcionou se o número não andou.\n` : "";
+  if (!lf?.leitura) return lf;
+  // Cada rodada guarda o foco escolhido nela e a resposta sobre o número do foco da rodada anterior.
+  const { rows } = await q(`SELECT r.arvore->'escolha'->'foco' AS foco,
+      (SELECT texto FROM respostas x WHERE x.rodada_id = r.id AND x.agente = 'shepherd' AND x.pergunta = 'foco_numero' AND NOT x.nao_sei) AS medido
+    FROM rodadas r WHERE r.licenca_id = $1 AND r.semana < $2 AND r.estado = 'fechada' ORDER BY r.semana DESC LIMIT 12`, [licencaId, rodada.semana]);
+  const medido = lf.medido && !lf.medido.nao_sei ? lf.medido.texto : null;
+  const pares = [{ foco: lf.foco, medido }, ...rows.map((x, i) => ({ foco: rows[i + 1]?.foco || null, medido: x.medido }))];
+  const evolucao = evolucaoDe(pares);
+  return { ...lf, leitura: { ...lf.leitura, evolucao, recomendacao: recomendacaoDoFoco(lf.leitura, evolucao) } };
+}
+const ACAO_MD = { firmar: "firmar o mesmo foco mais uma semana", ajustar: "manter o número e atacar outra causa", menor: "fazer um foco menor, só o primeiro passo", trocar: "trocar de foco" };
+const focoPassadoMd = (lf) => {
+  if (!lf) return "";
+  const l = lf.leitura;
+  return `\n## O foco da semana passada (o dono escolheu na Árvore de Decisão)\n${focoMd(lf.foco)}\n${l ? `A conferência do portal (tarefa × resultado): ${l.texto}` : "O dono não respondeu sobre ele."}${l?.evolucao ? `\nEvolução do número (${l.evolucao.nome}): ${evolucaoMd(l.evolucao)}` : ""}${l?.recomendacao ? `\nO portal recomenda ${ACAO_MD[l.recomendacao.acao]}, ${l.recomendacao.porque}` : ""}\nUse esta conferência: não diga que o foco funcionou se o número não andou.\n`;
 };
 
 // ---------- O que a rodada passa para a IA (as entregas, o resumo e a Árvore usam o mesmo) ----------
@@ -429,6 +445,7 @@ Faça agora a sua entrega da semana.`;
   // com as entregas que acabaram de chegar. Se der errado, a rodada fecha igual: a árvore é montada
   // quando o dono pedir. Refazendo só o que faltou, a árvore que já está pronta fica.
   const arvore = soFaltam && rodada.arvore?.estado === "pronta" ? null : preparaArvore({ C, licenca, rodadaId, cerebroMd });
+  const conf = await conferenciaDoFoco(licenca.id, rodada, perguntas, r);
 
   // O Shepherd fecha: o resumo da semana e as sugestões para a coisa mais importante.
   try {
@@ -445,7 +462,7 @@ ${todas || "(só o Shepherd está ativo)"}
 ## As entregas das ovelhas nesta rodada
 ${feitas.map((f) => `### ${f.nome}\n${f.texto.slice(0, 2500)}\nPronta para liberar a próxima? ${f.engate ? (f.engate.pronto ? "sim" : "não") + " · " + (f.engate.motivo || "") : "não disse"}`).join("\n\n") || "Nenhuma."}
 
-${planoMd()}${focoPassadoMd(perguntas, r)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
+${planoMd()}${focoPassadoMd(conf)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
 Escreva o resumo da semana para o dono em no máximo 6 linhas: o que andou, o que travou e o que pede decisão dele. Se alguma ovelha está pronta para liberar a próxima, diga qual e por quê.${pr ? " Fale do plano: o que foi feito da semana que passou e o que o plano pede nesta semana." : ""}
 No json, "propostas" são de 1 a 3 sugestões para a coisa mais importante desta semana (a prioridade número um), uma frase cada. Em "engate", use {"pronto": false, "motivo": ""}.
 No mesmo json, inclua também "painel": o resumo em partes, para a tela do dono, sempre curto:
@@ -490,6 +507,7 @@ async function materialDaArvore({ C, licenca, rodadaId, cerebroMd }) {
   const nome = (slug) => C.agentes.find((a) => a.slug === slug)?.nome || slug;
   const ativas = new Set(["shepherd", ...Object.keys(await leAtivacoes(licenca.id))]);
   const P = rodada.painel;
+  const conf = await conferenciaDoFoco(licenca.id, rodada, perguntas, r);
   const focos = antes.map((a) => {
     const f = a.arvore?.escolha?.foco;
     return f || a.prioridade ? `- Semana de ${dataBR(isoData(a.semana))}: ${f ? focoMd(f) : a.prioridade}` : "";
@@ -502,13 +520,20 @@ ${todasMd(C, perguntas, r) || "(só o Shepherd está ativo)"}
 ## As entregas das ovelhas nesta rodada
 ${ent.map((e) => `### ${nome(e.agente)}\n${e.texto.slice(0, 2000)}`).join("\n\n") || "Nenhuma."}
 ${P ? `\n## O seu resumo desta rodada\n${P.manchete}\nAndou: ${P.andou?.curto || "-"}\nTravou: ${P.travou?.curto || "-"}\nNão pode falhar: ${P.nao_pode_falhar?.curto || "-"}\n` : ""}
-${planoMdDe(C, pr)}${focoPassadoMd(perguntas, r)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
+${planoMdDe(C, pr)}${focoPassadoMd(conf)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
 ## O time
 Já estão no time: ${ORDEM.filter((s) => ativas.has(s)).map(nome).join(", ")}. Só quem já está no time acompanha um foco.
 
 ## Os focos das semanas anteriores
-${focos.join("\n") || "Nenhum: este é o primeiro foco."}`;
-  return { rodada, ativas, mensagem, contexto: contextoDaRodada(cerebroMd, marco.dados), empresa: licenca.cerebro?.empresa || licenca.empresa, shepherd: C.agentes.find((a) => a.slug === "shepherd") };
+${focos.join("\n") || "Nenhum: este é o primeiro foco."}${conf ? `
+
+## A primeira pergunta é do portal
+O portal abre a árvore perguntando ao dono o que fazer com o foco “${conf.foco.titulo}”: firmar mais uma semana, atacar outra causa, fazer menor ou trocar de foco. Você não repete essa pergunta. Inclua em "focos", além dos seus:
+- "${EXTRAS.firmar}": o mesmo foco por mais uma semana, com o mesmo número e a meta, e as ações desta semana;
+- "${EXTRAS.ajustar}": o mesmo número e a mesma meta, atacando outra causa (diga qual, com o dado);
+- "${EXTRAS.menor}": o mesmo número, só o primeiro passo, que caiba nesta semana.
+As suas "perguntas" são para quem decidir trocar de foco: no máximo 2, e nenhum dos seus focos repete o foco atual.` : ""}`;
+  return { rodada, ativas, conf, mensagem, contexto: contextoDaRodada(cerebroMd, marco.dados), empresa: licenca.cerebro?.empresa || licenca.empresa, shepherd: C.agentes.find((a) => a.slug === "shepherd") };
 }
 
 const somaTokens = (rodadaId, t) => q("UPDATE rodadas SET arvore_tokens_entrada = arvore_tokens_entrada + $2, arvore_tokens_saida = arvore_tokens_saida + $3 WHERE id = $1", [rodadaId, t.entrada, t.saida]);
@@ -520,14 +545,16 @@ export async function preparaArvore({ C, licenca, rodadaId, cerebroMd }) {
   await q("UPDATE rodadas SET arvore = $2 WHERE id = $1", [rodadaId, JSON.stringify({ estado: "preparando", em: new Date().toISOString() })]);
   try {
     const m = await materialDaArvore({ C, licenca, rodadaId, cerebroMd });
-    const a = await tentaDeNovo(async () => {
+    let a = await tentaDeNovo(async () => {
       const e = await arvoreDaRodada({ agente: m.shepherd, empresa: m.empresa, contexto: m.contexto, mensagem: m.mensagem });
       gasto.entrada += e.entrada; gasto.saida += e.saida;
-      const n = normalizaArvore(e.json);
+      // Com foco anterior, a primeira pergunta é do portal: a da IA desce um nível.
+      const n = normalizaArvore(e.json, m.conf ? { max: 2, extras: Object.values(EXTRAS) } : {});
       if (!n) throw new Error("árvore fora do formato");
       return n;
     }, { rotulo: "rodada: árvore" });
     for (const id of Object.keys(a.focos)) a.focos[id] = soDoTime(a.focos[id], m.ativas);
+    a = montaQ0(a, m.conf);
     await q("UPDATE rodadas SET arvore = $2 WHERE id = $1", [rodadaId, JSON.stringify({ estado: "pronta", em: new Date().toISOString(), ...a, livres: [], escolha: null })]);
   } catch (err) {
     console.error("rodada: árvore", err?.status || "", err?.message);

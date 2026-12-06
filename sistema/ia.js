@@ -174,7 +174,7 @@ Como montar:
 - Em cada pergunta, só uma opção leva "recomenda": por que você recomenda, numa frase que começa por "porque". Nas outras, deixe "recomenda" vazio.
 - Do começo até qualquer foco, no máximo 3 perguntas. De 2 a 5 focos no total.
 - O foco é o que o dono faz nesta semana, não o projeto inteiro. Tem um número que dá para conferir na rodada seguinte e de 1 a 3 ações com quem e o dia. O foco complementa o plano: não repete uma ação do plano desta semana e não contradiz o plano.
-- Se um foco de uma semana anterior ainda não chegou à meta, ofereça continuar como uma das opções da primeira pergunta, com o número de antes.
+- Se a mensagem trouxer "A primeira pergunta é do portal", o portal já pergunta o que fazer com o foco da semana passada (firmar, ajustar, fazer menor ou trocar) e já recomenda pela conferência dele. Siga o que ela pede: escreva os focos que ela nomeia, e a sua primeira pergunta passa a ser "Se for trocar de foco, qual é a sua maior prioridade nesta semana?", com opções que não repetem o foco atual.
 - Fique no ponto de partida: se o dono começou por uma loja ou área, tudo é para ela.
 - Nunca invente número, nome ou fato. Sem o dado, use o cargo ("quem abre a loja") e, no número de hoje, "não é medido".
 - Português do Brasil simples, frases curtas, sem jargão do método.
@@ -203,7 +203,7 @@ const sistemaDoShepherd = (agente, ambiente, contexto) => [
 ];
 
 export async function arvoreDaRodada({ agente, empresa, contexto, mensagem }) {
-  const r = await chamaClaude({ system: sistemaDoShepherd(agente, AMBIENTE_ARVORE(empresa), contexto), mensagem, max: 6000 });
+  const r = await chamaClaude({ system: sistemaDoShepherd(agente, AMBIENTE_ARVORE(empresa), contexto), mensagem, max: 8000 });
   return { ...r, json: separaJson(r.texto).json };
 }
 

@@ -30,17 +30,19 @@ export function normalizaFoco(f) {
   };
 }
 
-export function normalizaArvore(j) {
+// max: quantas perguntas a árvore da IA pode ter (com a pergunta do portal na frente, uma a menos).
+// extras: focos que ficam mesmo sem nenhuma opção da IA levando a eles (o portal liga na pergunta dele).
+export function normalizaArvore(j, { max = MAX_PERGUNTAS, extras = [] } = {}) {
   if (!j || typeof j !== "object") return null;
   const focos = {};
   for (const f of lista(j.focos)) {
     const id = str(f?.id, 20), n = normalizaFoco(f);
-    if (id && n && !focos[id] && Object.keys(focos).length < 6) focos[id] = { id, ...n };
+    if (id && n && !focos[id] && Object.keys(focos).length < 6 + extras.length) focos[id] = { id, ...n };
   }
   const perguntas = {};
   for (const p of lista(j.perguntas)) {
     const id = str(p?.id, 20), pergunta = str(p?.pergunta, 200);
-    if (!id || !pergunta || perguntas[id] || focos[id]) continue;
+    if (!id || !pergunta || perguntas[id] || focos[id] || id === "portal") continue; // "portal": a pergunta do portal
     const opcoes = lista(p.opcoes)
       .map((o) => ({ texto: str(o?.texto, 120), evidencia: str(o?.evidencia, 240), recomenda: str(o?.recomenda, 200), leva_a: str(o?.leva_a, 20) }))
       .filter((o) => o.texto && o.leva_a && o.leva_a !== id).slice(0, 3);
@@ -55,7 +57,7 @@ export function normalizaArvore(j) {
   while (fila.length) {
     const id = fila.shift();
     for (const o of perguntas[id].opcoes)
-      if (perguntas[o.leva_a] && prof[o.leva_a] === undefined && prof[id] < MAX_PERGUNTAS - 1) { prof[o.leva_a] = prof[id] + 1; fila.push(o.leva_a); }
+      if (perguntas[o.leva_a] && prof[o.leva_a] === undefined && prof[id] < max - 1) { prof[o.leva_a] = prof[id] + 1; fila.push(o.leva_a); }
   }
   // Das mais fundas para a primeira: fica só a opção que leva a um foco por um caminho válido.
   const vivas = {};
@@ -68,6 +70,7 @@ export function normalizaArvore(j) {
   }
   if (!vivas[raiz] || vivas[raiz].opcoes.length < 2) return null;
   const usados = new Set(Object.values(vivas).flatMap((p) => p.opcoes.map((o) => o.leva_a)).filter((id) => focos[id]));
+  for (const id of extras) usados.add(id);
   return {
     contexto: str(j.contexto, 240), raiz, perguntas: vivas,
     focos: Object.fromEntries(Object.entries(focos).filter(([id]) => usados.has(id))),
@@ -134,4 +137,81 @@ export function leituraDoFoco(f, fez, medido) {
   else texto = bateu || andou ? `O número andou (${de}), mesmo ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}. Vale entender o que mudou.`
     : `O combinado ${parte ? "foi feito só em parte" : "não foi feito"}, e o número não andou (${de}). No fim da rodada, vale um foco menor, que caiba na semana.`;
   return { tarefa, resultado, de: f.numero.hoje, para: valor, texto };
+}
+
+// ---------- A evolução do foco e o que o portal recomenda ----------
+// pares: da semana mais nova para a mais antiga, {foco, medido}: o foco conferido e o que o dono disse do número
+// (texto ou null). A sequência segue enquanto o foco medir o mesmo número.
+const nomeDoNumero = (f) => semAcento(f?.numero?.nome).replace(/[^a-z0-9]+/g, " ").trim();
+export function evolucaoDe(pares) {
+  const nome = nomeDoNumero(pares[0]?.foco);
+  if (!nome) return null;
+  const seq = [];
+  for (const p of pares) { if (nomeDoNumero(p.foco) !== nome) break; seq.push(p); }
+  seq.reverse(); // da mais antiga para a mais nova
+  const pontos = [];
+  const h = seq[0].foco.numero.hoje;
+  if (!/^não/i.test(h) && numeroDe(h) != null) pontos.push({ v: String(h).trim().slice(0, 40), n: numeroDe(h) });
+  for (const p of seq) if (p.medido != null && numeroDe(p.medido) != null) pontos.push({ v: String(p.medido).trim().slice(0, 40), n: numeroDe(p.medido) });
+  const meta = pares[0].foco.numero.meta || "";
+  if (pontos.length < 2) return null;
+  // Para que lado é melhor, como na leitura: da primeira medida para a meta.
+  const m = numeroDe(meta), i = pontos[0].n;
+  const menor = m != null && m !== i ? m < i : m === 0 ? true : null;
+  const melhor = (a, b) => (menor == null ? false : menor ? a < b : a > b);
+  const naMeta = (x) => m != null && menor != null && (menor ? x <= m : x >= m);
+  // Há quantas semanas o número não bate o melhor que já teve.
+  let topo = 0;
+  pontos.forEach((p, k) => { if (melhor(p.n, pontos[topo].n)) topo = k; });
+  const parado = pontos.length - 1 - topo;
+  const ult = pontos.length - 1;
+  return { nome: pares[0].foco.numero.nome, meta, semanas: seq.length, pontos: pontos.map((p) => p.v), parado,
+    meta_duas: ult >= 1 && naMeta(pontos[ult].n) && naMeta(pontos[ult - 1].n) };
+}
+export const evolucaoMd = (e) => `${e.pontos.join(" → ")}${e.meta ? ` (meta ${e.meta})` : ""}`;
+
+// Firmar, ajustar, fazer menor ou trocar: o servidor decide, com o porquê. A IA não decide se o foco funcionou.
+export const SEMANAS_SEM_ANDAR = 3; // 3 semanas seguidas sem o número melhorar (4 com o foco): trocar
+export function recomendacaoDoFoco(leitura, ev) {
+  if (!leitura) return null;
+  const { tarefa, resultado } = leitura;
+  if (resultado === "bateu") return ev?.meta_duas
+    ? { acao: "trocar", porque: "porque o número ficou na meta duas semanas seguidas: o foco já cumpriu o papel, e a sua atenção rende mais em outro lugar." }
+    : { acao: "firmar", porque: "porque bateu a meta agora: mais uma semana mostra se o resultado se segura." };
+  if (ev && ev.parado >= SEMANAS_SEM_ANDAR) return { acao: "trocar",
+    porque: `porque já são ${ev.parado + 1} semanas com o número sem melhorar (${evolucaoMd(ev)}): este foco não está mexendo no resultado.` };
+  if (resultado === "andou") return { acao: "firmar", porque: "porque o número andou: no mesmo caminho, a meta fica mais perto." };
+  if (tarefa === "feito" && (resultado === "parado" || resultado === "piorou"))
+    return { acao: "ajustar", porque: "porque o combinado foi feito e o número não andou: a causa deve ser outra." };
+  if (tarefa !== "feito") return { acao: "menor", porque: "porque o combinado não coube na semana: um passo menor tem mais chance de sair." };
+  return { acao: "firmar", porque: resultado === "sem_medida"
+    ? "porque sem o número não dá para julgar o foco: mais uma semana, agora com alguém medindo."
+    : "porque esta foi a primeira medida: mais uma semana mostra para que lado o número vai." };
+}
+
+// A primeira pergunta da árvore, quando havia foco: é do portal, não da IA. Cada opção leva a um foco que a IA
+// escreveu (f_firmar, f_ajustar, f_menor) ou às perguntas dela para trocar de foco. A recomendada vem do servidor.
+export const EXTRAS = { firmar: "f_firmar", ajustar: "f_ajustar", menor: "f_menor" };
+export function montaQ0(arvore, conf) {
+  if (!arvore || !conf?.foco) return arvore;
+  const bateu = conf.leitura?.resultado === "bateu";
+  const ops = [
+    { acao: "firmar", texto: "Firmar mais uma semana", leva_a: EXTRAS.firmar },
+    { acao: "ajustar", texto: "Atacar outra causa", leva_a: EXTRAS.ajustar },
+    { acao: "menor", texto: "Fazer menor: só o primeiro passo", leva_a: EXTRAS.menor },
+    { acao: "trocar", texto: "Trocar de foco", leva_a: arvore.raiz },
+  ].filter((o) => (!bateu || o.acao === "firmar" || o.acao === "trocar") && (arvore.focos[o.leva_a] || arvore.perguntas[o.leva_a]));
+  // Os focos extras que ficaram sem opção (a meta foi batida) saem da árvore.
+  const focos = Object.fromEntries(Object.entries(arvore.focos).filter(([id]) => !Object.values(EXTRAS).includes(id) || ops.some((o) => o.leva_a === id)));
+  if (ops.length < 2) return { ...arvore, focos };
+  const rec = conf.leitura?.recomendacao;
+  return {
+    ...arvore, focos, raiz: "portal",
+    perguntas: { portal: {
+      id: "portal", portal: true, pergunta: `O que fazer com o foco “${conf.foco.titulo}”?`,
+      contexto: conf.leitura?.texto || "O dono não disse se o combinado foi feito.",
+      evolucao: conf.leitura?.evolucao || null,
+      opcoes: ops.map(({ acao, texto, leva_a }) => ({ texto, evidencia: "", recomenda: rec?.acao === acao ? rec.porque : "", leva_a })),
+    }, ...arvore.perguntas },
+  };
 }
