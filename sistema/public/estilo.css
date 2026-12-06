@@ -976,17 +976,16 @@ details.caixa-cc p{margin:10px 0 0}
 .pl-alvo svg{flex:none;margin-top:3px;color:var(--indigo)}
 .pl-acoes{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
 .pl-ok{display:inline-flex;align-items:center;gap:6px;background:var(--verde-bg);color:var(--verde);font-weight:700;border-radius:999px;padding:8px 14px;font-size:14px}
-.pl-prog{margin-top:22px;max-width:520px}
-.pl-prog-txt{display:flex;align-items:baseline;gap:10px;margin-bottom:8px;color:var(--marinho)}
-.pl-prog-txt b{font-size:22px;font-weight:800;color:var(--verde)}
-.pl-prog-txt span{font-size:14px;opacity:.8}
-.pl-prog-barra{height:10px;border-radius:999px;background:rgba(255,255,255,.7);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05)}
-.pl-prog-barra i{display:block;height:100%;border-radius:inherit;background:var(--verde);transition:width .5s ease}
-@media (prefers-reduced-motion: reduce){.pl-prog-barra i{transition:none}}
+.pl-prog{display:inline-flex;align-items:center;gap:4px;background:#fff;color:var(--marinho);border-radius:999px;padding:8px 14px;font-size:14px;box-shadow:inset 0 0 0 1px rgba(33,28,99,.08)}
+.pl-prog b{color:var(--verde);font-weight:800}
 .pl-linha{display:flex;gap:6px;margin-top:24px}
 .pl-tr{min-width:0;display:flex;flex-direction:column;gap:2px}
 .pl-tr i{display:block;height:10px;border-radius:999px;background:var(--c);opacity:.35;margin-bottom:6px}
 .pl-tr.agora i{opacity:1;box-shadow:0 0 0 3px rgba(59,31,217,.15)}
+/* Plano aprovado: o trecho de cada ovelha fica clarinho e enche com a cor dela conforme as ações são feitas. */
+.pl-linha.com-prog .pl-tr i{opacity:1;position:relative;overflow:hidden;background:color-mix(in srgb,var(--c) 22%,#fff)}
+.pl-linha.com-prog .pl-tr i em{position:absolute;inset:0 auto 0 0;background:var(--c);border-radius:inherit;transition:width .5s ease}
+@media (prefers-reduced-motion: reduce){.pl-linha.com-prog .pl-tr i em{transition:none}}
 .pl-tr b{font-size:13px;color:var(--marinho);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pl-tr small{font-size:12px;color:var(--suave);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pl-grade{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}

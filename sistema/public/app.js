@@ -1479,13 +1479,25 @@ function ligaAcoes(raiz = document, aoMudar = null) {
   }));
 }
 
-// O progresso do plano: quantas ações foram feitas, de todas as dos 90 dias.
-function progressoPlano(S) {
-  const todas = S.semanas.flatMap((s) => s.acoes), feitas = todas.filter((a) => a.estado === "feito").length;
-  const pct = todas.length ? Math.round((feitas / todas.length) * 100) : 0;
-  return `<div class="pl-prog" id="pl-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Progresso do plano">
-      <div class="pl-prog-txt"><b>${pct}%</b><span>${feitas} de ${todas.length} ${todas.length === 1 ? "ação feita" : "ações feitas"}</span></div>
-      <div class="pl-prog-barra"><i style="width:${pct}%"></i></div></div>`;
+// O progresso do plano. O número vai num selo ao lado do "Aprovado"; o andamento de cada ovelha
+// enche o trecho dela na linha do tempo (não há uma segunda barra competindo com a linha).
+const contaAcoes = (semanas) => {
+  const todas = semanas.flatMap((s) => s.acoes), feitas = todas.filter((a) => a.estado === "feito").length;
+  return { feitas, total: todas.length, pct: todas.length ? Math.round((feitas / todas.length) * 100) : 0 };
+};
+const semanasDaFase = (S, f) => S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
+function seloProgresso(S) {
+  const { feitas, total, pct } = contaAcoes(S.semanas);
+  return `<span class="pl-prog" id="pl-prog" title="Ações do plano marcadas como feitas"><b>${pct}%</b> · ${feitas} de ${total} ${total === 1 ? "feita" : "feitas"}</span>`;
+}
+// Atualiza o selo e o preenchimento de cada ovelha, sem redesenhar a tela.
+function atualizaProgresso(P) {
+  const selo = $("#pl-prog");
+  if (selo) selo.outerHTML = seloProgresso(P.plano);
+  P.fases.forEach((f) => {
+    const enche = $(`.pl-tr[data-fase="${f.ovelha}"] em`);
+    if (enche) enche.style.width = `${contaAcoes(semanasDaFase(P.plano, f)).pct}%`;
+  });
 }
 const semanasDe = (f) => (f.de === f.ate ? `Semana ${f.de}` : f.ate === f.de + 1 ? `Semanas ${f.de} e ${f.ate}` : `Semanas ${f.de} a ${f.ate}`);
 
@@ -1515,9 +1527,10 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
       ${f.pega_quando ? `<p class="pl-pega"><b>Quando a ${esc(f.nome)} pegou:</b> ${esc(f.pega_quando)}</p>` : ""}
     </details>`;
   };
-  const linha = `<div class="pl-linha">${P.fases.map((f) => {
+  const linha = `<div class="pl-linha${P.estado === "aprovado" ? " com-prog" : ""}">${P.fases.map((f) => {
       const t = ovelha(f.ovelha), agora = f === faseAtual && atual >= 1;
-      return `<div class="pl-tr ${agora ? "agora" : ""}" style="--c:${t.cor};--t:${t.tom};flex:${f.ate - f.de + 1}"><i></i><b>${esc(f.nome)}</b><small>${f.inicio_br}</small></div>`;
+      const enche = P.estado === "aprovado" ? `<em style="width:${contaAcoes(semanasDaFase(S, f)).pct}%"></em>` : "";
+      return `<div class="pl-tr ${agora ? "agora" : ""}" data-fase="${f.ovelha}" style="--c:${t.cor};--t:${t.tom};flex:${f.ate - f.de + 1}"><i>${enche}</i><b>${esc(f.nome)}</b><small>${f.inicio_br}</small></div>`;
     }).join("")}</div>`;
   // A mensagem nova do Shepherd aparece sendo escrita, como numa conversa: a resposta a um ajuste
   // e, na primeira vez que o plano aparece neste navegador, a abertura dele.
@@ -1537,9 +1550,8 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
       <h1>${esc(S.manchete)}</h1>
       ${S.meta ? `<p class="pl-alvo">${I.alvo}<span>${esc(S.meta)}</span></p>` : ""}
       <div class="pl-acoes">${aprovado
-        ? `<span class="pl-ok">${I.check} Aprovado${aprovadoEm ? ` em ${aprovadoEm}` : ""}</span><a class="btn" href="/rodada" data-ir>Ir para a rodada da semana ${I.seta}</a>`
+        ? `<span class="pl-ok">${I.check} Aprovado${aprovadoEm ? ` em ${aprovadoEm}` : ""}</span>${seloProgresso(S)}<a class="btn" href="/rodada" data-ir>Ir para a rodada da semana ${I.seta}</a>`
         : `<button class="btn" id="pl-aprova" ${esperando ? "disabled" : ""}>${I.check} Aprovar o plano</button><a class="btn sec" href="#pl-ajuste" id="pl-vai">Ajustar com o Shepherd</a>`}</div>
-      ${aprovado ? progressoPlano(S) : ""}
       ${linha}
     </section>
     <div class="pl-grade">
@@ -1564,11 +1576,7 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   if (ultimo === true) $(".pl-chat").scrollIntoView({ block: "nearest" });
   if (escreve) escreveUltima(msgs);
   // Ao marcar ou desmarcar, o progresso (no topo e em cada ovelha) acompanha, sem redesenhar a tela.
-  ligaAcoes(document, (N) => {
-    const prog = $("#pl-prog");
-    if (prog && N?.plano) prog.outerHTML = progressoPlano(N.plano);
-    if (N?.plano) P.plano = N.plano;
-  });
+  ligaAcoes(document, (N) => { if (N?.plano) { P.plano = N.plano; atualizaProgresso(P); } });
   if ($("#pl-vai")) $("#pl-vai").onclick = (e) => { e.preventDefault(); $("#pl-ajuste").scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => $("#pl-form textarea")?.focus({ preventScroll: true }), 400); };
   if (esperando) return;
   if ($("#pl-aprova")) $("#pl-aprova").onclick = async (e) => {
