@@ -99,8 +99,12 @@ async function chamaClaude({ system, mensagem, max = 6000 }) {
     texto,
     entrada: (final.usage.input_tokens || 0) + (final.usage.cache_read_input_tokens || 0) + (final.usage.cache_creation_input_tokens || 0),
     saida: final.usage.output_tokens || 0,
+    parou: final.stop_reason,
   };
 }
+
+// A resposta parou no limite de tamanho: o JSON ficou pela metade. Diz isso no log, em vez de "fora do formato".
+const cortada = (r, max) => r.parou === "max_tokens" ? `a resposta foi cortada no limite de ${max} tokens (${r.saida} escritos)` : null;
 
 // Separa o texto da entrega do bloco json do fim. Se o json não vier, a entrega fica sem propostas.
 export function separaJson(texto) {
@@ -162,7 +166,7 @@ export async function sugestoesDaRodada({ agente, empresa, contexto, mensagem })
 // ---------- A Árvore de Decisão (o último passo da rodada) ----------
 // Enquanto as ovelhas preparam a semana, o Shepherd monta de uma vez as perguntas e os focos possíveis.
 // Assim, cada clique do dono abre na hora. Só a resposta escrita pelo dono pede uma chamada nova.
-const FORMATO_FOCO = `{"titulo":"o foco, numa frase de no máximo 12 palavras, começando por um verbo","engrenagem":"a engrenagem do Método que este foco trabalha: Rotina, Equipe, Cliente, Ações, Padrão, Auditoria ou Meta (uma já montada, ou a próxima)","numero":{"nome":"o que medir, em palavras do dono","indicador":"o id do número em \\"Os números que a empresa acompanha\\" (i12, ou mz), ou vazio se for um número novo","hoje":"o número de hoje, como está nas respostas, no histórico ou na Minha empresa; se não estiver, escreva \\"não é medido\\"","meta":"aonde chegar nesta semana","unidade":"%, R$, itens, dias...","direcao":"menor, maior ou faixa: o que é melhor para este número (o dono vai confirmar ao escolher o foco); se não tiver certeza, deixe vazio","faixa":{"min":0,"max":0},"medicao":{"como":"o jeito mais simples de medir, com o que a empresa já tem","quem":"o nome ou o cargo","quando":"o dia e a hora"}},"porque":["de 2 a 3 frases curtas, cada uma com o dado e de onde ele veio"],"acoes":[{"texto":"o que fazer","quem":"o nome ou o cargo","ate":"o dia da semana"}]}`;
+const FORMATO_FOCO = `{"titulo":"o foco, numa frase de no máximo 12 palavras, começando por um verbo","engrenagem":"a engrenagem do Método que este foco trabalha: Rotina, Equipe, Cliente, Ações, Padrão, Auditoria ou Meta (uma já montada, ou a próxima)","numero":{"nome":"o que medir, em palavras do dono","indicador":"o id do número em \\"Os números que a empresa acompanha\\" (i12, ou mz), ou vazio se for um número novo","hoje":"o número de hoje, como está nas respostas, no histórico ou na Minha empresa; se não estiver, escreva \\"não é medido\\"","meta":"aonde chegar nesta semana","unidade":"%, R$, itens, dias...","direcao":"menor, maior ou faixa: o que é melhor para este número (o dono vai confirmar ao escolher o foco); se não tiver certeza, deixe vazio","faixa":{"min":0,"max":0},"medicao":{"como":"o jeito mais simples de medir, com o que a empresa já tem","quem":"o nome ou o cargo","quando":"o dia e a hora"}},"porque":["1 ou 2 frases curtas, cada uma com o dado e de onde ele veio"],"acoes":[{"texto":"o que fazer","quem":"o nome ou o cargo","ate":"o dia da semana"}]}`;
 // "faixa" só quando a direção for faixa; "medicao" sempre que o número de hoje "não é medido" ou não foi medido na última semana.
 const AMBIENTE_ARVORE = (empresa) => `Você é o Shepherd, o orquestrador do Rebanho, dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
 
@@ -173,7 +177,7 @@ Como montar:
 - As perguntas seguintes afunilam: a causa, onde acontece, o que falta. Cada pergunta usa o que você já sabe da empresa, com nomes, números e fatos. Nunca pergunte o que já está respondido na Minha empresa ou na rodada.
 - Em cada opção, "evidencia" é o dado que sustenta a opção, com a origem: o que o dono contou na rodada, o que está na Minha empresa, o Diagnóstico ou o plano. Se for uma suspeita sua, sem dado, comece por "Suspeita:".
 - Em cada pergunta, só uma opção leva "recomenda": por que você recomenda, numa frase que começa por "porque". Nas outras, deixe "recomenda" vazio.
-- Do começo até qualquer foco, no máximo 3 perguntas. De 2 a 5 focos no total.
+- Do começo até qualquer foco, no máximo 3 perguntas. De 2 a 4 focos no total (fora os que a primeira pergunta do portal pede). Seja enxuto: cada texto curto, sem repetir o mesmo dado em vários campos.
 - O foco é o que o dono faz nesta semana, não o projeto inteiro. Tem um número que dá para conferir na rodada seguinte e de 1 a 3 ações com quem e o dia. O foco complementa o plano: não repete uma ação do plano desta semana e não contradiz o plano.
 - Cada foco é de uma engrenagem do Método (o campo "engrenagem"), dentro da etapa da empresa que a mensagem traz: uma engrenagem já montada ou a próxima. O portal descarta foco de outra engrenagem.
 - O número do foco: se já está em "Os números que a empresa acompanha", use o id dele em "indicador" e o mesmo nome. A direção (menor, maior ou faixa) é o que é melhor para o negócio; na dúvida, deixe vazio e o portal pergunta ao dono.
@@ -208,14 +212,17 @@ const sistemaDoShepherd = (agente, ambiente, contexto) => [
   { type: "text", text: contexto },
 ];
 
+// Com a primeira pergunta do portal, a árvore leva os focos de firmar, ajustar e fazer menor, mais os de troca:
+// cabe com folga em 16 mil tokens (só se paga o que a IA escreve).
+const MAX_ARVORE = 16000, MAX_FOCO_LIVRE = 4000;
 export async function arvoreDaRodada({ agente, empresa, contexto, mensagem }) {
-  const r = await chamaClaude({ system: sistemaDoShepherd(agente, AMBIENTE_ARVORE(empresa), contexto), mensagem, max: 8000 });
-  return { ...r, json: separaJson(r.texto).json };
+  const r = await chamaClaude({ system: sistemaDoShepherd(agente, AMBIENTE_ARVORE(empresa), contexto), mensagem, max: MAX_ARVORE });
+  return { ...r, json: separaJson(r.texto).json, cortada: cortada(r, MAX_ARVORE) };
 }
 
 export async function focoLivre({ agente, empresa, contexto, mensagem }) {
-  const r = await chamaClaude({ system: sistemaDoShepherd(agente, AMBIENTE_FOCO_LIVRE(empresa), contexto), mensagem, max: 2000 });
-  return { ...r, json: separaJson(r.texto).json };
+  const r = await chamaClaude({ system: sistemaDoShepherd(agente, AMBIENTE_FOCO_LIVRE(empresa), contexto), mensagem, max: MAX_FOCO_LIVRE });
+  return { ...r, json: separaJson(r.texto).json, cortada: cortada(r, MAX_FOCO_LIVRE) };
 }
 
 // ---------- A entrevista do Shepherd (o Começar em conversa) ----------
