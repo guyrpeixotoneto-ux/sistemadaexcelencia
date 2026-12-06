@@ -9,7 +9,7 @@ import { ENGRENAGENS as DO_METODO } from "./dependencias.js";
 
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const lista = (v) => (Array.isArray(v) ? v : []);
-const semAcento = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+export const semAcento = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 export const MAX_PERGUNTAS = 3; // do começo até um foco
 
 // "Dolly" → "dolly-padrao", "Shepherd" → "shepherd".
@@ -25,7 +25,13 @@ export const soDoTime = (f, ativas) => ({ ...f, ovelha: f.ovelha && ativas.has(f
 // (A lista e os nomes são os de dependencias.js, a fonte do Método no portal.)
 export const ENGRENAGENS = DO_METODO.filter((e) => e.slug.includes("-")).map((e) => ({ id: e.slug.split("-")[1], slug: e.slug, nome: e.engrenagem }));
 export const NOME_ENGRENAGEM = Object.fromEntries(ENGRENAGENS.map((e) => [e.id, e.nome]));
-export const engrenagemDe = (t) => { const k = semAcento(t).replace(/[^a-z]/g, ""); return NOME_ENGRENAGEM[k] ? k : null; };
+// A IA às vezes escreve a engrenagem de outro jeito ("Gestão da Rotina", "Rotina (Aurora)"): vale se uma só aparecer no texto.
+export const engrenagemDe = (t) => {
+  const k = semAcento(t).replace(/[^a-z]/g, "");
+  if (NOME_ENGRENAGEM[k]) return k;
+  const achou = ENGRENAGENS.filter((e) => new RegExp(`\\b${semAcento(e.nome)}\\b`).test(semAcento(t)));
+  return achou.length === 1 ? achou[0].id : null;
+};
 const ovelhaDaEngrenagem = (e) => ENGRENAGENS.find((x) => x.id === e)?.slug || null;
 // A etapa da empresa: as engrenagens que já estão no time e a próxima. O Método monta uma de cada vez:
 // um foco só pode ser de uma engrenagem já montada ou da próxima.
@@ -153,13 +159,24 @@ export function numerosDe(t) {
   const s = String(t ?? "").replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, (d) => " ".repeat(d.length));
   const l = [];
   for (const m of s.matchAll(/(R\$\s*)?(-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:[.,]\d+)?)(\s*%)?/g)) {
-    const n = Number(m[2].replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
-    if (Number.isFinite(n)) l.push({ n, bruto: m[0].trim(), i: m.index, fim: m.index + m[0].length });
+    let txt = m[2], i = m.index, bruto = m[0].trim();
+    // "8-12%", "15 - 20": o hífen depois de um número separa uma faixa, não é sinal de negativo.
+    if (txt.startsWith("-") && !m[1] && /[\d%]\s*$/.test(s.slice(0, i))) { txt = txt.slice(1); i += 1; bruto = bruto.replace(/^-\s*/, ""); }
+    let n = Number(txt.replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
+    let fim = m.index + m[0].length;
+    // "2,5 mil", "1,2 milhão": a escala escrita por extenso.
+    const esc = m[3] ? null : /^\s*(mil|k|milh(?:ão|ao|ões|oes))\b/i.exec(s.slice(fim));
+    if (esc) { n *= /^milh/i.test(esc[1]) ? 1e6 : 1e3; fim += esc[0].length; bruto = s.slice(i, fim).trim(); }
+    if (Number.isFinite(n)) l.push({ n, bruto, i, fim });
   }
   return l;
 }
-// O primeiro número de um texto ou null (para o "hoje" e a meta que a IA escreve).
+// O primeiro número de um texto ou null.
 export const numeroDe = (t) => numerosDe(t)[0]?.n ?? null;
+// O "hoje" ou a meta que a IA escreveu: "de 15% para 10%" é 10%. Sem como decidir, o primeiro número.
+export const valorDoTexto = (t) => interpretaNumero(t).valor ?? numeroDe(t);
+// "Não é medido hoje": o "hoje" de um número que ninguém mede.
+export const naoMedido = (hoje) => /^não/i.test(String(hoje || "").trim());
 // O valor desta semana no que o dono escreveu. "caiu de 15% para 11%" é 11%. Quando não dá para ter certeza
 // (dois números soltos, uma faixa), não escolhe: ambiguo, com os candidatos, para o dono confirmar.
 const TRANSICAO = /^\s*(?:para|pra|p\/|→|->|=>|até|ate|a)\s*$/i;
@@ -172,6 +189,8 @@ export function interpretaNumero(texto) {
   if (!ns.length) return { valor: null, ambiguo: false, candidatos: [] };
   if (new Set(ns.map((x) => x.n)).size === 1) return { valor: ns[0].n, texto: ns[0].bruto, ambiguo: false, candidatos };
   // "15% para 11%", "15 → 11": o número depois da seta é o de agora. Só vale se houver uma transição só.
+  // "15-20": uma faixa, não a medida. O dono confirma qual é.
+  if (ns.slice(1).some((x, k) => /^\s*-\s*$/.test(s.slice(ns[k].fim, x.i)))) return { valor: null, ambiguo: true, candidatos };
   const trans = ns.slice(1).filter((x, k) => TRANSICAO.test(s.slice(ns[k].fim, x.i)));
   if (trans.length === 1) return { valor: trans[0].n, texto: trans[0].bruto, ambiguo: false, candidatos };
   // "caiu para 11%", "ficou em 11%": um número só depois de um verbo de resultado.
@@ -210,7 +229,7 @@ export function perguntasDoFoco(f, feito, dir = f.numero?.direcao) {
     pergunte: `Em “${n.nome}”, o que é melhor: quanto menor, quanto maior, ou ficar dentro de uma faixa?`,
     ajuda: "Na faixa, escreva os dois limites. Por exemplo: entre 8% e 12%." });
   if (n) l.push({ id: "foco_numero", agente: "shepherd", fase: "abre", tipo: "texto", foco: f, nao_sei_rotulo: "Não medi",
-    texto: `E o número? ${n.nome}: ${/^não/i.test(n.hoje) ? "antes, não era medido" : `estava em ${n.hoje}`}${n.meta ? `, e a meta é ${n.meta}` : ""}. Quanto deu nesta semana?`,
+    texto: `E o número? ${n.nome}: ${naoMedido(n.hoje) ? "antes, não era medido" : `estava em ${n.hoje}`}${n.meta ? `, e a meta é ${n.meta}` : ""}. Quanto deu nesta semana?`,
     pergunte: `Quanto deu nesta semana: ${n.nome}?`,
     ajuda: "Só o número, do jeito que foi medido. Se ninguém mediu, toque em “Não medi”." });
   return l;
@@ -222,13 +241,14 @@ export const melhorQue = (d) => !d ? null : d.direcao === "menor" ? (a, b) => a 
 export function naMeta(x, d, meta) {
   if (!d) return false;
   if (d.direcao === "faixa") return distFaixa(x, d) === 0;
-  const m = numeroDe(meta);
+  const m = valorDoTexto(meta);
   return m != null && (d.direcao === "menor" ? x <= m : x >= m);
 }
 
 // Tarefa × resultado: o servidor compara os números; a IA não decide se o foco funcionou.
 // fez: a resposta da primeira pergunta; medido: a do número ({texto, valor, nao_sei}) ou null; dir: a direção combinada.
-export function leituraDoFoco(f, fez, medido, dir = f.numero?.direcao) {
+// antes: a última medida do indicador ({valor, texto}). Compara com ela, e não com o "hoje" que a IA escreveu no foco.
+export function leituraDoFoco(f, fez, medido, dir = f.numero?.direcao, antes = null) {
   if (!fez || fez.nao_sei) return null;
   const tarefa = estadoDaResposta(fez.texto) || "nao";
   const comoFoi = tarefa === "feito" ? "feita" : tarefa === "em_parte" ? "feita em parte" : "não feita";
@@ -238,10 +258,11 @@ export function leituraDoFoco(f, fez, medido, dir = f.numero?.direcao) {
   const meta = f.numero.meta;
   if (x == null) return { tarefa, resultado: "sem_medida",
     texto: `Tarefa ${comoFoi}, mas sem o número não dá para saber se o foco funcionou. No fim da rodada, a gente combina quem mede, quando e como.` };
-  const h = /^não/i.test(f.numero.hoje) ? null : numeroDe(f.numero.hoje);
-  const de = h == null ? null : x === h ? `continua em ${valor}` : `de ${f.numero.hoje} para ${valor}`;
+  const h = antes?.valor != null ? Number(antes.valor) : naoMedido(f.numero.hoje) ? null : valorDoTexto(f.numero.hoje);
+  const hoje = antes?.valor != null ? String(antes.texto || antes.valor) : f.numero.hoje;
+  const de = h == null ? null : x === h ? `continua em ${valor}` : `de ${hoje} para ${valor}`;
   // Sem a direção combinada, o portal mostra os números e não conclui.
-  if (!dir) return { tarefa, resultado: "sem_direcao", de: f.numero.hoje, para: valor,
+  if (!dir) return { tarefa, resultado: "sem_direcao", de: hoje, para: valor,
     texto: `Tarefa ${comoFoi}. ${de ? `O número foi ${de}` : `Primeira medida: ${valor}`}, mas ainda não está combinado se, neste número, é melhor maior ou menor. Sem isso, eu não digo se andou.` };
   const bateu = naMeta(x, dir, meta);
   const alvo = dir.direcao === "faixa" ? `a faixa de ${dir.min} a ${dir.max}` : meta;
@@ -258,7 +279,7 @@ export function leituraDoFoco(f, fez, medido, dir = f.numero?.direcao) {
     : `Tarefa feita, mas o número não andou: ${de}. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.`;
   else texto = bateu || andou ? `O número andou (${de}), mesmo ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}. Vale entender o que mudou.`
     : `O combinado ${parte ? "foi feito só em parte" : "não foi feito"}, e o número não andou (${de}). No fim da rodada, vale um foco menor, que caiba na semana.`;
-  return { tarefa, resultado, de: f.numero.hoje, para: valor, texto };
+  return { tarefa, resultado, de: hoje, para: valor, texto };
 }
 
 // ---------- A evolução do número e o que o portal recomenda ----------

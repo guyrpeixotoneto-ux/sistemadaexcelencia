@@ -45,7 +45,7 @@ const ARVORE_DA_IA = {
 
 process.env.IA_ESPERA_MS = "5"; // as novas tentativas da IA, sem esperar
 import { normalizaArvore, ovelhaDe, soDoTime, MAX_PERGUNTAS, perguntasDoFoco, leituraDoFoco, numeroDe, evolucaoDe, recomendacaoDoFoco, montaQ0, EXTRAS,
-  interpretaNumero, direcaoDaResposta, etapaDe, seguiuRecomendacao } from "../arvore.js";
+  interpretaNumero, direcaoDaResposta, etapaDe, seguiuRecomendacao, engrenagemDe, naMeta } from "../arvore.js";
 import { padroesDoDono } from "../padroes.js";
 import { carregaTudo, cerebroMd, pendentes, etapas, CAMPOS, PACOTE, MATERIAIS, MINIMO, NAO_SEI } from "../conteudo.js";
 
@@ -109,6 +109,12 @@ describe("a rodada seguinte confere o foco", () => {
     assert.equal(v("semana 2: 11%").ambiguo, true);
     assert.equal(v("entre 10 e 12").ambiguo, true);
     assert.equal(v("não medi").valor, null);
+    // Faixa com hífen não é número negativo; "mil" e "milhão" são a escala.
+    assert.deepEqual([v("deu 15-20 pedidos").ambiguo, v("deu 15-20 pedidos").candidatos], [true, ["15", "20"]]);
+    assert.deepEqual(direcaoDaResposta("Ficar dentro de uma faixa…: 8-12%"), { direcao: "faixa", min: 8, max: 12 });
+    assert.equal(v("margem de -2% para 1%").valor, 1);
+    assert.equal(v("-3%").valor, -3);
+    assert.deepEqual([v("2,5 mil").valor, v("1,2 milhão").valor, v("R$ 2.500").valor], [2500, 1200000, 2500]);
     // A leitura usa o número de agora (11%), não o de antes (15%); e o número que o dono confirmou.
     assert.equal(lei("Feito", "caiu de 15% para 11%").texto, "Tarefa feita, e o número andou: de 15% para 11%. Falta chegar a 8%.");
     assert.equal(lei("Feito", "15 e 11").resultado, "sem_medida"); // sem confirmar, não conclui
@@ -139,6 +145,12 @@ describe("a rodada seguinte confere o foco", () => {
     assert.equal(lei("Feito", "2", cot("0", "2")).resultado, "bateu");
     assert.equal(lei("Feito", "1", cot("0", "2")).resultado, "andou");
     assert.equal(lei("Feito", "5", { titulo: "x", numero: { nome: "Fora do caderno", hoje: "não é medido", meta: "0", direcao: MENOR } }).texto, "Tarefa feita. Primeira medida: 5. Agora dá para acompanhar até a meta: 0.");
+    // A meta escrita como transição vale pelo número de chegada.
+    assert.equal(naMeta(14, MENOR, "de 15% para 10%"), false);
+    assert.equal(naMeta(9, MENOR, "de 15% para 10%"), true);
+    // A comparação é com a última medida do indicador, não com o "hoje" que a IA copiou no foco.
+    const l2 = leituraDoFoco(foco, { texto: "Feito" }, { texto: "12%" }, MENOR, { valor: 11, texto: "11%" });
+    assert.deepEqual([l2.resultado, l2.de], ["piorou", "11%"]);
     assert.equal(leituraDoFoco(foco, { texto: "Feito" }, null), null); // ainda falta o número
     assert.equal(leituraDoFoco({ titulo: "x", numero: null }, { texto: "Feito" }, null).texto, "Tarefa feita. Este foco não tinha número para conferir.");
   });
@@ -214,6 +226,7 @@ describe("a evolução do número e a recomendação", () => {
     const a = normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }, { texto: "c", leva_a: "f3" }] }],
       focos: [{ id: "f1", titulo: "Rotina", engrenagem: "Rotina" }, { id: "f2", titulo: "Equipe", engrenagem: "equipe" }, { id: "f3", titulo: "Meta, cedo demais", engrenagem: "Meta" }] }, { etapa: et });
     assert.deepEqual(Object.keys(a.focos).sort(), ["f1", "f2"]); // a Meta fica para quando chegar a vez dela
+    assert.deepEqual([engrenagemDe("Gestão da Rotina"), engrenagemDe("Rotina (Aurora)"), engrenagemDe("Rotina e Equipe"), engrenagemDe("Vendas")], ["rotina", "rotina", null, null]);
     assert.deepEqual([a.focos.f1.ovelha, a.focos.f2.ovelha], ["aurora-rotina", "mimosa-equipe"]); // a engrenagem diz quem acompanha
     assert.equal(normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }] }], focos: [{ id: "f1", titulo: "x" }, { id: "f2", titulo: "y" }] }, { etapa: et }), null); // sem engrenagem, não entra
   });
@@ -1512,7 +1525,12 @@ comBanco("API", () => {
     // A Eduarda tem o Começar, a entrevista, o plano aprovado e o time.
     assert.equal((await chama("e", "POST", "/api/recomecar", {})).status, 400); // precisa confirmar
     const pesquisaAntes = (await chama("e", "GET", "/api/motor")).corpo;
+    // Os números da empresa são do ciclo: o ciclo novo começa sem eles (o Marco Zero novo traz a dor nova).
+    const db = await import("../db.js");
+    const { rows: [ed] } = await db.q("SELECT id FROM licencas WHERE email = 'entrevista@teste.com'");
+    await db.q("INSERT INTO indicadores (licenca_id, chave, nome, origem, critico) VALUES ($1, 'atraso', 'Atraso', 'marco_zero', true)", [ed.id]);
     const r = await chama("e", "POST", "/api/recomecar", { confirmo: true });
+    assert.equal((await db.q("SELECT count(*)::int AS n FROM indicadores WHERE licenca_id = $1", [ed.id])).rows[0].n, 0);
     assert.equal(r.status, 200);
     assert.ok(r.corpo.ciclo);
     const m = (await chama("e", "GET", "/api/motor")).corpo;

@@ -111,7 +111,11 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    ("caiu de 15% para 11%" é 11%, a meta e as datas não contam). Quando há mais de
    um número sem dizer qual é o de agora, a rota não grava: devolve `confirmar`
    com os candidatos, e a tela pergunta "Qual é o desta semana?". O valor
-   confirmado fica em `respostas.valor`.
+   confirmado fica em `respostas.valor`. Uma faixa ("15-20") também pede
+   confirmação; "2,5 mil" é 2.500; a meta escrita como "de 15% para 10%" vale 10%.
+   A conferência compara com a última medida do indicador (mesmo de outro foco),
+   não com o "hoje" que a IA escreveu no foco. Os indicadores são do ciclo: o
+   Recomeçar guarda e apaga.
 
    **A direção do número é explícita:** menor é melhor, maior é melhor ou faixa
    (entre min e max). Vem do foco que o dono confirmou (está escrita no cartão) ou

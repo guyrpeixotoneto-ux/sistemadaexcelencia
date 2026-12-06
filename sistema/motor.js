@@ -8,7 +8,7 @@ import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
 import { iaLigada, entregaDaRodada, sugestoesDaRodada, arvoreDaRodada, focoLivre, tentaDeNovo } from "./ia.js";
 import { normalizaArvore, normalizaFoco, normalizaCaminho, focoMd, soDoTime, perguntasDoFoco, leituraDoFoco, evolucaoDe, evolucaoMd, recomendacaoDoFoco, montaQ0, EXTRAS,
-  etapaDe, etapaMd, NOME_ENGRENAGEM, ENGRENAGENS as ENG_DO_METODO, seguiuRecomendacao, direcaoDaResposta, interpretaNumero, numeroDe, valorDaResposta } from "./arvore.js";
+  etapaDe, etapaMd, NOME_ENGRENAGEM, ENGRENAGENS as ENG_DO_METODO, seguiuRecomendacao, direcaoDaResposta, interpretaNumero, numeroDe, valorDaResposta, MAX_PERGUNTAS } from "./arvore.js";
 import { indicadorDe, ligaIndicador, defineDirecao, historicos, indicadoresDe, indicadoresMd } from "./indicadores.js";
 import { padroesDoDono, padroesMd } from "./padroes.js";
 import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
@@ -359,10 +359,13 @@ async function conferenciaDoFoco(licencaId, rodada, perguntas, r) {
   const pn = doFoco.find((p) => p.id === "foco_numero");
   const ind = await indicadorDe(licencaId, pf.foco.numero?.indicador);
   const dir = ind ? ind.direcao : pf.foco.numero?.direcao || null;
-  const leitura = leituraDoFoco(pf.foco, r(pf), pn ? r(pn) : null, dir);
+  const historico = ind ? (await historicos(licencaId)).get(ind.ref) || [] : [];
+  // A medida de antes: a última do indicador antes desta rodada (mesmo de outro foco), não o "hoje" escrito no foco.
+  const semana = isoData(rodada.semana);
+  const antes = historico.filter((p) => p.valor != null && p.semana < semana).at(-1) || null;
+  const leitura = leituraDoFoco(pf.foco, r(pf), pn ? r(pn) : null, dir, antes);
   const lf = { foco: pf.foco, depois: doFoco.at(-1), leitura, indicador: ind };
   if (!leitura) return lf;
-  const historico = ind ? (await historicos(licencaId)).get(ind.ref) || [] : [];
   const evolucao = ind ? evolucaoDe(ind.nome, historico, dir, ind.meta || pf.foco.numero.meta) : null;
   return { ...lf, leitura: { ...leitura, evolucao, historico, recomendacao: recomendacaoDoFoco(leitura, evolucao, { critico: !!ind?.critico }) } };
 }
@@ -384,11 +387,16 @@ async function padroesDe(licencaId, rodada) {
       (SELECT row_to_json(x) FROM respostas x WHERE x.rodada_id = r.id AND x.agente = 'shepherd' AND x.pergunta = 'foco_numero') AS numero
     FROM rodadas r WHERE r.licenca_id = $1 AND r.semana <= $2 AND (r.estado = 'fechada' OR r.id = $3) ORDER BY r.semana DESC LIMIT 8`, [licencaId, rodada.semana, rodada.id]);
   rows.reverse();
+  // A semana em que o dono marcou todas as ações do foco: a rodada chega com "Feito" e não grava resposta.
+  const { rows: [pl] } = await q("SELECT marcas FROM planos WHERE licenca_id = $1", [licencaId]);
+  const marcas = pl?.marcas || {};
+  const tudoMarcado = (ant) => { const ac = ant?.escolha?.foco?.acoes || [];
+    return ac.length > 0 && ac.every((a, i) => { const m = marcas[idAcaoDoFoco(ant.id, i)]; return m?.estado === "feito" && m.texto === a.texto; }); };
   return padroesDoDono(rows.map((x, k) => {
     const antes = rows[k - 1]?.escolha?.foco?.numero?.indicador, agora = x.escolha?.foco?.numero?.indicador;
     return {
       semana: x.semana, atrasada: x.fechada_em ? hojeSP(new Date(x.fechada_em)) > somaDiasIso(x.semana, 6) : null,
-      tarefa: x.fez ? estadoDaResposta(x.fez) || "nao" : null, mediu: x.numero ? valorDaResposta(x.numero) != null : null,
+      tarefa: x.fez ? estadoDaResposta(x.fez) || "nao" : tudoMarcado(rows[k - 1]) ? "feito" : null, mediu: x.numero ? valorDaResposta(x.numero) != null : null,
       trocou: antes && agora ? antes !== agora : null, seguiu: x.escolha?.seguiu ?? null, nao_sei: x.nao_sei, perguntas: x.perguntas,
     };
   }));
@@ -615,16 +623,17 @@ export async function preparaArvore({ C, licenca, rodadaId, cerebroMd }) {
       gasto.entrada += e.entrada; gasto.saida += e.saida;
       // Com foco anterior, a primeira pergunta é do portal: a da IA desce um nível.
       // E só ficam os focos de engrenagens que a etapa da empresa permite (o Método monta uma de cada vez).
-      const n = normalizaArvore(e.json, { ...(m.conf ? { max: 2, extras: Object.values(EXTRAS) } : {}), etapa: m.etapa });
+      const n = normalizaArvore(e.json, { ...(m.conf ? { max: MAX_PERGUNTAS - 1, extras: Object.values(EXTRAS) } : {}), etapa: m.etapa });
       if (!n) throw new Error("árvore fora do formato");
       return n;
     }, { rotulo: "rodada: árvore" });
     for (const id of Object.keys(a.focos)) a.focos[id] = soDoTime(a.focos[id], m.ativas);
     a = montaQ0(a, m.conf);
-    await q("UPDATE rodadas SET arvore = $2 WHERE id = $1", [rodadaId, JSON.stringify({ estado: "pronta", em: new Date().toISOString(), ...a, livres: [], escolha: null })]);
+    // Uma montagem atrasada (duas ao mesmo tempo) não apaga o foco que o dono já escolheu na outra.
+    await q(`UPDATE rodadas SET arvore = $2 WHERE id = $1 AND jsonb_typeof(arvore->'escolha') IS DISTINCT FROM 'object'`, [rodadaId, JSON.stringify({ estado: "pronta", em: new Date().toISOString(), ...a, livres: [], escolha: null })]);
   } catch (err) {
     console.error("rodada: árvore", err?.status || "", err?.message);
-    await q("UPDATE rodadas SET arvore = $2 WHERE id = $1", [rodadaId, JSON.stringify({ estado: "erro", em: new Date().toISOString() })]).catch(() => {});
+    await q(`UPDATE rodadas SET arvore = $2 WHERE id = $1 AND jsonb_typeof(arvore->'escolha') IS DISTINCT FROM 'object'`, [rodadaId, JSON.stringify({ estado: "erro", em: new Date().toISOString() })]).catch(() => {});
   }
   await somaTokens(rodadaId, gasto).catch(() => {});
 }
@@ -951,7 +960,9 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
 
   // Se o fechamento deu erro, o dono pode refazer: a rodada volta a ficar aberta, com as respostas.
   app.post("/api/rodada/reabrir", exige, assincrono(async (req, res) => {
-    const { rows } = await q(`UPDATE rodadas SET estado = 'aberta', erro = NULL, fechada_em = NULL, arvore = NULL
+    // O foco escolhido na árvore vai embora junto com ela: a prioridade (o título dele) também.
+    const { rows } = await q(`UPDATE rodadas SET estado = 'aberta', erro = NULL, fechada_em = NULL, arvore = NULL,
+        prioridade = CASE WHEN jsonb_typeof(arvore->'escolha') = 'object' THEN NULL ELSE prioridade END
       WHERE id = (SELECT id FROM rodadas WHERE licenca_id = $1 ORDER BY semana DESC LIMIT 1) AND estado = 'fechada' AND erro IS NOT NULL RETURNING id`, [req.licenca.id]);
     if (!rows[0]) return res.status(409).json({ erro: "Não há rodada para refazer." });
     res.json({ ok: true });

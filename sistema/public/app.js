@@ -2131,18 +2131,20 @@ function rodadaFechada(R) {
     <p>Veja o que cada ovelha preparou. Aprove o que vai usar e escolha a coisa mais importante da semana: o Shepherd pergunta por ela na próxima rodada.</p></section>
     ${R.erro ? `<div class="alerta-rd"><div><b>Atenção</b><p>${esc(R.erro)}</p></div>${R.ia ? `<button class="btn peq" id="refaz">Tentar de novo</button>` : ""}</div>` : ""}
     ${sh ? `<div class="cartao rd-resumo"><div class="rd-m" style="--c:${ovelha("shepherd").cor};--t:${ovelha("shepherd").tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd · o resumo da semana</small><div class="texto-md">${R.resumo_html}</div></div></div></div>` : ""}
-    <form class="cartao rd-prio" id="prio"><span class="kick">A coisa mais importante desta semana</span>
+    ${R.ia && R.arvore ? cartaoDoFoco(R) : `<form class="cartao rd-prio" id="prio"><span class="kick">A coisa mais importante desta semana</span>
       ${ops.length ? `<div class="rd-ops">${ops.map((o) => `<button type="button" class="rd-op ${R.prioridade === o ? "on" : ""}" data-prio="${esc(o)}">${esc(o)}</button>`).join("")}</div>` : ""}
       <div class="rd-det"><input name="p" maxlength="300" placeholder="Ou escreva com as suas palavras" value="${esc(ops.includes(R.prioridade) ? "" : R.prioridade || "")}"><button class="btn peq">Salvar</button></div>
-      ${R.prioridade ? `<p class="rd-vazio">Escolhida: <b>${esc(R.prioridade)}</b></p>` : ""}</form>
+      ${R.prioridade ? `<p class="rd-vazio">Escolhida: <b>${esc(R.prioridade)}</b></p>` : ""}</form>`}
     ${outras.length ? `<div class="titulo-sec"><div><span class="kick">O que cada ovelha preparou</span><h2>As entregas da semana</h2></div></div><div class="ent-grade">${outras.map((e) => cartaoEntrega(e)).join("")}</div>` : ""}`, "rodada");
   ligaEntregas();
   const salva = async (texto) => {
     try { await api("/api/rodada/prioridade", { method: "POST", body: { texto } }); aviso("Combinado. O Shepherd pergunta por ela na próxima rodada."); telaRodada(); }
     catch (e) { aviso(e.message); }
   };
+  // Sem o resumo do Shepherd, a Árvore (montada no fechamento) continua sendo o caminho para o foco.
+  if ($("#rs-foco")) $("#rs-foco").onclick = () => { window.scrollTo(0, 0); telaArvore(R); };
   $$("[data-prio]").forEach((b) => (b.onclick = () => salva(b.dataset.prio)));
-  $("#prio").onsubmit = (e) => { e.preventDefault(); const v = e.target.p.value.trim(); if (v) salva(v); };
+  if ($("#prio")) $("#prio").onsubmit = (e) => { e.preventDefault(); const v = e.target.p.value.trim(); if (v) salva(v); };
   if ($("#refaz")) $("#refaz").onclick = async () => {
     try { await api("/api/rodada/refazer", { method: "POST", body: {} }); telaRodada(); }
     catch (e) { aviso(e.message); telaRodada(); }
@@ -2204,6 +2206,7 @@ function rodadaResumo(R, aberto = {}) {
     ${outras.length ? `<div class="titulo-sec" id="rs-entregas"><div><span class="kick">O que cada ovelha preparou</span><h2>As entregas da semana</h2></div></div><div class="ent-grade">${outras.map((e) => cartaoEntrega(e)).join("")}</div>` : ""}
   </div>`, "rodada");
   ligaEntregas();
+  ligaAcoes(); // as ações do plano e do foco, no cartão do plano da semana
   const responde = async (i, resposta) => {
     try {
       const r = await api("/api/rodada/decisao", { method: "POST", body: { i, resposta } });

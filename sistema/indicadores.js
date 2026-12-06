@@ -5,9 +5,7 @@
 // linha de base do foco que ele escolheu, sempre com a origem, para o Shepherd citar de onde veio.
 // Tudo filtrado pela licença: uma empresa nunca vê o número de outra.
 import { q } from "./db.js";
-import { direcaoDe, numeroDe, valorDaResposta, valorTexto, interpretaNumero } from "./arvore.js";
-
-const semAcento = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+import { direcaoDe, valorDoTexto, valorDaResposta, valorTexto, interpretaNumero, naoMedido, semAcento } from "./arvore.js";
 export const chaveDe = (nome) => semAcento(nome).replace(/[^a-z0-9]+/g, " ").trim().slice(0, 120);
 const ref = (row) => `i${row.id}`;
 const br = (d) => { const s = d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10); return `${s.slice(8, 10)}/${s.slice(5, 7)}`; };
@@ -58,7 +56,7 @@ export async function defineDirecao(licencaId, r, dir, rodadaId) {
 // - a linha de base: o "hoje" do primeiro foco escolhido nele;
 // - as medidas: a resposta "Quanto deu nesta semana?" da rodada seguinte à escolha do foco.
 export async function historicos(licencaId) {
-  const { rows: rods } = await q(`SELECT id, semana, estado, arvore->'escolha'->'foco' AS foco FROM rodadas WHERE licenca_id = $1 ORDER BY semana`, [licencaId]);
+  const { rows: rods } = await q(`SELECT id, semana::text AS semana, estado, arvore->'escolha'->'foco' AS foco FROM rodadas WHERE licenca_id = $1 ORDER BY semana`, [licencaId]);
   const { rows: resp } = await q(`SELECT x.rodada_id, x.texto, x.valor, x.prova, x.nao_sei FROM respostas x JOIN rodadas r ON r.id = x.rodada_id
     WHERE r.licenca_id = $1 AND x.agente = 'shepherd' AND x.pergunta = 'foco_numero'`, [licencaId]);
   const h = new Map();
@@ -75,8 +73,8 @@ export async function historicos(licencaId) {
         : { semana: r.semana, valor, texto: valorTexto(x), fonte: `rodada de ${br(r.semana)}: o dono respondeu${PROVA[x.prova] ? ` (${PROVA[x.prova]})` : ""}${confirmou ? `, e confirmou o número no que escreveu (“${x.texto.slice(0, 80)}”)` : ""}` });
     }
     const n = r.foco?.numero;
-    if (n?.indicador && !h.get(n.indicador)?.length && !/^não/i.test(n.hoje || "") && numeroDe(n.hoje) != null)
-      poe(n.indicador, { semana: r.semana, valor: numeroDe(n.hoje), texto: n.hoje, fonte: `linha de base: o “hoje” do foco que o dono escolheu na rodada de ${br(r.semana)}`, base: true });
+    if (n?.indicador && !h.get(n.indicador)?.length && !naoMedido(n.hoje) && valorDoTexto(n.hoje) != null)
+      poe(n.indicador, { semana: r.semana, valor: valorDoTexto(n.hoje), texto: n.hoje, fonte: `linha de base: o “hoje” do foco que o dono escolheu na rodada de ${br(r.semana)}`, base: true });
     if (r.estado === "fechada") anterior = r;
   }
   return h;
