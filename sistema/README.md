@@ -264,6 +264,8 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `RESEND_API_KEY` | liga o e-mail pelo Resend |
 | `EMAIL_DE` | remetente, num domínio verificado no Resend. Ex.: `Rebanho do Shepherd <rebanho@cloone.app>` |
 | `PORTAL_URL` | endereço do portal nos links do e-mail (padrão: o endereço que recebeu o pedido). Também liga os lembretes da rodada (o de segunda lista as ações do plano que ficaram para trás) |
+| `REBANHO_ESTANTE_SEGREDO` | liga a "Minha estante" da Loja: o portal pergunta ao cloone.app o que o e-mail da licença comprou (livro, baralhos) e mostra com o botão Abrir. O MESMO valor vai nos Secrets do cloone.app; no mínimo 24 caracteres. Sem ele, a estante não aparece |
+| `CLOONE_URL` | endereço do cloone.app para a estante (padrão: `https://cloone.app`) |
 
 ## A conversa com os agentes (aba Conversar)
 
