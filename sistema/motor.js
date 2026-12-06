@@ -525,6 +525,11 @@ export async function mandaLembretes(portal, agora = new Date()) {
     const mais = atr.length > 5 ? `e mais ${atr.length - 5}.` : "";
     const atrTitulo = atr.length === 1 ? "Uma ação do plano ficou para trás:" : `${atr.length} ações do plano ficaram para trás:`;
     const atrTexto = atr.length ? `\n\n${atrTitulo}\n${lista.map((x) => `- ${x}`).join("\n")}${mais ? `\n${mais}` : ""}\nNa rodada, diga o que aconteceu com cada uma: a ovelha ajuda a decidir o que fazer.` : "";
+    // Semana de troca de ovelha: o Shepherd quer conversar antes de a próxima entrar.
+    const { passagemDevida } = await import("./passagem.js");
+    const pg = tipo === "rodada" ? await passagemDevida(l.id, agora).catch(() => null) : null;
+    const novaNome = pg ? ENGRENAGEM[pg.proxima]?.ovelha || "próxima ovelha" : "";
+    const pgFrase = pg ? `Esta semana o Shepherd quer conversar com você antes de a ${novaNome} entrar: umas 3 a 5 perguntas, uns 3 minutos. É o primeiro passo da rodada.` : "";
     const atrHtml = atr.length ? `<p style="margin-top:18px"><b style="color:#c0392b">${escHtml(atrTitulo)}</b></p><ul style="padding-left:18px;margin:6px 0">${lista.map((x) => `<li>${escHtml(x)}</li>`).join("")}</ul>${mais ? `<p style="margin:0">${escHtml(mais)}</p>` : ""}<p>Na rodada, diga o que aconteceu com cada uma: a ovelha ajuda a decidir o que fazer.</p>` : "";
     const [assunto, frase] = tipo === "rodada"
       ? ["Sua rodada da semana está pronta", "As ovelhas têm algumas perguntas sobre a semana que passou. Leva poucos minutos, e dá para responder do celular. Se não souber alguma, é só dizer: elas deixam a pergunta pronta para você mandar a quem sabe."]
@@ -532,8 +537,8 @@ export async function mandaLembretes(portal, agora = new Date()) {
     try {
       await enviaEmail({
         para: l.email, assunto,
-        texto: `Bom dia, ${nome}!\n\n${frase}${atrTexto}\n\nComeçar a rodada: ${link}\n\nRebanho do Shepherd`,
-        html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#211c63;max-width:520px"><p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5b4bdb;font-weight:700">Rebanho do Shepherd</p><p><b>Bom dia, ${escHtml(nome)}!</b></p><p>${escHtml(frase)}</p>${atrHtml}<p><a href="${escHtml(link)}" style="display:inline-block;background:#3b12de;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">Começar a rodada</a></p></div>`,
+        texto: `Bom dia, ${nome}!\n\n${pgFrase ? pgFrase + "\n\n" : ""}${frase}${atrTexto}\n\nComeçar a rodada: ${link}\n\nRebanho do Shepherd`,
+        html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#211c63;max-width:520px"><p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5b4bdb;font-weight:700">Rebanho do Shepherd</p><p><b>Bom dia, ${escHtml(nome)}!</b></p>${pgFrase ? `<p style="background:#efedfb;border-radius:12px;padding:12px 14px"><b>${escHtml(pgFrase)}</b></p>` : ""}<p>${escHtml(frase)}</p>${atrHtml}<p><a href="${escHtml(link)}" style="display:inline-block;background:#3b12de;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">Começar a rodada</a></p></div>`,
       });
       n++;
     } catch (e) {

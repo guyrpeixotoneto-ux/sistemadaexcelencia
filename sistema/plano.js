@@ -77,6 +77,28 @@ export function normalizaPlano(p, inicio) {
 // O plano como o Shepherd lê de volta (sem ids e datas calculadas).
 export const planoParaIA = (d, nome = (s) => s) => JSON.stringify({ manchete: d.manchete, meta: d.meta, semanas: d.semanas.map((s) => ({ semana: s.semana, foco: s.foco, acoes: s.acoes.map(({ ovelha, texto, quem, ate, prova }) => ({ ovelha: nome(ovelha), texto, quem, ate, prova })) })) });
 
+// O Shepherd manda só as semanas que mudaram: junta com as que ficaram como estavam.
+export function juntaParcial(dados, parcial, inicio) {
+  const atual = JSON.parse(planoParaIA(dados));
+  const novas = Array.isArray(parcial?.semanas) ? parcial.semanas : [];
+  const junto = {
+    manchete: parcial?.manchete || atual.manchete, meta: parcial?.meta || atual.meta,
+    semanas: atual.semanas.map((s) => novas.find((n) => Number(n?.semana) === s.semana) || s),
+  };
+  return { dados: normalizaPlano(junto, inicio), mudou: novas.length > 0 || !!parcial?.manchete || !!parcial?.meta };
+}
+
+// Aplica no plano aprovado as semanas que o Shepherd propôs (na passagem de ovelha).
+export async function aplicaParcial(licencaId, parcial) {
+  const p = await lePlano(licencaId);
+  if (!p?.dados || !parcial) return false;
+  let r;
+  try { r = juntaParcial(p.dados, parcial, p.inicio); } catch { return false; }
+  if (!r.mudou) return false;
+  await q("UPDATE planos SET dados = $2, atualizado_em = now() WHERE licenca_id = $1", [licencaId, JSON.stringify(r.dados)]);
+  return true;
+}
+
 async function lePlano(licencaId) {
   const { rows } = await q(`SELECT estado, inicio::text AS inicio, dados, partes, conversa, erro, aprovado_em, atualizado_em, marcas FROM planos WHERE licenca_id = $1`, [licencaId]);
   return rows[0] || null;
@@ -270,14 +292,7 @@ Se ele pediu uma mudança, faça e devolva SÓ o que mudou, para a resposta sair
     }
     let dados = p.dados, mudou = false;
     if (r.plano) {
-      // O Shepherd manda só as semanas que mudaram: junta com as que ficaram como estavam.
-      const atual = JSON.parse(planoParaIA(p.dados));
-      const novas = Array.isArray(r.plano.semanas) ? r.plano.semanas : [];
-      const junto = {
-        manchete: r.plano.manchete || atual.manchete, meta: r.plano.meta || atual.meta,
-        semanas: atual.semanas.map((s) => novas.find((n) => Number(n?.semana) === s.semana) || s),
-      };
-      try { dados = normalizaPlano(junto, p.inicio); mudou = novas.length > 0 || !!r.plano.manchete || !!r.plano.meta; } catch { /* plano incompleto: mantém o de antes */ }
+      try { ({ dados, mudou } = juntaParcial(p.dados, r.plano, p.inicio)); } catch { /* plano incompleto: mantém o de antes */ }
     }
     const em = new Date().toISOString();
     const nova = [...conversa, { papel: "dono", texto, em }, { papel: "shepherd", texto: r.texto || (mudou ? "Pronto, mudei o plano." : "Certo."), mudou, em }].slice(-MAX_CONVERSA);

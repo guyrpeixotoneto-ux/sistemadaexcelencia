@@ -1132,6 +1132,26 @@ details.caixa-cc p{margin:10px 0 0}
 button.pl-bola{padding:0;cursor:pointer;background:#fff;transition:background .15s,border-color .15s}
 button.pl-bola:hover{border-color:var(--indigo);background:var(--lavanda)}
 button.pl-bola.trava{border-style:dashed;background:transparent}
+/* A passagem de ovelha (na rodada) */
+.pg-aviso{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:18px 0 0;border:1.5px dashed var(--lilas);background:var(--lavanda)}
+.pg-aviso>img{width:44px;height:44px;border-radius:12px;background:var(--t)}
+.pg-aviso>div{flex:1;min-width:200px}
+.pg-aviso b{display:block;font-size:15px}
+.pg-aviso span{font-size:13.5px;color:var(--suave)}
+.pg-troca p{font-size:14px;color:var(--suave);margin:12px 0 0}
+.pg-par{display:flex;align-items:center;gap:10px;margin-top:12px}
+.pg-ov{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;background:var(--t);border-radius:14px;padding:12px 6px}
+.pg-ov img{width:52px;height:52px;border-radius:12px}
+.pg-ov b{font-size:15px;margin-top:4px}
+.pg-ov small{font-size:12px;color:var(--suave)}
+.pg-seta{color:var(--lilas);display:grid;place-items:center}
+.pg-num{margin-top:12px;font-size:14px}
+.pg-decide{display:flex;flex-direction:column;gap:12px;background:var(--lavanda);border-radius:14px;padding:14px}
+.pg-decide b{display:block;font-size:15px}
+.pg-decide span{font-size:14px;color:var(--suave)}
+.pg-botoes{display:flex;flex-wrap:wrap;gap:10px}
+.pg-botoes .btn{white-space:normal;max-width:100%;text-align:left}
+button.en-atalho{width:100%;font:inherit;text-align:left;cursor:pointer;border:0}
 .rd-digitando .pl-demora{display:block;margin-top:6px;font-size:12.5px;color:var(--apagado);font-weight:400}
 button.pl-bola.trava:hover{border-color:var(--lilas);background:transparent}
 button.pl-bola.trava:hover svg{color:transparent}

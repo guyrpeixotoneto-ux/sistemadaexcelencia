@@ -71,12 +71,14 @@ export async function custoDoMes(licencaId) {
     + COALESCE((SELECT sum(tokens_entrada) FROM entregas WHERE licenca_id = $1 AND (criado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0)
     + COALESCE((SELECT sum(s.tokens_entrada) FROM sugestoes s JOIN rodadas r ON r.id = s.rodada_id WHERE r.licenca_id = $1 AND (s.criado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0)
     + COALESCE((SELECT tokens_entrada FROM entrevistas WHERE licenca_id = $1 AND (atualizado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0)
-    + COALESCE((SELECT tokens_entrada FROM planos WHERE licenca_id = $1 AND (atualizado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0) AS entrada,
+    + COALESCE((SELECT tokens_entrada FROM planos WHERE licenca_id = $1 AND (atualizado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0)
+    + COALESCE((SELECT sum(tokens_entrada) FROM passagens WHERE licenca_id = $1 AND (criado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0) AS entrada,
       COALESCE((SELECT sum(m.tokens_saida) FROM mensagens m JOIN conversas c ON c.id = m.conversa_id WHERE c.licenca_id = $1 AND (m.criado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0)
     + COALESCE((SELECT sum(tokens_saida) FROM entregas WHERE licenca_id = $1 AND (criado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0)
     + COALESCE((SELECT sum(s.tokens_saida) FROM sugestoes s JOIN rodadas r ON r.id = s.rodada_id WHERE r.licenca_id = $1 AND (s.criado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0)
     + COALESCE((SELECT tokens_saida FROM entrevistas WHERE licenca_id = $1 AND (atualizado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0)
-    + COALESCE((SELECT tokens_saida FROM planos WHERE licenca_id = $1 AND (atualizado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0) AS saida`, [licencaId]);
+    + COALESCE((SELECT tokens_saida FROM planos WHERE licenca_id = $1 AND (atualizado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0)
+    + COALESCE((SELECT sum(tokens_saida) FROM passagens WHERE licenca_id = $1 AND (criado_em AT TIME ZONE 'America/Sao_Paulo') >= ${MES}), 0) AS saida`, [licencaId]);
   const dolares = (Number(t.entrada) * POR_MILHAO.entrada + Number(t.saida) * POR_MILHAO.saida) / 1e6;
   return Math.round(dolares * DOLAR() * 100) / 100;
 }
