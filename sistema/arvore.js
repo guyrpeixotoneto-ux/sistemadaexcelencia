@@ -59,9 +59,9 @@ export function etapaDe(ativas, { engatada = true, doFoco = null } = {}) {
   return { montadas, proxima, liberada, doFoco, permitidas: new Set([...montadas, ...(liberada ? [proxima] : [])]) };
 }
 export const etapaMd = (et) => `Engrenagens já montadas: ${et.montadas.map((e) => NOME_ENGRENAGEM[e]).join(", ") || "nenhuma ainda"}. ${!et.proxima ? "Todas as sete estão montadas."
-  : et.liberada === false ? `A próxima a montar é ${NOME_ENGRENAGEM[et.proxima]}, mas ela ainda não está liberada: a ${NOME_ENGRENAGEM[et.montadas.at(-1)]} ainda não pegou. Nenhum foco de ${NOME_ENGRENAGEM[et.proxima]} por enquanto.`
+  : et.liberada === false ? `A próxima a montar é ${NOME_ENGRENAGEM[et.proxima]}, mas ainda não está liberada: a engrenagem ${NOME_ENGRENAGEM[et.montadas.at(-1)]} ainda não pegou. Nenhum foco de ${NOME_ENGRENAGEM[et.proxima]} por enquanto.`
   : `A próxima a montar: ${NOME_ENGRENAGEM[et.proxima]} (liberada).`}${et.doFoco && !et.permitidas.has(et.doFoco) && NOME_ENGRENAGEM[et.doFoco]
-  ? ` O foco atual é de ${NOME_ENGRENAGEM[et.doFoco]}, de antes de ela estar liberada: firmar, ajustar ou fazer menor ainda podem seguir nele, mas os focos de troca são de uma engrenagem já montada.` : ""}`;
+  ? ` O foco atual é da engrenagem ${NOME_ENGRENAGEM[et.doFoco]}, que agora não está liberada: firmar, ajustar ou fazer menor ainda podem seguir nele, mas os focos de troca são de uma engrenagem já montada.` : ""}`;
 
 // ---------- A direção do número: explícita, nunca suposta ----------
 // "menor" (quanto menor, melhor), "maior" ou "faixa" (dentro de min e max). Sem direção, o portal não diz se andou.
@@ -166,10 +166,11 @@ export function normalizaArvore(j, { max = MAX_PERGUNTAS, extras = [], etapa = n
 }
 
 // Por que a árvore da IA não serviu (para o log): sem isso, "fora do formato" não diz o que corrigir.
-export function motivoArvore(j, { etapa = null } = {}) {
+export function motivoArvore(j, { etapa = null, extras = [] } = {}) {
   if (!j || typeof j !== "object") return "a resposta não era um JSON de árvore";
   const fs = lista(j.focos), ps = lista(j.perguntas);
-  const fora = fs.filter((f) => normalizaFoco(f) && etapa && !etapa.permitidas.has(normalizaFoco(f).engrenagem)).map((f) => `${f.id}:${f.engrenagem ?? "sem engrenagem"}`);
+  const aceito = (f) => extras.includes(f.id) && etapa?.doFoco === normalizaFoco(f).engrenagem;
+  const fora = fs.filter((f) => normalizaFoco(f) && etapa && !etapa.permitidas.has(normalizaFoco(f).engrenagem) && !aceito(f)).map((f) => `${f.id}:${f.engrenagem ?? "sem engrenagem"}`);
   return `${ps.length} perguntas, ${fs.length} focos (ids: ${fs.map((f) => f?.id).join(",") || "-"}); fora da etapa ou sem engrenagem válida: ${fora.join(", ") || "nenhum"}; a primeira pergunta tem ${lista(ps[0]?.opcoes).length} opções`;
 }
 
@@ -313,11 +314,13 @@ export function leituraDoFoco(f, fez, medido, dir = f.numero?.direcao, antes = n
   const resultado = bateu ? "bateu" : andou ? "andou" : piorou ? "piorou" : "parado";
   const parte = tarefa === "em_parte";
   let texto;
-  if (tarefa === "feito") texto = bateu ? `Tarefa feita, e bateu a meta: ${de}.`
+  if (tarefa === "feito") texto = bateu && piorou ? `Tarefa feita. O número piorou, mas segue na meta: ${de}.`
+    : bateu ? `Tarefa feita, e bateu a meta: ${de}.`
     : andou ? `Tarefa feita, e o número andou: ${de}.${alvo ? ` Falta chegar a ${alvo}.` : ""}`
     : piorou ? `Tarefa feita, mas o número piorou: ${de}. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.`
     : `Tarefa feita, mas o número não andou: ${de}. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.`;
   // Na meta sem ter andado ("continua em 2"): não diz que andou.
+  else if (bateu && piorou) texto = `O número piorou, mas segue na meta (${de}), ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}.`;
   else if (bateu && !andou) texto = `O número está na meta (${de}), mesmo ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}. Vale entender o que segurou o resultado.`;
   else texto = bateu || andou ? `O número andou (${de}), mesmo ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}. Vale entender o que mudou.`
     : `O combinado ${parte ? "foi feito só em parte" : "não foi feito"}, e o número não andou (${de}). No fim da rodada, vale um foco menor, que caiba na semana.`;
