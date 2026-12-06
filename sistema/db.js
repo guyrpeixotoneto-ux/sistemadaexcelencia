@@ -161,6 +161,30 @@ export async function criaSchema() {
     -- O resumo da semana em partes (manchete, decisões, sinais) e as respostas do dono às decisões.
     ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS painel JSONB;
     ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS decisoes JSONB NOT NULL DEFAULT '[]'::jsonb;
+    -- A Árvore de Decisão do fim da rodada: as perguntas e os focos que o Shepherd montou, e o foco que o dono escolheu.
+    -- O título do foco escolhido também vai para "prioridade", o campo de sempre.
+    ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS arvore JSONB;
+    ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS arvore_tokens_entrada INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE rodadas ADD COLUMN IF NOT EXISTS arvore_tokens_saida INTEGER NOT NULL DEFAULT 0;
+    -- Os números que a empresa acompanha (indicadores.js). O histórico não é copiado aqui: vem das respostas
+    -- da rodada e da linha de base do foco. A direção é sempre explícita: quem combinou fica em direcao_origem.
+    CREATE TABLE IF NOT EXISTS indicadores (
+      id                SERIAL PRIMARY KEY,
+      licenca_id        INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      chave             TEXT NOT NULL,
+      nome              TEXT NOT NULL,
+      unidade           TEXT NOT NULL DEFAULT '',
+      meta              TEXT NOT NULL DEFAULT '',
+      direcao           JSONB,
+      direcao_origem    TEXT CHECK (direcao_origem IN ('escolha','dono')),
+      direcao_rodada_id INTEGER REFERENCES rodadas(id) ON DELETE SET NULL,
+      critico           BOOLEAN NOT NULL DEFAULT FALSE,
+      origem            TEXT NOT NULL CHECK (origem IN ('foco','marco_zero')),
+      criado_em         TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (licenca_id, chave)
+    );
+    -- O número da resposta, quando o dono confirmou qual era (o texto tinha mais de um número).
+    ALTER TABLE respostas ADD COLUMN IF NOT EXISTS valor NUMERIC;
     -- A entrevista do Shepherd (o Começar em conversa): as mensagens, na ordem.
     CREATE TABLE IF NOT EXISTS entrevistas (
       licenca_id  INTEGER PRIMARY KEY REFERENCES licencas(id) ON DELETE CASCADE,

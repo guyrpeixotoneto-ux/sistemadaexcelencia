@@ -6,21 +6,22 @@ import { pool, q } from "./db.js";
 import { exige, exigeAdmin, limita } from "./auth.js";
 
 // O que é do ciclo (e volta a zero). A ordem importa por causa das chaves.
-const DO_CICLO = ["passagens", "planos", "entrevistas", "lembretes", "entregas", "rodadas", "ativacoes", "marco_zero", "cerebros"];
+const DO_CICLO = ["passagens", "indicadores", "planos", "entrevistas", "lembretes", "entregas", "rodadas", "ativacoes", "marco_zero", "cerebros"];
 
 // A foto do ciclo, lida dentro da mesma transação que apaga.
 async function fotoDoCiclo(c, id) {
   const um = async (sql) => (await c.query(sql, [id])).rows[0] || null;
   const todos = async (sql) => (await c.query(sql, [id])).rows;
-  const rodadas = await todos("SELECT id, semana::text AS semana, estado, prioridade, resumo, fechada_em FROM rodadas WHERE licenca_id = $1 ORDER BY semana");
+  const rodadas = await todos("SELECT id, semana::text AS semana, estado, prioridade, resumo, arvore, fechada_em FROM rodadas WHERE licenca_id = $1 ORDER BY semana");
   const entregas = await todos("SELECT rodada_id, agente, texto, propostas, aprovada_em FROM entregas WHERE licenca_id = $1 ORDER BY criado_em");
-  const respostas = await todos("SELECT r.rodada_id, r.agente, r.pergunta, r.texto, r.prova, r.nao_sei, r.origem FROM respostas r JOIN rodadas d ON d.id = r.rodada_id WHERE d.licenca_id = $1");
+  const respostas = await todos("SELECT r.rodada_id, r.agente, r.pergunta, r.texto, r.valor, r.prova, r.nao_sei, r.origem FROM respostas r JOIN rodadas d ON d.id = r.rodada_id WHERE d.licenca_id = $1");
   return {
     cerebro: (await um("SELECT dados FROM cerebros WHERE licenca_id = $1"))?.dados || null,
     marco: await um("SELECT dados, feito_em FROM marco_zero WHERE licenca_id = $1"),
     entrevista: (await um("SELECT mensagens FROM entrevistas WHERE licenca_id = $1"))?.mensagens || null,
     plano: await um("SELECT estado, inicio::text AS inicio, dados, conversa, aprovado_em FROM planos WHERE licenca_id = $1"),
     time: await todos("SELECT agente, ativada_em, engatada_em FROM ativacoes WHERE licenca_id = $1 ORDER BY ativada_em"),
+    indicadores: await todos("SELECT id, nome, unidade, meta, direcao, direcao_origem, critico, origem, criado_em FROM indicadores WHERE licenca_id = $1 ORDER BY id"),
     rodadas: rodadas.map(({ id: rid, ...r }) => ({ ...r, entregas: entregas.filter((e) => e.rodada_id === rid).map(({ rodada_id, ...e }) => e), respostas: respostas.filter((x) => x.rodada_id === rid).map(({ rodada_id, ...x }) => x) })),
   };
 }

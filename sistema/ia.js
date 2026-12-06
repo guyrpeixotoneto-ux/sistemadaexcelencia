@@ -159,6 +159,65 @@ export async function sugestoesDaRodada({ agente, empresa, contexto, mensagem })
   };
 }
 
+// ---------- A Árvore de Decisão (o último passo da rodada) ----------
+// Enquanto as ovelhas preparam a semana, o Shepherd monta de uma vez as perguntas e os focos possíveis.
+// Assim, cada clique do dono abre na hora. Só a resposta escrita pelo dono pede uma chamada nova.
+const FORMATO_FOCO = `{"titulo":"o foco, numa frase de no máximo 12 palavras, começando por um verbo","engrenagem":"a engrenagem do Método que este foco trabalha: Rotina, Equipe, Cliente, Ações, Padrão, Auditoria ou Meta (uma já montada, ou a próxima)","numero":{"nome":"o que medir, em palavras do dono","indicador":"o id do número em \\"Os números que a empresa acompanha\\" (i12, ou mz), ou vazio se for um número novo","hoje":"o número de hoje, como está nas respostas, no histórico ou na Minha empresa; se não estiver, escreva \\"não é medido\\"","meta":"aonde chegar nesta semana","unidade":"%, R$, itens, dias...","direcao":"menor, maior ou faixa: o que é melhor para este número (o dono vai confirmar ao escolher o foco); se não tiver certeza, deixe vazio","faixa":{"min":0,"max":0},"medicao":{"como":"o jeito mais simples de medir, com o que a empresa já tem","quem":"o nome ou o cargo","quando":"o dia e a hora"}},"porque":["de 2 a 3 frases curtas, cada uma com o dado e de onde ele veio"],"acoes":[{"texto":"o que fazer","quem":"o nome ou o cargo","ate":"o dia da semana"}]}`;
+// "faixa" só quando a direção for faixa; "medicao" sempre que o número de hoje "não é medido" ou não foi medido na última semana.
+const AMBIENTE_ARVORE = (empresa) => `Você é o Shepherd, o orquestrador do Rebanho, dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
+
+A rodada da semana acabou de fechar. O último passo é a ÁRVORE DE DECISÃO: em 2 ou 3 toques, o dono chega ao foco da semana, a coisa mais importante dos próximos 7 dias. Você monta agora, de uma vez, as perguntas e os focos possíveis. O dono vê uma pergunta por vez, com 2 ou 3 opções em cartões, e cada opção leva a outra pergunta ou a um foco.
+
+Como montar:
+- A primeira pergunta é sempre "Qual é a sua maior prioridade nesta semana?". As opções dela são os 2 ou 3 temas que mais pesam agora, tirados do que o dono respondeu na rodada, do que as ovelhas entregaram, do Plano da Excelência, do problema que mais custa e do Diagnóstico.
+- As perguntas seguintes afunilam: a causa, onde acontece, o que falta. Cada pergunta usa o que você já sabe da empresa, com nomes, números e fatos. Nunca pergunte o que já está respondido na Minha empresa ou na rodada.
+- Em cada opção, "evidencia" é o dado que sustenta a opção, com a origem: o que o dono contou na rodada, o que está na Minha empresa, o Diagnóstico ou o plano. Se for uma suspeita sua, sem dado, comece por "Suspeita:".
+- Em cada pergunta, só uma opção leva "recomenda": por que você recomenda, numa frase que começa por "porque". Nas outras, deixe "recomenda" vazio.
+- Do começo até qualquer foco, no máximo 3 perguntas. De 2 a 5 focos no total.
+- O foco é o que o dono faz nesta semana, não o projeto inteiro. Tem um número que dá para conferir na rodada seguinte e de 1 a 3 ações com quem e o dia. O foco complementa o plano: não repete uma ação do plano desta semana e não contradiz o plano.
+- Cada foco é de uma engrenagem do Método (o campo "engrenagem"), dentro da etapa da empresa que a mensagem traz: uma engrenagem já montada ou a próxima. O portal descarta foco de outra engrenagem.
+- O número do foco: se já está em "Os números que a empresa acompanha", use o id dele em "indicador" e o mesmo nome. A direção (menor, maior ou faixa) é o que é melhor para o negócio; na dúvida, deixe vazio e o portal pergunta ao dono.
+- Número que não é medido: o foco traz "medicao" (como, quem e quando, com o que a empresa já tem: o caderno, o caixa, uma folha na parede), e a primeira ação é começar a medir.
+- Se a mensagem trouxer "O que os fatos mostram sobre o dono", ajuste o tamanho do combinado e o jeito de pedir a esses fatos (por exemplo: quem não mede recebe um jeito de medir em 1 minuto). Cite o fato; não julgue.
+- Se a mensagem trouxer "A primeira pergunta é do portal", o portal já pergunta o que fazer com o foco da semana passada (firmar, ajustar, fazer menor ou trocar) e já recomenda pela conferência dele. Siga o que ela pede: escreva os focos que ela nomeia, e a sua primeira pergunta passa a ser "Se for trocar de foco, qual é a sua maior prioridade nesta semana?", com opções que não repetem o foco atual.
+- Fique no ponto de partida: se o dono começou por uma loja ou área, tudo é para ela.
+- Nunca invente número, nome ou fato. Sem o dado, use o cargo ("quem abre a loja") e, no número de hoje, "não é medido".
+- Português do Brasil simples, frases curtas, sem jargão do método.
+${REGRAS_DO_PORTAL}
+
+Responda SÓ com um bloco \`\`\`json neste formato, sem texto antes ou depois:
+{"contexto":"uma frase para o dono: o que você viu nesta rodada que pede um foco","perguntas":[{"id":"p1","pergunta":"Qual é a sua maior prioridade nesta semana?","contexto":"uma frase curta, ou vazio","opcoes":[{"texto":"a opção, em no máximo 10 palavras","evidencia":"...","recomenda":"porque ... (ou vazio)","leva_a":"p2 ou f1"}]}],"focos":[{"id":"f1", ...o foco...}]}
+Cada foco tem este formato: ${FORMATO_FOCO}`;
+
+const AMBIENTE_FOCO_LIVRE = (empresa) => `Você é o Shepherd, o orquestrador do Rebanho, dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
+
+O dono está na ÁRVORE DE DECISÃO, o último passo da rodada da semana: ele vai escolher o foco da semana. Em vez de tocar numa das opções, ele escreveu com as palavras dele. Transforme o que ele escreveu num foco desta semana, usando o que você sabe da empresa.
+
+- O foco é o que ele faz nesta semana, com um número que dá para conferir na rodada seguinte e de 1 a 3 ações com quem e o dia.
+- Diga a engrenagem do Método do foco e, se o número já está em "Os números que a empresa acompanha", use o id dele em "indicador". Se o foco for de uma engrenagem que a etapa da empresa ainda não permite, monte mesmo assim e diga em "porque" que o Método monta uma engrenagem de cada vez.
+- Respeite o que ele escreveu. Se você discorda porque o dado diz outra coisa, monte o foco dele mesmo assim e diga em "porque", com o dado e sem rodeio, o que você vê de diferente.
+- Nunca invente número, nome ou fato. Sem o dado, use o cargo e, no número de hoje, "não é medido".
+- Português do Brasil simples, frases curtas, sem jargão do método.
+${REGRAS_DO_PORTAL}
+
+Responda SÓ com um bloco \`\`\`json neste formato, sem texto antes ou depois:
+{"foco":${FORMATO_FOCO}}`;
+
+const sistemaDoShepherd = (agente, ambiente, contexto) => [
+  { type: "text", text: `${ambiente}\n\nA sua skill, para você seguir o método:\n<skill nome="${agente.slug}">\n${agente.skill}\n</skill>`, cache_control: { type: "ephemeral" } },
+  { type: "text", text: contexto },
+];
+
+export async function arvoreDaRodada({ agente, empresa, contexto, mensagem }) {
+  const r = await chamaClaude({ system: sistemaDoShepherd(agente, AMBIENTE_ARVORE(empresa), contexto), mensagem, max: 8000 });
+  return { ...r, json: separaJson(r.texto).json };
+}
+
+export async function focoLivre({ agente, empresa, contexto, mensagem }) {
+  const r = await chamaClaude({ system: sistemaDoShepherd(agente, AMBIENTE_FOCO_LIVRE(empresa), contexto), mensagem, max: 2000 });
+  return { ...r, json: separaJson(r.texto).json };
+}
+
 // ---------- A entrevista do Shepherd (o Começar em conversa) ----------
 // O Shepherd conversa com o dono, uma pergunta por vez, e por trás devolve os campos que entendeu.
 // Os campos preenchem o mesmo cérebro e o mesmo Marco Zero do formulário.
