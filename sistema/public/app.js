@@ -243,7 +243,7 @@ function casca(html, ativo = "") {
         ${eu.admin ? nav("/admin", I.chave, "Administração", "admin") : ""}
       </nav>
       ${m ? `<div class="nav-titulo" id="jor-titulo">${tituloTime(m)}</div><nav class="nav jor" id="jor">${timeNav(m, ativo)}</nav>
-      <nav class="nav nav-loja-box"><a href="/loja" data-ir class="nav-loja ${ativo === "loja" ? "ativo" : ""}" title="Conheça mais produtos do No Ritmo da Excelência"><span class="ico">${I.loja}</span><span>Mais produtos<small>Livros, e-books, cursos</small></span></a></nav>
+      <nav class="nav nav-loja-box"><a href="/loja" data-ir class="nav-loja ${ativo === "loja" ? "ativo" : ""}" title="Conheça mais produtos do No Ritmo da Excelência"><span class="ico">${I.loja}</span><span>Loja<small>No Ritmo da Excelência</small></span></a></nav>
       <div class="nav-titulo">OPCIONAL</div><nav class="nav">${nav("/rebanho", I.claude, "Usar no seu Claude", "rebanho")}</nav>` : ""}
     </aside>
     <div class="principal">
