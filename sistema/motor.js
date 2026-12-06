@@ -622,7 +622,7 @@ O portal abre a árvore perguntando ao dono o que fazer com o foco “${conf.foc
 - "${EXTRAS.firmar}": o mesmo foco por mais uma semana, com o mesmo número (o mesmo "indicador") e a meta, e as ações desta semana${conf.leitura?.resultado === "sem_medida" || rec?.acao === "medir" ? `. O número não foi medido: este foco tem que trazer "numero.medicao" (como medir, quem mede e quando, do jeito mais simples possível) e a primeira ação é medir` : ""};
 - "${EXTRAS.ajustar}": o mesmo número e a mesma meta, atacando outra causa (diga qual, com o dado);
 - "${EXTRAS.menor}": o mesmo número, só o primeiro passo, que caiba nesta semana${conf.leitura?.resultado === "sem_medida" ? `. O número não foi medido: aqui o primeiro passo é a medida menor possível (uma coisa só, que leve 1 minuto, feita por quem já está lá na hora), com "numero.medicao", e a meta continua sendo a do número` : ""}.
-As suas "perguntas" são para quem decidir trocar de foco: no máximo 2, e nenhum dos seus focos repete o foco atual.` : ""}`;
+As suas "perguntas" são para quem decidir trocar de foco: no máximo 2, com no máximo 2 focos de troca, e nenhum deles repete o foco atual.` : ""}`;
   return { rodada, ativas, conf, etapa: metodo.etapa, decisoes_vistas: decisoesVistas(rodada), mensagem, contexto: contextoDaRodada(cerebroMd, marco.dados), empresa: licenca.cerebro?.empresa || licenca.empresa, shepherd: C.agentes.find((a) => a.slug === "shepherd") };
 }
 
@@ -645,7 +645,7 @@ export async function preparaArvore({ C, licenca, rodadaId, cerebroMd }) {
       // Com foco anterior, a primeira pergunta é do portal: a da IA desce um nível.
       // E só ficam os focos de engrenagens que a etapa da empresa permite (o Método monta uma de cada vez).
       const n = normalizaArvore(e.json, { ...(m.conf ? { max: MAX_PERGUNTAS - 1, extras: Object.values(EXTRAS) } : {}), etapa: m.etapa });
-      if (!n) throw new Error(`árvore fora do formato: ${motivoArvore(e.json, { etapa: m.etapa })}`);
+      if (!n) throw new Error(`árvore fora do formato: ${e.cortada || motivoArvore(e.json, { etapa: m.etapa })}`);
       // Só os focos de firmar, ajustar e fazer menor (sem a árvore de quem troca): vale se a pergunta do portal se monta.
       if (!n.raiz && !montaQ0(n, m.conf).raiz) throw new Error(`árvore fora do formato: ${motivoArvore(e.json, { etapa: m.etapa })}`);
       return n;
@@ -1050,7 +1050,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
           mensagem: `${m.mensagem}\n\n## Na Árvore de Decisão\n${caminho.map((c) => `- ${c.pergunta} → ${c.resposta}`).join("\n") || "(ainda na primeira pergunta)"}\n\n## O que o dono escreveu\n${texto}` });
         gasto.entrada += e.entrada; gasto.saida += e.saida;
         const f = normalizaFoco(e.json?.foco || e.json); // às vezes a IA manda o foco sem o envelope
-        if (!f) throw new Error(`foco fora do formato: ${JSON.stringify(e.json ?? null).slice(0, 300)}`);
+        if (!f) throw new Error(`foco fora do formato: ${e.cortada || JSON.stringify(e.json ?? null).slice(0, 300)}`);
         return soDoTime(f, m.ativas);
       }, { rotulo: "rodada: foco livre" });
     } catch (err) {
