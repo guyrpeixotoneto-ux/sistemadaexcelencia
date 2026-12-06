@@ -820,6 +820,7 @@ details.caixa-cc p{margin:10px 0 0}
 @media print{
   body.imprimindo .lateral,body.imprimindo .topo,body.imprimindo .conteudo>*:not(:has(.imprime)){display:none!important}
   body.imprimindo .ent:not(.imprime),body.imprimindo .heroi,body.imprimindo .ag-cab,body.imprimindo .cartao:not(.imprime),body.imprimindo .titulo-sec,body.imprimindo .alerta-rd{display:none!important}
+  body.imprimindo .casca{display:block}
   body.imprimindo .imprime{box-shadow:none;border:0}
   body.imprimindo .imprime .texto-md{max-height:none;-webkit-mask-image:none;mask-image:none}
   body.imprimindo .imprime .ent-bt,body.imprimindo .imprime [data-abre],body.imprimindo .imprime .aprova{display:none}
@@ -1284,6 +1285,18 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .evol i{color:var(--apagado);font-style:normal}
 .evol i.meta{white-space:nowrap}
 .rd-m .b .leitura{margin-top:6px;font-size:13px;color:var(--suave)}
+/* A folha de medição do foco: só na impressão */
+.ar-folha{display:none}
+@media print{
+  body.imprimindo .ar-folha.imprime{display:block;color:#000}
+  body.imprimindo .ar :has(.imprime){display:block!important;border:0!important;padding:0!important;margin:0!important;max-width:none!important;width:100%!important;background:none!important}
+  body.imprimindo .ar-folha.imprime{width:100%;max-width:none}
+  body.imprimindo .ar *:not(.imprime):not(:has(.imprime)):not(.imprime *){display:none!important}
+  .ar-folha h2{font-size:20px;margin:0 0 6px}.ar-folha p{font-size:13px;margin:4px 0}
+  .ar-folha table{width:100%;border-collapse:collapse;margin:14px 0}
+  .ar-folha th,.ar-folha td{border:1px solid #999;padding:10px 8px;text-align:left;font-size:13px}
+  .ar-folha td{height:34px}
+}
 .ar-ops{display:grid;gap:10px}
 .ar-opt{display:flex;flex-direction:column;gap:8px;text-align:left;border:1px solid var(--linha);background:#fff;color:var(--texto);padding:14px 16px;border-radius:14px;min-height:44px;transition:.15s}
 .ar-opt:hover{border-color:var(--lilas);background:#fbfaff}

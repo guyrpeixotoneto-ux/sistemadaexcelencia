@@ -98,16 +98,62 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    e não andou, andou sem o combinado, sem medida. A leitura aparece na conversa,
    logo depois do número, e vai para o resumo do Shepherd e para a nova árvore.
 
-   **A evolução e a recomendação do foco:** o servidor junta as medidas das
-   semanas em que o foco mediu o mesmo número (`evolucaoDe`: 15% → 11% → 9%) e
-   decide o que recomendar (`recomendacaoDoFoco`), com o porquê: firmar (o número
-   andou, bateu a meta pela primeira vez, ou ainda não há medida), atacar outra
-   causa (feito, e o número não andou), fazer menor (o combinado não coube na
-   semana) ou trocar (na meta duas semanas seguidas, ou 3 semanas sem bater o
-   melhor número). A evolução e a recomendação aparecem na leitura. Na Árvore, a
-   primeira pergunta passa a ser do portal (`montaQ0`): "O que fazer com o foco…?",
-   com a recomendação dele. A IA só escreve os focos de cada caminho (`f_firmar`,
-   `f_ajustar`, `f_menor`) e as perguntas de quem decidir trocar, no máximo 2.
+   **Os números da empresa (indicadores):** o número de um foco é da empresa,
+   não do foco (`indicadores.js`, tabela `indicadores`). Ao confirmar o foco, o
+   número vira um indicador ou reencontra o que já existe (pelo id que a IA
+   aponta, "mz" para o problema do Marco Zero, ou pelo nome). Trocar de foco e
+   voltar ao assunto semanas depois mantém o histórico. As medidas não são
+   copiadas: vêm das respostas da rodada e da linha de base do foco, cada uma
+   com a origem ("rodada de 23/11: o dono respondeu (com prova)"), que vai para
+   o Shepherd junto com o número. Tudo filtrado pela licença.
+
+   **O número que o dono escreveu:** `interpretaNumero` acha o valor desta semana
+   ("caiu de 15% para 11%" é 11%, a meta e as datas não contam). Quando há mais de
+   um número sem dizer qual é o de agora, a rota não grava: devolve `confirmar`
+   com os candidatos, e a tela pergunta "Qual é o desta semana?". O valor
+   confirmado fica em `respostas.valor`. Uma faixa ("15-20") também pede
+   confirmação; "2,5 mil" é 2.500; a meta escrita como "de 15% para 10%" vale 10%.
+   A conferência compara com a última medida do indicador (mesmo de outro foco),
+   não com o "hoje" que a IA escreveu no foco. Os indicadores são do ciclo: o
+   Recomeçar guarda e apaga.
+
+   **A direção do número é explícita:** menor é melhor, maior é melhor ou faixa
+   (entre min e max). Vem do foco que o dono confirmou (está escrita no cartão) ou
+   da pergunta da rodada "o que é melhor?", que só aparece enquanto não foi
+   combinada. Sem direção, a leitura mostra os números e não conclui se andou.
+
+   **A evolução e a recomendação do foco:** a evolução é o histórico do
+   indicador (`evolucaoDe`: 15% → 11% → 9%). O servidor decide o que recomendar
+   (`recomendacaoDoFoco`), com o porquê e a regra do Método: firmar (andou, bateu
+   a meta pela primeira vez, primeira medida), atacar outra causa (feito, e o
+   número não andou), fazer menor (o combinado não coube na semana), medir (não
+   mediu: combinar quem mede, quando e como) ou trocar (só na meta duas semanas
+   seguidas). Número parado há 3 medidas não manda trocar: com o combinado feito,
+   investigar outra causa; sem ele, mudar a intervenção; e se é o problema do
+   Marco Zero, insistir mudando o jeito. Na Árvore, a primeira pergunta passa a
+   ser do portal (`montaQ0`): "O que fazer com o foco…?", com a recomendação dele.
+   A IA só escreve os focos de cada caminho (`f_firmar`, `f_ajustar`, `f_menor`)
+   e as perguntas de quem decidir trocar, no máximo 2.
+
+   **Medir o que não é medido:** o foco de um número que não é medido traz
+   "como medir" (como, quem e quando). O cartão do foco mostra isso e imprime a
+   folha de medição da semana (a mesma impressão das entregas).
+
+   **O Método no foco:** cada foco é de uma das sete engrenagens
+   (`dependencias.js`), e só entra na árvore se for de uma engrenagem já montada
+   ou da próxima (`etapaDe`). A engrenagem diz quem acompanha. A IA recebe a etapa
+   e o critério de cada engrenagem montada.
+
+   **Os padrões do dono:** `padroes.js` junta fatos das últimas semanas (cumpriu o
+   combinado? mediu? trocou de número? seguiu a recomendação? fechou a rodada
+   atrasado? respondeu muito "Não sei"?). Um padrão só aparece com pelo menos 3
+   semanas de dado, sempre com as semanas que o mostram, e vai para a Árvore para
+   calibrar a recomendação. Não aparece na tela.
+
+   **As ações do foco:** são marcadas como as do plano (mesmas marcas em
+   `planos.marcas`, id `f<rodada>a<n>`, rota `POST /api/plano/acao`), no cartão do
+   plano da semana. Todas marcadas: a rodada seguinte já chega com "Feito" na
+   pergunta do foco.
 
    **Marcar as ações do plano:** cada ação tem um círculo que o dono toca para
    marcar como feita (no plano, na página da ovelha e na rodada; rota
