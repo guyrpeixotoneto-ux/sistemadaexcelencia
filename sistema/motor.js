@@ -8,7 +8,7 @@ import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
 import { iaLigada, entregaDaRodada, sugestoesDaRodada, arvoreDaRodada, focoLivre, tentaDeNovo } from "./ia.js";
 import { normalizaArvore, normalizaFoco, normalizaCaminho, focoMd, soDoTime, perguntasDoFoco, leituraDoFoco, evolucaoDe, evolucaoMd, recomendacaoDoFoco, montaQ0, EXTRAS,
-  etapaDe, etapaMd, NOME_ENGRENAGEM, ENGRENAGENS as ENG_DO_METODO, seguiuRecomendacao, direcaoDaResposta, interpretaNumero, numeroDe, valorDaResposta, MAX_PERGUNTAS } from "./arvore.js";
+  etapaDe, etapaMd, NOME_ENGRENAGEM, ENGRENAGENS as ENG_DO_METODO, seguiuRecomendacao, direcaoDaResposta, interpretaNumero, numeroDe, valorDaResposta, MAX_PERGUNTAS, NOME_NO_PORTAL, motivoArvore } from "./arvore.js";
 import { indicadorDe, ligaIndicador, defineDirecao, historicos, indicadoresDe, indicadoresMd } from "./indicadores.js";
 import { padroesDoDono, padroesMd } from "./padroes.js";
 import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
@@ -47,7 +47,7 @@ export const MARCO = [
   { id: "reuniao_hora", rotulo: "Hora", obrigatorio: true, exemplo: "8h30" },
   { id: "reuniao_quem", rotulo: "Quem conduz e quem participa?", exemplo: "Eu conduzo; Marina e Rui participam" },
 ];
-export const ENGRENAGENS = [["rotina", "Tarefas do dia a dia"], ["equipe", "Equipe"], ["cliente", "Cliente"], ["acoes", "Combinados com dono e prazo"], ["padrao", "Passo a passo"], ["auditoria", "Conferência"], ["meta", "Meta"]];
+export const ENGRENAGENS = ENG_DO_METODO.map((e) => [e.id, NOME_NO_PORTAL[e.id]]);
 export const marcoCompleto = (d) => MARCO.filter((c) => c.obrigatorio).every((c) => String(d?.[c.id] || "").trim());
 
 export function marcoMd(d) {
@@ -642,7 +642,9 @@ export async function preparaArvore({ C, licenca, rodadaId, cerebroMd }) {
       // Com foco anterior, a primeira pergunta é do portal: a da IA desce um nível.
       // E só ficam os focos de engrenagens que a etapa da empresa permite (o Método monta uma de cada vez).
       const n = normalizaArvore(e.json, { ...(m.conf ? { max: MAX_PERGUNTAS - 1, extras: Object.values(EXTRAS) } : {}), etapa: m.etapa });
-      if (!n) throw new Error("árvore fora do formato");
+      if (!n) throw new Error(`árvore fora do formato: ${motivoArvore(e.json, { etapa: m.etapa })}`);
+      // Só os focos de firmar, ajustar e fazer menor (sem a árvore de quem troca): vale se a pergunta do portal se monta.
+      if (!n.raiz && !montaQ0(n, m.conf).raiz) throw new Error(`árvore fora do formato: ${motivoArvore(e.json, { etapa: m.etapa })}`);
       return n;
     }, { rotulo: "rodada: árvore" });
     for (const id of Object.keys(a.focos)) a.focos[id] = soDoTime(a.focos[id], m.ativas);
@@ -1044,7 +1046,7 @@ export function rotasDoMotor(app, { C, assincrono, md, leCerebro, cerebroMd, por
         const e = await focoLivre({ agente: m.shepherd, empresa: m.empresa, contexto: m.contexto,
           mensagem: `${m.mensagem}\n\n## Na Árvore de Decisão\n${caminho.map((c) => `- ${c.pergunta} → ${c.resposta}`).join("\n") || "(ainda na primeira pergunta)"}\n\n## O que o dono escreveu\n${texto}` });
         gasto.entrada += e.entrada; gasto.saida += e.saida;
-        const f = normalizaFoco(e.json?.foco);
+        const f = normalizaFoco(e.json?.foco || e.json); // às vezes a IA manda o foco sem o envelope
         if (!f) throw new Error("foco fora do formato");
         return soDoTime(f, m.ativas);
       }, { rotulo: "rodada: foco livre" });

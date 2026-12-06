@@ -32,11 +32,15 @@ export const soDoTime = (f, ativas) => ({ ...f, ovelha: f.ovelha && ativas.has(f
 // (A lista e os nomes são os de dependencias.js, a fonte do Método no portal.)
 export const ENGRENAGENS = DO_METODO.filter((e) => e.slug.includes("-")).map((e) => ({ id: e.slug.split("-")[1], slug: e.slug, nome: e.engrenagem }));
 export const NOME_ENGRENAGEM = Object.fromEntries(ENGRENAGENS.map((e) => [e.id, e.nome]));
+// O nome de cada engrenagem como o dono vê no portal (o Começar, o plano). A IA lê esses nomes no plano e às vezes
+// escreve a engrenagem assim: os dois nomes valem.
+export const NOME_NO_PORTAL = { rotina: "Tarefas do dia a dia", equipe: "Equipe", cliente: "Cliente", acoes: "Combinados com dono e prazo", padrao: "Passo a passo", auditoria: "Conferência", meta: "Meta" };
 // A IA às vezes escreve a engrenagem de outro jeito ("Gestão da Rotina", "Rotina (Aurora)"): vale se uma só aparecer no texto.
 export const engrenagemDe = (t) => {
   const k = semAcento(t).replace(/[^a-z]/g, "");
   if (NOME_ENGRENAGEM[k]) return k;
-  const achou = ENGRENAGENS.filter((e) => new RegExp(`\\b${semAcento(e.nome)}\\b`).test(semAcento(t)));
+  const nomes = (e) => [e.nome, NOME_NO_PORTAL[e.id]].filter(Boolean).map(semAcento);
+  const achou = ENGRENAGENS.filter((e) => nomes(e).some((n) => new RegExp(`\\b${n}\\b`).test(semAcento(t))));
   return achou.length === 1 ? achou[0].id : null;
 };
 const ovelhaDaEngrenagem = (e) => ENGRENAGENS.find((x) => x.id === e)?.slug || null;
@@ -116,7 +120,13 @@ export function normalizaArvore(j, { max = MAX_PERGUNTAS, extras = [], etapa = n
     perguntas[id] = { id, pergunta, contexto: str(p.contexto, 240), opcoes };
   }
   const raiz = str(lista(j.perguntas)[0]?.id, 20);
-  if (!perguntas[raiz]) return null;
+  // Com foco anterior, os focos de firmar, ajustar e fazer menor bastam: a árvore da IA (para quem troca de foco)
+  // é a parte que pode faltar. Sem ela, quem quer trocar escreve com as palavras dele.
+  const soExtras = () => {
+    const ex = Object.fromEntries(extras.filter((id) => focos[id]).map((id) => [id, focos[id]]));
+    return Object.keys(ex).length >= 2 ? { contexto: str(j.contexto, 240), raiz: null, perguntas: {}, focos: ex } : null;
+  };
+  if (!perguntas[raiz]) return soExtras();
   // A profundidade de cada pergunta a partir da primeira. Uma opção só pode descer um nível:
   // assim não há volta, e nenhum caminho passa de MAX_PERGUNTAS.
   const prof = { [raiz]: 0 };
@@ -135,13 +145,21 @@ export function normalizaArvore(j, { max = MAX_PERGUNTAS, extras = [], etapa = n
     for (const o of p.opcoes) { if (o.recomenda && !rec) rec = true; else o.recomenda = ""; }
     if (p.opcoes.length) vivas[id] = p;
   }
-  if (!vivas[raiz] || vivas[raiz].opcoes.length < 2) return null;
+  if (!vivas[raiz] || vivas[raiz].opcoes.length < 2) return soExtras();
   const usados = new Set(Object.values(vivas).flatMap((p) => p.opcoes.map((o) => o.leva_a)).filter((id) => focos[id]));
   for (const id of extras) usados.add(id);
   return {
     contexto: str(j.contexto, 240), raiz, perguntas: vivas,
     focos: Object.fromEntries(Object.entries(focos).filter(([id]) => usados.has(id))),
   };
+}
+
+// Por que a árvore da IA não serviu (para o log): sem isso, "fora do formato" não diz o que corrigir.
+export function motivoArvore(j, { etapa = null } = {}) {
+  if (!j || typeof j !== "object") return "a resposta não era um JSON de árvore";
+  const fs = lista(j.focos), ps = lista(j.perguntas);
+  const fora = fs.filter((f) => normalizaFoco(f) && etapa && !etapa.permitidas.has(normalizaFoco(f).engrenagem)).map((f) => `${f.id}:${f.engrenagem ?? "sem engrenagem"}`);
+  return `${ps.length} perguntas, ${fs.length} focos (ids: ${fs.map((f) => f?.id).join(",") || "-"}); fora da etapa ou sem engrenagem válida: ${fora.join(", ") || "nenhum"}; a primeira pergunta tem ${lista(ps[0]?.opcoes).length} opções`;
 }
 
 // O caminho que o dono fez até o foco, como ele mostra: [{pergunta, resposta}].

@@ -233,6 +233,13 @@ describe("a evolução do número e a recomendação", () => {
     const a = normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }, { texto: "c", leva_a: "f3" }] }],
       focos: [{ id: "f1", titulo: "Rotina", engrenagem: "Rotina" }, { id: "f2", titulo: "Equipe", engrenagem: "equipe" }, { id: "f3", titulo: "Meta, cedo demais", engrenagem: "Meta" }] }, { etapa: et });
     assert.deepEqual(Object.keys(a.focos).sort(), ["f1", "f2"]); // a Meta fica para quando chegar a vez dela
+    // O nome que o dono vê no portal (e que a IA lê no plano) também vale.
+    assert.deepEqual([engrenagemDe("Tarefas do dia a dia"), engrenagemDe("Combinados com dono e prazo"), engrenagemDe("Conferência")], ["rotina", "acoes", "auditoria"]);
+    // Com foco anterior, firmar/ajustar/menor bastam: sem a árvore de quem troca, a pergunta do portal se monta assim mesmo.
+    const ex = ["f_firmar", "f_ajustar", "f_menor"].map((id) => ({ id, titulo: id, engrenagem: "Tarefas do dia a dia" }));
+    const so = normalizaArvore({ perguntas: [], focos: ex }, { max: 2, extras: ["f_firmar", "f_ajustar", "f_menor"], etapa: et });
+    assert.deepEqual([so.raiz, Object.keys(so.focos)], [null, ["f_firmar", "f_ajustar", "f_menor"]]);
+    assert.equal(normalizaArvore({ perguntas: [], focos: ex }, { etapa: et }), null); // sem foco anterior, a árvore da IA é obrigatória
     assert.deepEqual([engrenagemDe("Gestão da Rotina"), engrenagemDe("Rotina (Aurora)"), engrenagemDe("Rotina e Equipe"), engrenagemDe("Vendas")], ["rotina", "rotina", null, null]);
     assert.deepEqual([a.focos.f1.ovelha, a.focos.f2.ovelha], ["aurora-rotina", "mimosa-equipe"]); // a engrenagem diz quem acompanha
     assert.equal(normalizaArvore({ perguntas: [{ id: "p1", pergunta: "?", opcoes: [{ texto: "a", leva_a: "f1" }, { texto: "b", leva_a: "f2" }] }], focos: [{ id: "f1", titulo: "x" }, { id: "f2", titulo: "y" }] }, { etapa: et }), null); // sem engrenagem, não entra
