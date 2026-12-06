@@ -38,11 +38,20 @@
     {
       "categoria": "livros",
       "titulo": "No Ritmo da Excelência",
-      "descricao": "Como construir uma empresa que funciona sem você. O livro que deu origem ao Método e ao rebanho.",
-      "preco": "",
-      "imagem": "",
-      "destaque": true,
-      "pagina": "",
+      "descricao": "Edição digital. As sete engrenagens do Motor da Excelência, uma por capítulo, e as ferramentas para montar o Motor na sua empresa em 90 dias. Acesso imediato e 7 dias de garantia.",
+      "preco": "R$ 97,90",
+      "imagem": "/img/loja/livro-no-ritmo-da-excelencia.webp",
+      "pagina": "https://cloone.app/no-ritmo-da-excelencia",
+      "compra": "https://cloone.app/no-ritmo-da-excelencia#comprar",
+      "destaque": true
+    },
+    {
+      "categoria": "livros",
+      "titulo": "No Ritmo da Excelência · livro físico",
+      "descricao": "Em breve, fevereiro de 2027. A edição impressa, quadrada, com as ilustrações e os moldes para preencher à mão. Você lê na tela desde o dia da compra e recebe o impresso em casa.",
+      "preco": "R$ 147,90",
+      "imagem": "/img/loja/livro-no-ritmo-da-excelencia.webp",
+      "pagina": "https://cloone.app/no-ritmo-da-excelencia#comprar",
       "compra": ""
     },
     {
