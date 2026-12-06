@@ -1281,7 +1281,7 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .lj-info{display:flex;flex-direction:column;gap:6px;padding:18px 20px 20px;flex:1}
 .lj-info h3{margin:0;font-size:18px;color:var(--marinho)}
 .lj-info p{margin:0;color:var(--suave);font-size:14px;flex:1}
-.lj-pe{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.lj-pe{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
 .lj-preco{white-space:nowrap;font-weight:700;color:var(--marinho);font-size:17px}
 .lj-pe .btn{margin-left:auto}
 @media (min-width:900px){.lj-prod.destaque{grid-column:span 2;flex-direction:row}.lj-prod.destaque .lj-capa{aspect-ratio:auto;width:46%;flex:none}.lj-prod.destaque .lj-info{padding:28px}.lj-prod.destaque h3{font-size:24px}}
