@@ -310,6 +310,8 @@ export function leituraDoFoco(f, fez, medido, dir = f.numero?.direcao, antes = n
     : andou ? `Tarefa feita, e o número andou: ${de}.${alvo ? ` Falta chegar a ${alvo}.` : ""}`
     : piorou ? `Tarefa feita, mas o número piorou: ${de}. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.`
     : `Tarefa feita, mas o número não andou: ${de}. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.`;
+  // Na meta sem ter andado ("continua em 2"): não diz que andou.
+  else if (bateu && !andou) texto = `O número está na meta (${de}), mesmo ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}. Vale entender o que segurou o resultado.`;
   else texto = bateu || andou ? `O número andou (${de}), mesmo ${parte ? "com o combinado feito só em parte" : "sem o combinado feito"}. Vale entender o que mudou.`
     : `O combinado ${parte ? "foi feito só em parte" : "não foi feito"}, e o número não andou (${de}). No fim da rodada, vale um foco menor, que caiba na semana.`;
   return { tarefa, resultado, de: hoje, para: valor, texto };

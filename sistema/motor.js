@@ -478,6 +478,8 @@ export async function processaRodada({ C, licenca, rodadaId, cerebroMd, soFaltam
   // Refazendo: as entregas que já vieram ficam como estão.
   const { rows: jaFeitas } = soFaltam ? await q("SELECT agente, texto, propostas, engate FROM entregas WHERE rodada_id = $1", [rodadaId]) : { rows: [] };
 
+  // O foco da semana passada e a conferência dele (as ovelhas também precisam saber qual foco o dono confirmou).
+  const conf = await conferenciaDoFoco(licenca.id, rodada, perguntas, r);
   // As ovelhas fazem as entregas ao mesmo tempo; o Shepherd espera todas para fechar.
   const prontas = await Promise.all(ORDEM.slice(1).map(async (slug) => {
     const ps = perguntas.filter((p) => p.agente === slug);
@@ -495,7 +497,7 @@ ${ps.map((p) => linhaResposta(p, r(p))).join("\n")}
 ## A rodada inteira (para você ver o que as outras ovelhas ouviram)
 ${todas}
 ${pesquisa ? `\n## As respostas do link de pesquisa (últimos 14 dias)\n${pesquisa.texto}\n` : ""}
-${planoMd(slug)}${pr ? "Na sua entrega, ajude o dono a fazer as suas ações desta semana do plano (o que mandar para a equipe, o modelo, a lista). Se uma ação da semana passada não foi feita, diga o que fazer com ela.\n" : ""}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
+${planoMd(slug)}${pr ? "Na sua entrega, ajude o dono a fazer as suas ações desta semana do plano (o que mandar para a equipe, o modelo, a lista). Se uma ação da semana passada não foi feita, diga o que fazer com ela.\n" : ""}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\nSe alguma dessas decisões fala do foco e o foco confirmado na Árvore de Decisão (${conf?.foco?.titulo ? `“${conf.foco.titulo}”` : "o da semana passada"}) é outro, vale o foco confirmado: foi a última palavra do dono. Não diga que o foco mudou se ele não mudou.\n` : ""}
 ## As suas duas últimas entregas
 ${antes.length ? antes.map((e) => `--- ${dataBR(isoData(e.criado_em))}\n${e.texto.slice(0, 3000)}`).join("\n\n") : "Nenhuma: esta é a primeira."}
 
@@ -521,7 +523,6 @@ Faça agora a sua entrega da semana.`;
   // com as entregas que acabaram de chegar. Se der errado, a rodada fecha igual: a árvore é montada
   // quando o dono pedir. Refazendo só o que faltou, a árvore que já está pronta fica.
   const arvore = soFaltam && rodada.arvore?.estado === "pronta" ? null : preparaArvore({ C, licenca, rodadaId, cerebroMd });
-  const conf = await conferenciaDoFoco(licenca.id, rodada, perguntas, r);
 
   // O Shepherd fecha: o resumo da semana e as sugestões para a coisa mais importante.
   try {
@@ -538,7 +539,7 @@ ${todas || "(só o Shepherd está ativo)"}
 ## As entregas das ovelhas nesta rodada
 ${feitas.map((f) => `### ${f.nome}\n${f.texto.slice(0, 2500)}\nPronta para liberar a próxima? ${f.engate ? (f.engate.pronto ? "sim" : "não") + " · " + (f.engate.motivo || "") : "não disse"}`).join("\n\n") || "Nenhuma."}
 
-${planoMd()}${focoPassadoMd(conf)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
+${planoMd()}${focoPassadoMd(conf)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\nSe alguma dessas decisões fala do foco e o foco confirmado na Árvore de Decisão (o da semana passada, acima) é outro, vale o foco confirmado: foi a última palavra do dono. Não diga que o foco mudou se ele não mudou.\n` : ""}
 Escreva o resumo da semana para o dono em no máximo 6 linhas: o que andou, o que travou e o que pede decisão dele. Se alguma ovelha está pronta para liberar a próxima, diga qual e por quê.${pr ? " Fale do plano: o que foi feito da semana que passou e o que o plano pede nesta semana." : ""}
 No json, "propostas" são de 1 a 3 sugestões para a coisa mais importante desta semana (a prioridade número um), uma frase cada. Em "engate", use {"pronto": false, "motivo": ""}.
 No mesmo json, inclua também "painel": o resumo em partes, para a tela do dono, sempre curto:
@@ -604,7 +605,7 @@ ${todasMd(C, perguntas, r) || "(só o Shepherd está ativo)"}
 ## As entregas das ovelhas nesta rodada
 ${ent.map((e) => `### ${nome(e.agente)}\n${e.texto.slice(0, 2000)}`).join("\n\n") || "Nenhuma."}
 ${P ? `\n## O seu resumo desta rodada\n${P.manchete}\nAndou: ${P.andou?.curto || "-"}\nTravou: ${P.travou?.curto || "-"}\nNão pode falhar: ${P.nao_pode_falhar?.curto || "-"}\n` : ""}${decisoesDaRodadaMd(P, rodada)}
-${planoMdDe(C, pr)}${focoPassadoMd(conf)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\n` : ""}
+${planoMdDe(C, pr)}${focoPassadoMd(conf)}${decididas ? `\n## O que o dono decidiu na rodada passada\n${decididas}\nSe alguma dessas decisões fala do foco e o foco confirmado na Árvore de Decisão (o da semana passada, acima) é outro, vale o foco confirmado: foi a última palavra do dono. Não diga que o foco mudou se ele não mudou.\n` : ""}
 ## O time
 Já estão no time: ${ORDEM.filter((s) => ativas.has(s)).map(nome).join(", ")}. Só quem já está no time acompanha um foco.
 

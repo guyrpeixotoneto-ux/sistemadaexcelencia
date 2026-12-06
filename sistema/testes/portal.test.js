@@ -130,6 +130,10 @@ describe("a rodada seguinte confere o foco", () => {
     assert.equal(lei("Feito", "7%").resultado, "bateu");
     assert.equal(lei("Feito", "15%").texto, "Tarefa feita, mas o número não andou: continua em 15%. Fazer o combinado não bastou: no fim da rodada, vale olhar a causa de novo.");
     assert.equal(lei("Feito", "18%").resultado, "piorou");
+    { // já na meta e parado, com o combinado feito em parte: não diz que andou
+      const f2 = { ...foco, numero: { ...foco.numero, hoje: "2", meta: "1", direcao: { direcao: "maior" } } };
+      assert.equal(lei("Em parte: faltou a foto", "2", f2).texto, "O número está na meta (continua em 2), mesmo com o combinado feito só em parte. Vale entender o que segurou o resultado.");
+    }
     assert.equal(lei("Não feito: faltou gente", "11%").texto, "O número andou (de 15% para 11%), mesmo sem o combinado feito. Vale entender o que mudou.");
     assert.equal(lei("Em parte: só na segunda", "16%").texto, "O combinado foi feito só em parte, e o número não andou (de 15% para 16%). No fim da rodada, vale um foco menor, que caiba na semana.");
     assert.equal(lei("Feito", null).resultado, "sem_medida");
