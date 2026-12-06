@@ -98,6 +98,17 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
    e não andou, andou sem o combinado, sem medida. A leitura aparece na conversa,
    logo depois do número, e vai para o resumo do Shepherd e para a nova árvore.
 
+   **A evolução e a recomendação do foco:** o servidor junta as medidas das
+   semanas em que o foco mediu o mesmo número (`evolucaoDe`: 15% → 11% → 9%) e
+   decide o que recomendar (`recomendacaoDoFoco`), com o porquê: firmar (o número
+   andou, bateu a meta pela primeira vez, ou ainda não há medida), atacar outra
+   causa (feito, e o número não andou), fazer menor (o combinado não coube na
+   semana) ou trocar (na meta duas semanas seguidas, ou 3 semanas sem bater o
+   melhor número). A evolução e a recomendação aparecem na leitura. Na Árvore, a
+   primeira pergunta passa a ser do portal (`montaQ0`): "O que fazer com o foco…?",
+   com a recomendação dele. A IA só escreve os focos de cada caminho (`f_firmar`,
+   `f_ajustar`, `f_menor`) e as perguntas de quem decidir trocar, no máximo 2.
+
    **Marcar as ações do plano:** cada ação tem um círculo que o dono toca para
    marcar como feita (no plano, na página da ovelha e na rodada; rota
    `POST /api/plano/acao`, coluna `planos.marcas`, `acoes.js`). A ação marcada já

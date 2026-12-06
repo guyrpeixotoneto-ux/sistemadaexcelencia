@@ -1903,7 +1903,7 @@ function rodadaAberta(R, focoIdx = null) {
     const extra = (html, chave) => html.replace('class="rd-m', `class="rd-m${novo(chave)}${digita === p.agente && k === atual ? " espera" : ""}`);
     if (!p.resposta || k === atual) return q + (k === atual ? (p.sugestao ? extra(bolhaSugestao(p), `s:${p.agente}/${p.id}`) : p.rascunho && R.preparando.includes(p.agente) ? extra(bolhaPreparando(p), `p:${p.agente}/${p.id}`) : "") : "");
     // Depois da última pergunta do foco, a conferência do Shepherd: a tarefa e o resultado.
-    const leitura = p.leitura ? `<div class="rd-m${novo(`l:${p.leitura.texto}`)}" style="--c:${ovelha("shepherd").cor};--t:${ovelha("shepherd").tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(p.leitura.texto)}</div></div>` : "";
+    const leitura = p.leitura ? `<div class="rd-m${novo(`l:${p.leitura.texto}`)}" style="--c:${ovelha("shepherd").cor};--t:${ovelha("shepherd").tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(p.leitura.texto)}${evolucaoHtml(p.leitura.evolucao)}${p.leitura.recomendacao ? `<div class="leitura">Eu recomendo ${esc(ACAO_FOCO[p.leitura.recomendacao.acao])}, ${esc(p.leitura.recomendacao.porque)} Você decide no fim da rodada.</div>` : ""}</div></div>` : "";
     return q + `<div class="rd-m eu${novo(`r:${p.agente}/${p.id}:${p.resposta.texto}`)}"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}${ORIGEM[p.resposta.origem] ? `<span class="tg">${ORIGEM[p.resposta.origem]}</span>` : ""}<span class="tg muda">mudar</span></button></div>` + leitura;
   }).join("") + (digita ? `<div class="rd-m novo rd-digitando" style="--c:${ovelha(digita).cor};--t:${ovelha(digita).tom}">${avatarDe(digita)}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "");
   const y = window.scrollY;
@@ -2235,6 +2235,9 @@ function rodadaResumo(R, aberto = {}) {
 // O Shepherd montou as perguntas no fechamento. O dono toca nas opções (ou escreve) até o foco da semana.
 const acoesDoFoco = (f) => f.acoes?.length ? `<ul class="ov-plano-l">${f.acoes.map((a) => `<li class="ac"><span class="pl-bola trava" aria-hidden="true">${I.check}</span><div><p>${esc(a.texto)}</p>
     <div class="pl-meta">${f.ovelha ? tagOvelha(f.ovelha) : ""}${a.quem ? `<span>${I.pessoa}${esc(a.quem)}</span>` : ""}${a.ate ? `<span>${I.relogio}${esc(a.ate)}</span>` : ""}</div></div></li>`).join("")}</ul>` : "";
+// A evolução do número do foco, semana a semana: 15% → 11% → 9% · meta 8%.
+const evolucaoHtml = (e) => e ? `<div class="evol">${e.pontos.map((v) => `<span>${esc(v)}</span>`).join("<i>→</i>")}${e.meta ? `<i class="meta">· meta <span>${esc(e.meta)}</span></i>` : ""}</div>` : "";
+const ACAO_FOCO = { firmar: "firmar o foco mais uma semana", ajustar: "manter o número e atacar outra causa", menor: "fazer menor: só o primeiro passo", trocar: "trocar de foco" };
 const numeroDoFoco = (f) => f.numero ? `<div class="ar-num"><b>${esc(f.numero.nome)}</b><span>hoje: ${esc(f.numero.hoje)}${f.numero.meta ? ` · meta: ${esc(f.numero.meta)}` : ""}</span></div>` : "";
 
 function cartaoDoFoco(R) {
@@ -2293,7 +2296,7 @@ async function telaArvore(R, st = { caminho: [], no: null, foco: null }) {
     atual = focoCartao(st.foco, false);
   } else {
     const n = A.perguntas[st.no || A.raiz];
-    atual = `<div class="cartao ar-perg"><div class="ar-fala">${avatarDe("shepherd")}<div><small>Shepherd</small><p class="ar-q">${esc(n.pergunta)}</p>${n.contexto ? `<p class="ar-ctx">${esc(n.contexto)}</p>` : ""}</div></div>
+    atual = `<div class="cartao ar-perg"><div class="ar-fala">${avatarDe("shepherd")}<div><small>Shepherd</small><p class="ar-q">${esc(n.pergunta)}</p>${n.contexto ? `<p class="ar-ctx">${esc(n.contexto)}</p>` : ""}${evolucaoHtml(n.evolucao)}</div></div>
       <div class="ar-ops">${n.opcoes.map((o, i) => `<button class="ar-opt${o.recomenda ? " rec" : ""}" type="button" data-op="${i}"><span class="ar-topo"><span class="t">${esc(o.texto)}</span>${o.recomenda ? `<span class="ar-rec">Shepherd recomenda</span>` : ""}</span>
         ${o.evidencia || o.recomenda ? `<span class="ev">${esc(o.evidencia)}${o.recomenda ? ` <b>${esc(o.evidencia ? "· " : "")}${esc(o.recomenda)}</b>` : ""}</span>` : ""}</button>`).join("")}</div>
       <form class="ar-livre" id="ar-livre"><input maxlength="1000" placeholder="Ou escreva com as suas palavras" aria-label="Ou escreva com as suas palavras"><button class="btn sec peq">Enviar ${I.enviar}</button></form>
