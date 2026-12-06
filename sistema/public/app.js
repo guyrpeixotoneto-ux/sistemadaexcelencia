@@ -1260,8 +1260,21 @@ const FAZ_PLANO = {
   "dolly-padrao": ["Olhando a tarefa que mais piora", "Escrevendo o passo a passo", "Marcando quem treina quem"],
   "lupita-auditoria": ["Pensando no que conferir", "Escolhendo os dias da conferência", "Marcando como provar"],
   "estrela-meta": ["Olhando o número do problema", "Pensando em como medir", "Pondo a meta no quadro"],
-  shepherd: ["Esperando as ovelhas", "Juntando as partes", "Cortando o que sobra", "Pondo nas 13 semanas"],
 };
+// O Shepherd costura as partes: as frases andam para a frente (não voltam ao começo) e citam as ovelhas.
+const COSTURA = ["Lendo as sete partes", "Juntando o que se repete", "Cortando o que sobra",
+  ...["Aurora", "Mimosa", "Clara", "Firmina", "Dolly", "Lupita", "Estrela"].map((n) => `Encaixando as ações da ${n}`),
+  "Vendo se ninguém ficou com coisa demais", "Distribuindo nas 13 semanas", "Conferindo quem faz e até quando"];
+const COSTURA_FIM = ["Revisando o plano inteiro", "Deixando as frases bem claras", "Conferindo os prazos de novo", "Falta pouco"];
+const listaDeNomes = (ns) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} e ${ns[ns.length - 1]}`);
+function fraseDoShepherd(faltam, passo) {
+  if (faltam.length) {
+    if (faltam.length > 3) return passo % 2 ? "Acompanhando as ovelhas" : "Lendo as partes que chegaram";
+    return `Esperando ${listaDeNomes(faltam.map((s) => "a " + ovelha(s).nome))}`;
+  }
+  const k = Math.floor((passo - (planoPreparando.costuraDesde ?? passo)) / 2); // cada frase fica uns 5 segundos
+  return k < COSTURA.length ? COSTURA[k] : COSTURA_FIM[(k - COSTURA.length) % COSTURA_FIM.length];
+}
 
 async function telaPlano() {
   await carregaRebanho();
@@ -1271,7 +1284,7 @@ async function telaPlano() {
 
 function plano(P, opcoes = {}) {
   if (P.estado === "preparando") return planoPreparando(P);
-  planoPreparando.desde = null;
+  planoPreparando.desde = planoPreparando.costuraDesde = null;
   if (P.estado === "pronto" || P.estado === "aprovado") return planoPronto(P, opcoes);
   planoComeco(P);
 }
@@ -1300,11 +1313,13 @@ function planoPreparando(P) {
   const tempo = Math.min(0.92, (Date.now() - desde) / 120000);
   const pct = Math.round(Math.max(prontas / todas.length, tempo) * 100);
   const passo = planoPreparando.passo || 0;
+  const faltam = ovs.filter((s) => !estadoDe(s));
+  if (faltam.length) planoPreparando.costuraDesde = null;
+  else planoPreparando.costuraDesde ??= passo;
   const cartao = (s) => {
     const t = ovelha(s), e = estadoDe(s);
     const espera = s === "shepherd" && prontas < ovs.length;
-    const frases = FAZ_PLANO[s];
-    const frase = e === "pronta" ? "Parte pronta!" : e === "erro" ? "O Shepherd cobre esta parte" : s === "shepherd" ? frases[espera ? 0 : 1 + (passo % 3)] + "…" : frases[passo % frases.length] + "…";
+    const frase = e === "pronta" ? "Parte pronta!" : e === "erro" ? "O Shepherd cobre esta parte" : (s === "shepherd" ? fraseDoShepherd(faltam, passo) : FAZ_PLANO[s][passo % FAZ_PLANO[s].length]) + "…";
     return `<div class="es-ov ${e === "pronta" ? "ok" : e === "erro" ? "aguarda" : espera ? "aguarda" : "trab"}" style="--c:${t.cor};--t:${t.tom}">
       <div class="es-av"><img src="/img/${t.imagem}" alt=""><span class="es-ok">${I.check}</span></div>
       <b>${esc(t.nome)}</b><small class="es-faz">${frase}</small></div>`;
@@ -1338,11 +1353,17 @@ function itemAcao(a, { marcavel = false, ovelhaTag = "" } = {}) {
     a.estado === "em_parte" && `<span class="ac-tag parte">em parte</span>`, a.estado === "nao" && !a.atrasada && `<span class="ac-tag atraso">não feito</span>`, a.atrasada && `<span class="ac-tag atraso">atrasada</span>`].filter(Boolean).join("");
   const bola = marcavel
     ? `<button type="button" class="pl-bola" data-acao="${esc(a.id)}" data-feito="${feito ? 1 : 0}" title="${feito ? "Desmarcar" : "Marcar como feito"}" aria-label="${feito ? "Desmarcar" : "Marcar como feito"}" aria-pressed="${feito}">${I.check}</button>`
-    : `<span class="pl-bola">${I.check}</span>`;
+    : `<button type="button" class="pl-bola trava" data-trava title="Aprove o plano para marcar" aria-label="Aprove o plano para marcar">${I.check}</button>`;
   return `<li class="ac${feito ? " feito" : ""}${a.atrasada ? " atrasada" : ""}" data-ac="${esc(a.id)}">${bola}<div><p>${esc(a.texto)}</p><div class="pl-meta">${meta}</div></div></li>`;
 }
 // Liga as bolinhas: marca no servidor e redesenha só o item (a tela não pula).
 function ligaAcoes(raiz = document, aoMudar = null) {
+  // Antes de aprovar, a bolinha explica por que ainda não marca.
+  $$("[data-trava]", raiz).forEach((b) => (b.onclick = () => {
+    aviso("Aprove o plano para começar a marcar as ações como feitas.");
+    const ap = $("#pl-aprova");
+    if (ap) { ap.scrollIntoView({ behavior: "smooth", block: "center" }); ap.classList.add("pl-pisca"); setTimeout(() => ap.classList.remove("pl-pisca"), 1800); }
+  }));
   $$("[data-acao]", raiz).forEach((b) => (b.onclick = async () => {
     const marcar = b.dataset.feito !== "1";
     b.disabled = true;
@@ -1495,6 +1516,9 @@ function escreveUltima(msgs) {
   }, espera);
 }
 
+// O Shepherd escreve texto simples; se vier marcação (**negrito**), ela não aparece crua.
+const semMarcas = (t) => String(t).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "");
+
 function entrevista(E, { esperando = false, escreve = false } = {}) {
   const sh = ovelha("shepherd");
   // Primeira vez nesta tela: a abertura do Shepherd aparece sendo escrita.
@@ -1506,7 +1530,7 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
   const novaDoShepherd = escreve && !esperando && E.mensagens[E.mensagens.length - 1]?.papel === "shepherd";
   const bolha = (m, i) => m.papel === "dono"
     ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}${m.diagnostico ? '<span class="tg">relatório do Diagnóstico</span>' : ""}</div></div>`
-    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${novaDoShepherd && i === E.mensagens.length - 1 ? `<span class="tx" data-texto="${esc(m.texto)}"${escreve === "resposta" ? " data-rapido" : ""}></span>` : esc(m.texto)}</div></div>`;
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${novaDoShepherd && i === E.mensagens.length - 1 ? `<span class="tx" data-texto="${esc(semMarcas(m.texto))}"${escreve === "resposta" ? " data-rapido" : ""}></span>` : esc(semMarcas(m.texto))}</div></div>`;
   const ultima = E.mensagens[E.mensagens.length - 1];
   const pedeDiag = !E.feito && ultima?.papel === "shepherd" && ultima.pede_diagnostico;
   const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "";
@@ -1543,8 +1567,8 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
     fim();
     return;
   }
-  resp.innerHTML = `${pedeDiag ? `<div class="en-diag"><div><b>Tem o relatório do Diagnóstico?</b><span>O PDF ou o e-mail do resultado.</span></div>
-      <label class="btn peq" for="en-arq">Enviar o relatório</label><button class="btn sec peq" type="button" id="en-sem">Não tenho</button></div>` : ""}
+  resp.innerHTML = `${pedeDiag ? `<div class="en-diag"><div><b>Tem o relatório do Diagnóstico?</b><span>O PDF ou o e-mail do resultado. Ainda não fez? Faça agora em outra aba e volte aqui para enviar.</span></div>
+      <label class="btn peq" for="en-arq">Enviar o relatório</label><a class="btn sec peq" id="en-fazer" href="https://cloone.app/diagnostico-da-excelencia/pesquisa" target="_blank" rel="noopener">Ainda não fiz: fazer agora</a><button class="btn fantasma peq" type="button" id="en-sem">Seguir sem</button></div>` : ""}
     <form class="rd-texto en-form-resp"><textarea rows="2" placeholder="${window.SpeechRecognition || window.webkitSpeechRecognition ? "Escreva aqui, ou toque no microfone e fale" : "Escreva aqui"}" maxlength="6000" ${esperando ? "disabled" : ""}></textarea>
       <div class="rd-linha"><label class="en-anexo" for="en-arq" title="Enviar o relatório do Diagnóstico">${I.clipe || ""}Relatório do Diagnóstico</label>
         <button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>
