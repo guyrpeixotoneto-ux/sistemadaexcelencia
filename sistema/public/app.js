@@ -1495,6 +1495,9 @@ function escreveUltima(msgs) {
   }, espera);
 }
 
+// O Shepherd escreve texto simples; se vier marcação (**negrito**), ela não aparece crua.
+const semMarcas = (t) => String(t).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "");
+
 function entrevista(E, { esperando = false, escreve = false } = {}) {
   const sh = ovelha("shepherd");
   // Primeira vez nesta tela: a abertura do Shepherd aparece sendo escrita.
@@ -1506,7 +1509,7 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
   const novaDoShepherd = escreve && !esperando && E.mensagens[E.mensagens.length - 1]?.papel === "shepherd";
   const bolha = (m, i) => m.papel === "dono"
     ? `<div class="rd-m eu en-eu"><div class="b">${esc(m.texto)}${m.diagnostico ? '<span class="tg">relatório do Diagnóstico</span>' : ""}</div></div>`
-    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${novaDoShepherd && i === E.mensagens.length - 1 ? `<span class="tx" data-texto="${esc(m.texto)}"${escreve === "resposta" ? " data-rapido" : ""}></span>` : esc(m.texto)}</div></div>`;
+    : `<div class="rd-m" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${novaDoShepherd && i === E.mensagens.length - 1 ? `<span class="tx" data-texto="${esc(semMarcas(m.texto))}"${escreve === "resposta" ? " data-rapido" : ""}></span>` : esc(semMarcas(m.texto))}</div></div>`;
   const ultima = E.mensagens[E.mensagens.length - 1];
   const pedeDiag = !E.feito && ultima?.papel === "shepherd" && ultima.pede_diagnostico;
   const digitando = esperando ? `<div class="rd-m rd-digitando" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "";
@@ -1543,8 +1546,8 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
     fim();
     return;
   }
-  resp.innerHTML = `${pedeDiag ? `<div class="en-diag"><div><b>Tem o relatório do Diagnóstico?</b><span>O PDF ou o e-mail do resultado.</span></div>
-      <label class="btn peq" for="en-arq">Enviar o relatório</label><button class="btn sec peq" type="button" id="en-sem">Não tenho</button></div>` : ""}
+  resp.innerHTML = `${pedeDiag ? `<div class="en-diag"><div><b>Tem o relatório do Diagnóstico?</b><span>O PDF ou o e-mail do resultado. Ainda não fez? Faça agora em outra aba e volte aqui para enviar.</span></div>
+      <label class="btn peq" for="en-arq">Enviar o relatório</label><a class="btn sec peq" id="en-fazer" href="https://cloone.app/diagnostico-da-excelencia/pesquisa" target="_blank" rel="noopener">Ainda não fiz: fazer agora</a><button class="btn fantasma peq" type="button" id="en-sem">Seguir sem</button></div>` : ""}
     <form class="rd-texto en-form-resp"><textarea rows="2" placeholder="${window.SpeechRecognition || window.webkitSpeechRecognition ? "Escreva aqui, ou toque no microfone e fale" : "Escreva aqui"}" maxlength="6000" ${esperando ? "disabled" : ""}></textarea>
       <div class="rd-linha"><label class="en-anexo" for="en-arq" title="Enviar o relatório do Diagnóstico">${I.clipe || ""}Relatório do Diagnóstico</label>
         <button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>
