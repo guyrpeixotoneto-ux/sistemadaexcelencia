@@ -49,13 +49,19 @@ export const engrenagemDe = (t) => {
 };
 const ovelhaDaEngrenagem = (e) => ENGRENAGENS.find((x) => x.id === e)?.slug || null;
 // A etapa da empresa: as engrenagens que já estão no time e a próxima. O Método monta uma de cada vez:
-// um foco só pode ser de uma engrenagem já montada ou da próxima.
-export function etapaDe(ativas) {
+// um foco é de uma engrenagem já montada; a próxima só entra depois que a última montada pegou (o engate da
+// ovelha dela), ou quando nenhuma está montada ainda. doFoco: a engrenagem do foco atual, que continua valendo
+// para firmar, ajustar ou fazer menor (só para esses focos; a troca segue a etapa).
+export function etapaDe(ativas, { engatada = true, doFoco = null } = {}) {
   const montadas = ENGRENAGENS.filter((e) => ativas.has(e.slug)).map((e) => e.id);
   const proxima = ENGRENAGENS.find((e) => !ativas.has(e.slug))?.id || null;
-  return { montadas, proxima, permitidas: new Set([...montadas, ...(proxima ? [proxima] : [])]) };
+  const liberada = !!proxima && (engatada || !montadas.length);
+  return { montadas, proxima, liberada, doFoco, permitidas: new Set([...montadas, ...(liberada ? [proxima] : [])]) };
 }
-export const etapaMd = (et) => `Engrenagens já montadas: ${et.montadas.map((e) => NOME_ENGRENAGEM[e]).join(", ") || "nenhuma ainda"}. ${et.proxima ? `A próxima a montar: ${NOME_ENGRENAGEM[et.proxima]}.` : "Todas as sete estão montadas."}`;
+export const etapaMd = (et) => `Engrenagens já montadas: ${et.montadas.map((e) => NOME_ENGRENAGEM[e]).join(", ") || "nenhuma ainda"}. ${!et.proxima ? "Todas as sete estão montadas."
+  : et.liberada === false ? `A próxima a montar é ${NOME_ENGRENAGEM[et.proxima]}, mas ela ainda não está liberada: a ${NOME_ENGRENAGEM[et.montadas.at(-1)]} ainda não pegou. Nenhum foco de ${NOME_ENGRENAGEM[et.proxima]} por enquanto.`
+  : `A próxima a montar: ${NOME_ENGRENAGEM[et.proxima]} (liberada).`}${et.doFoco && !et.permitidas.has(et.doFoco) && NOME_ENGRENAGEM[et.doFoco]
+  ? ` O foco atual é de ${NOME_ENGRENAGEM[et.doFoco]}, de antes de ela estar liberada: firmar, ajustar ou fazer menor ainda podem seguir nele, mas os focos de troca são de uma engrenagem já montada.` : ""}`;
 
 // ---------- A direção do número: explícita, nunca suposta ----------
 // "menor" (quanto menor, melhor), "maior" ou "faixa" (dentro de min e max). Sem direção, o portal não diz se andou.
@@ -111,7 +117,8 @@ export function normalizaArvore(j, { max = MAX_PERGUNTAS, extras = [], etapa = n
   for (const f of lista(j.focos)) {
     const id = str(f?.id, 20), n = normalizaFoco(f);
     if (!id || !n || focos[id] || Object.keys(focos).length >= 6 + extras.length) continue;
-    if (etapa && !etapa.permitidas.has(n.engrenagem)) continue;
+    // Firmar, ajustar ou fazer menor o foco atual: vale a engrenagem dele, mesmo fora da etapa.
+    if (etapa && !etapa.permitidas.has(n.engrenagem) && !(extras.includes(id) && etapa.doFoco && etapa.doFoco === n.engrenagem)) continue;
     focos[id] = { id, ...n };
   }
   const perguntas = {};

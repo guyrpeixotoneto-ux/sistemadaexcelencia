@@ -141,8 +141,10 @@ O dono não instala nada: as ovelhas trabalham aqui, pela API do Claude.
 
    **O Método no foco:** cada foco é de uma das sete engrenagens
    (`dependencias.js`), e só entra na árvore se for de uma engrenagem já montada
-   ou da próxima (`etapaDe`). A engrenagem diz quem acompanha. A IA recebe a etapa
-   e o critério de cada engrenagem montada.
+   (`etapaDe`). A próxima só entra depois que a última montada pegou (o engate da
+   ovelha dela). O foco atual, mesmo de antes dessa regra, ainda pode ser firmado,
+   ajustado ou feito menor; a troca segue a etapa. A engrenagem diz quem acompanha.
+   A IA recebe a etapa e o critério de cada engrenagem montada.
 
    **Os padrões do dono:** `padroes.js` junta fatos das últimas semanas (cumpriu o
    combinado? mediu? trocou de número? seguiu a recomendação? fechou a rodada
