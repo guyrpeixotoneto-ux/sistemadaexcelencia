@@ -993,13 +993,25 @@ comBanco("API", () => {
       assert.match(arvores[0].b.messages[0].content, /Já estão no time: Shepherd, Aurora, Mimosa\./);
       assert.equal((await chama("m", "POST", "/api/rodada/arvore", {})).corpo.arvore.estado, "pronta"); // já pronta: não chama a IA
       assert.equal(arvores.length, 1);
+      // O dono responde uma decisão do resumo antes de escolher o foco: a árvore (montada antes) é remontada
+      // ao abrir, com a decisão, para o foco não contrariar o que ele acabou de decidir.
+      const painelAntes = (await pool.query("SELECT painel FROM rodadas WHERE id = $1", [r.id])).rows[0].painel;
+      await pool.query("UPDATE rodadas SET painel = $2 WHERE id = $1", [r.id, JSON.stringify({ manchete: "x", decisoes: [{ pergunta: "Quem anota a sobra?", porque: "", opcoes: ["Rita", "Outra pessoa…"] }] })]);
+      await chama("m", "POST", "/api/rodada/decisao", { i: 0, resposta: "A Rita anota no caderno, foto não" });
+      assert.equal((await chama("m", "GET", "/api/rodada")).corpo.arvore.estado, "desatualizada");
+      assert.equal((await chama("m", "POST", "/api/rodada/arvore", {})).status, 202);
+      for (let i = 0; i < 50 && (await chama("m", "GET", "/api/rodada")).corpo.arvore?.estado !== "pronta"; i++) await new Promise((ok) => setTimeout(ok, 50));
+      assert.equal(arvores.length, 2);
+      assert.match(arvores[1].b.messages[0].content, /## O que o dono decidiu nesta rodada \(no resumo\)\n- Quem anota a sobra\? → o dono decidiu: A Rita anota no caderno, foto não/);
+      assert.equal((await chama("m", "GET", "/api/rodada")).corpo.arvore.estado, "pronta"); // agora a árvore já viu a decisão
+      await pool.query("UPDATE rodadas SET painel = $2, decisoes = '[]'::jsonb WHERE id = $1", [r.id, JSON.stringify(painelAntes)]);
       // O dono escreve com as palavras dele: o Shepherd devolve um foco, que entra como opção.
       const caminho = [{ pergunta: "Qual é a sua maior prioridade nesta semana?", resposta: "Quero vender mais encomendas" }];
       const livre = await chama("m", "POST", "/api/rodada/foco/livre", { texto: "Quero vender mais encomendas", caminho });
       assert.equal(livre.status, 200);
       assert.equal(livre.corpo.foco.id, "l1");
       assert.equal(livre.corpo.foco.ovelha, "shepherd"); // a Clara ainda não entrou
-      assert.match(arvores[1].b.messages[0].content, /## O que o dono escreveu\nQuero vender mais encomendas/);
+      assert.match(arvores.at(-1).b.messages[0].content, /## O que o dono escreveu\nQuero vender mais encomendas/);
       // Confirma um foco da árvore: o título vai para a prioridade da rodada; o resto fica na árvore.
       assert.equal((await chama("m", "POST", "/api/rodada/foco", { id: "f9" })).status, 404);
       const conf = await chama("m", "POST", "/api/rodada/foco", { id: "f1", caminho: [{ pergunta: "Qual é a sua maior prioridade nesta semana?", resposta: "Perda de pão" }, { pergunta: "Onde sobra?", resposta: "Tarde" }] });
@@ -1034,7 +1046,7 @@ comBanco("API", () => {
       await pool.query("DELETE FROM planos WHERE licenca_id = $1", [outra]);
       // O que a árvore gastou entra no custo do mês.
       const gasto = (await pool.query("SELECT arvore_tokens_entrada AS e FROM rodadas WHERE licenca_id = $1 AND estado = 'fechada' ORDER BY semana DESC LIMIT 1", [lic])).rows[0].e;
-      assert.equal(gasto, 200);
+      assert.equal(gasto, 300); // a árvore, a remontada (depois da decisão) e o foco livre
 
       assert.equal(r.entregas[1].propostas[0].titulo, "Ação de Aurora");
       // Aurora e Mimosa uma vez cada; o Shepherd duas vezes em cada fechamento (esta IA simulada não manda
