@@ -394,8 +394,12 @@ function ligaMateriais() {
 // ---------- Loja: os outros produtos do No Ritmo da Excelência ----------
 async function telaLoja() {
   const r = await carregaRebanho();
-  const l = await api("/api/loja");
+  const [l, est] = await Promise.all([api("/api/loja"), api("/api/estante").catch(() => null)]);
   const cats = l.categorias || [];
+  // Minha estante: o que este e-mail já comprou no cloone.app. "livro" casa com o livro digital; o resto, pelo slug.
+  const meus = est?.itens || [];
+  const temItem = (t) => meus.find((i) => (t === "livro" ? i.tipo === "livro" : i.slug === t));
+  const jaTem = (p) => Array.isArray(p.estante) && p.estante.length > 0 && p.estante.every(temItem);
   // Os e-books: os materiais do Método, com a capa de cada um e o leitor de PDF do portal.
   const catEbook = cats.find((c) => c.materiais)?.slug;
   const ebooks = catEbook ? r.materiais.map((m) => ({ categoria: catEbook, titulo: m.titulo, descricao: `Material ${m.n} do Método da Excelência · PDF`,
@@ -413,7 +417,9 @@ async function telaLoja() {
       return u.href;
     } catch { return l.contato; }
   };
-  const botao = (p) => p.pdf ? `<a class="btn peq" href="/baixar/material/${p.pdf}?ver=1" data-pdf="${p.pdf}" data-titulo="Material ${p.pdf} · ${esc(p.titulo)}">${I.olho} Ler o e-book</a>`
+  const abrir = (href, txt = "Abrir", cls = "peq") => `<a class="btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener">${txt} ${I.seta}</a>`;
+  const botao = (p) => jaTem(p) ? (p.estante.length === 1 ? abrir(temItem(p.estante[0]).abrir) : abrir("#minha-estante", "Ver na estante").replace(' target="_blank" rel="noopener"', ""))
+    : p.pdf ? `<a class="btn peq" href="/baixar/material/${p.pdf}?ver=1" data-pdf="${p.pdf}" data-titulo="Material ${p.pdf} · ${esc(p.titulo)}">${I.olho} Ler o e-book</a>`
     : vendas(p) && !p.compra && !(p.pagina || p.link) ? (l.contato ? `<a class="btn peq" href="${esc(falarComVendas(p))}" target="_blank" rel="noopener">Falar com vendas ${I.seta}</a>` : `<span class="selo">Em breve</span>`)
     : produtoBotoes(p);
   // Produto à venda: "Comprar" vai direto ao pagamento; "Ver detalhes" abre a página do produto no site.
@@ -427,12 +433,22 @@ async function telaLoja() {
   const cartao = (p) => `<article class="lj-prod${p.destaque ? " destaque" : ""}" data-cat="${esc(p.categoria || "")}">
     <div class="lj-capa${p.video ? " lj-video" : p.foto ? " lj-foto" : ""}">${p.video ? `<video src="${esc(p.video)}"${p.imagem ? ` poster="${esc(p.imagem)}"` : ""} controls preload="none" playsinline title="${esc(p.titulo)}"></video>` : p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy">` : `<span class="lj-capa-ico">${I.loja}</span><b>${esc(p.titulo)}</b>`}</div>
     <div class="lj-info"><span class="kick">${esc(nomeCat(p.categoria))}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.descricao || "")}</p>
-      <div class="lj-pe">${p.preco ? `<span class="lj-preco">${esc(p.preco)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
+      <div class="lj-pe">${jaTem(p) ? `<span class="selo verde">Já é seu</span>` : p.preco ? `<span class="lj-preco">${esc(p.preco)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
         ${botao(p)}</div></div></article>`;
+  // A capa de cada título da estante: a que vem do cloone.app ou, sem ela, a do produto da loja.
+  const capaDe = (i) => i.capa || prods.find((p) => p.estante?.length === 1 && temItem(p.estante[0]) === i)?.imagem;
+  const tipoDe = { livro: "Livro digital", baralho: "Baralho digital", material: "Material" };
+  const estante = meus.length ? `<section class="lj-estante" id="minha-estante"><div class="lj-est-topo"><div><div class="kick">Minha estante</div>
+      <h2>O que já é seu</h2><p>Comprado no cloone.app com o e-mail desta conta. Abre no leitor, com a mesma senha do livro.</p></div></div>
+    <div class="lj-est-grade">${meus.map((i) => `<a class="lj-est-item" href="${esc(i.abrir)}" target="_blank" rel="noopener">
+      <span class="lj-est-capa">${capaDe(i) ? `<img src="${esc(capaDe(i))}" alt="" loading="lazy">` : I.loja}</span>
+      <span class="lj-est-txt"><small>${tipoDe[i.tipo] || ""}</small><b>${esc(i.titulo)}</b><em>Abrir ${I.seta}</em></span></a>`).join("")}</div></section>`
+    : est?.falhou ? `<div class="lj-estante lj-est-aviso"><b>Minha estante</b> não carregou agora. Tente de novo em instantes; o que você comprou continua no <a href="https://cloone.app/no-ritmo-da-excelencia/biblioteca" target="_blank" rel="noopener">cloone.app</a>.</div>` : "";
   const usadas = cats.filter((c) => prods.some((p) => p.categoria === c.slug));
   const ordem = [...prods.filter((p) => p.destaque), ...prods.filter((p) => !p.destaque)];
   casca(`<section class="heroi"><div class="kick">Loja · No Ritmo da Excelência</div><h1>Conheça mais<br><span>produtos do Método.</span></h1>
     <p>Livros, e-books, baralhos, cursos e tudo o que ajuda a sua empresa a funcionar no ritmo da excelência, com você e com a sua equipe.</p></section>
+    ${estante}
     ${usadas.length > 1 ? `<div class="lj-filtros"><button class="lj-f ativo" data-f="">Tudo</button>${usadas.map((c) => `<button class="lj-f" data-f="${esc(c.slug)}">${esc(c.nome)}</button>`).join("")}</div>` : ""}
     ${ordem.length ? `<div class="lj-grade">${ordem.map(cartao).join("")}</div>` : `<div class="cartao"><h3>A loja está sendo montada</h3><p>Em breve os produtos aparecem aqui.</p></div>`}`, "loja");
   $$(".lj-f").forEach((b) => b.addEventListener("click", () => {

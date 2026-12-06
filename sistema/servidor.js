@@ -25,6 +25,7 @@ import { rotasDoPlano } from "./plano.js";
 import { rotasDaPassagem, passagemDevida } from "./passagem.js";
 import { rotasDosCiclos } from "./ciclos.js";
 import { rotasDoSite } from "./site.js";
+import { estanteDe, estanteLigada } from "./estante.js";
 import { jornadaDe, funil } from "./jornada.js";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -58,7 +59,7 @@ app.use((req, res, next) => {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
     "X-Frame-Options": "SAMEORIGIN",
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src 'self'; media-src 'self' https://cloone.app; object-src 'self'; base-uri 'none'; form-action 'self'",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: https://cloone.app; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src 'self'; media-src 'self' https://cloone.app; object-src 'self'; base-uri 'none'; form-action 'self'",
   });
   next();
 });
@@ -235,6 +236,14 @@ app.get("/api/loja", exige, (_req, res) => {
   try { res.json({ ...JSON.parse(readFileSync(join(AQUI, "loja.json"), "utf8")), contato }); }
   catch { res.json({ categorias: [], produtos: [], contato }); }
 });
+
+// Minha estante: o que o e-mail da licença já comprou no cloone.app (ver estante.js).
+app.get("/api/estante", exige, assincrono(async (req, res) => {
+  if (!estanteLigada()) return res.json({ ligada: false, itens: [] });
+  const itens = await estanteDe(req.licenca.email);
+  res.set("Cache-Control", "no-store");
+  res.json({ ligada: true, itens: itens || [], falhou: itens === null });
+}));
 
 app.get("/api/rebanho", exige, assincrono(async (req, res) => {
   const p = await progresso(req.licenca.id);

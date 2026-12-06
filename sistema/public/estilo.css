@@ -1299,3 +1299,18 @@ button.pl-bola:hover svg{color:var(--lilas)}
 @media (min-width:900px){.lj-prod.destaque:has(.lj-video){flex-direction:column}.lj-prod.destaque .lj-capa.lj-video{width:100%;aspect-ratio:16/9}.lj-prod.destaque:has(.lj-video) .lj-info{padding:22px 24px 24px}}
 .lj-capa.lj-foto{padding:0}
 .lj-capa.lj-foto img{object-fit:cover;object-position:50% 15%;filter:none}
+/* Minha estante (Loja): o que o e-mail já comprou no cloone.app */
+.lj-estante{margin:0 0 26px;padding:22px 24px;border-radius:22px;background:linear-gradient(135deg,#f6f4ff,#ece8ff);box-shadow:inset 0 0 0 1px var(--lavanda-2)}
+.lj-estante h2{margin:4px 0 4px;font-size:22px;color:var(--marinho)}
+.lj-estante p{margin:0;color:var(--lilas);font-size:14px}
+.lj-est-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:16px}
+.lj-est-item{display:flex;align-items:center;gap:14px;padding:12px;border-radius:16px;background:#fff;color:inherit;text-decoration:none;box-shadow:0 6px 18px -12px rgba(59,31,217,.45);transition:transform .15s,box-shadow .15s}
+.lj-est-item:hover{transform:translateY(-2px);box-shadow:0 10px 24px -12px rgba(59,31,217,.55)}
+.lj-est-capa{flex:0 0 64px;height:80px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--lavanda);color:var(--indigo)}
+.lj-est-capa img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 4px 8px rgba(33,28,99,.2))}
+.lj-est-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.lj-est-txt small{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--lilas)}
+.lj-est-txt b{font-size:15px;color:var(--marinho);line-height:1.25}
+.lj-est-txt em{font-style:normal;font-weight:600;font-size:13px;color:var(--indigo);display:inline-flex;align-items:center;gap:4px}
+.lj-est-txt em svg{width:14px;height:14px}
+.lj-est-aviso{padding:14px 18px;font-size:14px;color:var(--marinho)}
