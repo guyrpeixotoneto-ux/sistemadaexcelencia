@@ -177,7 +177,7 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
     const atual = await lePlano(licenca.id);
     if (atual?.estado === "preparando" && !preso(atual)) return false;
     const { rows: [g] } = await q(`INSERT INTO planos (licenca_id, estado, inicio) VALUES ($1, 'preparando', $2)
-             ON CONFLICT (licenca_id) DO UPDATE SET estado = 'preparando', inicio = $2, dados = NULL, partes = '{}'::jsonb, conversa = '[]'::jsonb, marcas = '{}'::jsonb,
+             ON CONFLICT (licenca_id) DO UPDATE SET estado = 'preparando', inicio = $2, dados = NULL, partes = '{}'::jsonb, conversa = '[]'::jsonb, marcas = COALESCE((SELECT jsonb_object_agg(k, v) FROM jsonb_each(planos.marcas) AS e(k, v) WHERE k ~ '^f[0-9]+a[0-9]+$'), '{}'::jsonb),
                erro = NULL, aprovado_em = NULL, geracao = planos.geracao + 1, atualizado_em = now() RETURNING geracao`, [licenca.id, inicioDoPlano()]);
     const link = portal ? `${portal}/plano` : "";
     monta(licenca, g.geracao).then((gravou) => gravou && avisaDono(licenca, {
@@ -249,8 +249,20 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
   // O dono marca uma ação do plano aprovado como feita (ou desmarca).
   app.post("/api/plano/acao", exige, assincrono(async (req, res) => {
     const p = await lePlano(req.licenca.id);
-    if (p?.estado !== "aprovado" || !p.dados) return res.status(409).json({ erro: "Aprove o plano antes de marcar as ações." });
     const id = String(req.body?.id || "");
+    // As ações do foco da semana (escolhido na Árvore) usam as mesmas marcas: id "f<rodada>a<n>".
+    // Não dependem do plano estar aprovado (só de ele existir: as marcas ficam nele). A rodada tem que ser desta licença.
+    const doFoco = /^f(\d+)a(\d+)$/.exec(id);
+    if (doFoco && p) {
+      const { rows: [r] } = await q("SELECT id, semana::text AS semana, arvore->'escolha'->'foco' AS foco FROM rodadas WHERE id = $1 AND licenca_id = $2", [Number(doFoco[1]), req.licenca.id]);
+      const fa = r?.foco?.acoes?.[Number(doFoco[2]) - 1];
+      if (!fa) return res.status(404).json({ erro: "Ação não encontrada." });
+      const a = { ...fa, id, ovelha: r.foco.ovelha };
+      await marcaAcao(req.licenca.id, a, req.body?.feito === false ? null : "feito");
+      const { rows: [n] } = await q("SELECT marcas FROM planos WHERE licenca_id = $1", [req.licenca.id]);
+      return res.json({ ...(await estadoPublico(req.licenca)), foco_acao: comEstado(a, { inicio: r.semana }, n?.marcas || {}) });
+    }
+    if (p?.estado !== "aprovado" || !p.dados) return res.status(409).json({ erro: "Aprove o plano antes de marcar as ações." });
     const a = p.dados.semanas.flatMap((s) => s.acoes).find((x) => x.id === id);
     if (!a) return res.status(404).json({ erro: "Ação não encontrada." });
     await marcaAcao(req.licenca.id, a, req.body?.feito === false ? null : "feito");
