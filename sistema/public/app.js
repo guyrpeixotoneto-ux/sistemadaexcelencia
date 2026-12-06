@@ -1863,7 +1863,7 @@ const cartaoPlanoDaSemana = (P, foco = null) => {
 
 const avatarDe = (slug) => { const t = ovelha(slug); return `<img src="/img/${t.imagem}" alt="${esc(t.nome)}" style="--t:${t.tom}">`; };
 // Numa decisão do dono (p.sugere), "Não sei" quer dizer: a ovelha sugere e eu confirmo.
-const respostaTxt = (r, p) => (!r.nao_sei ? r.texto : p.sugere ? `Não sei: ${ovelha(p.agente).nome}, sugira você` : "Não sei");
+const respostaTxt = (r, p) => (!r.nao_sei ? r.texto : p.sugere ? `Não sei: ${ovelha(p.agente).nome}, sugira você` : p.nao_sei_rotulo || "Não sei");
 const ORIGEM = { plano: "marcado no plano", aceita: "sugestão aceita", ajustada: "sugestão ajustada", recusada: "sugestão recusada" };
 // A sugestão da ovelha, logo abaixo da pergunta.
 const bolhaSugestao = (p) => { const t = ovelha(p.agente); return `<div class="rd-m rd-sug" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)} · minha sugestão</small><div class="sug-txt">${textoIA(p.sugestao.texto)}</div>${p.sugestao.porque ? `<p class="sug-porque">Por quê: ${textoIA(p.sugestao.porque)}</p>` : ""}</div></div>`; };
@@ -1880,9 +1880,10 @@ function rodadaAberta(R, focoIdx = null) {
   }).join('<span class="lin"></span>');
   const t0 = ovelha("shepherd");
   const doPlano = ps.filter((p) => p.fase === "plano");
+  const temFoco = ps.some((p) => p.agente === "shepherd" && p.id === "foco");
   const abertura = `<div class="rd-m" style="--c:${t0.cor};--t:${t0.tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${
     R.plano ? (doPlano.length
-      ? `Bom dia! Hoje a gente confere a semana ${doPlano[0].acao.semana} do Plano da Excelência: cada ovelha pergunta pelas ações dela. Ao lado, o que o plano pede nesta semana.`
+      ? `Bom dia! ${temFoco ? "Primeiro, o foco da semana passada. Depois, a gente confere" : "Hoje a gente confere"} a semana ${doPlano[0].acao.semana} do Plano da Excelência: cada ovelha pergunta pelas ações dela. Ao lado, o que o plano pede nesta semana.`
       : `Bom dia! ${R.plano.semana <= 1 ? "O plano começa agora: nesta primeira rodada, a Aurora monta com você as tarefas do dia a dia." : "Nesta semana não há ação do plano para conferir."} Ao lado, o que o plano pede ${R.plano.semana < 1 ? "na semana 1" : "nesta semana"}.`)
     : R.perguntas.some((p) => p.agente === "shepherd") ? "Bom dia! Primeiro, duas perguntas sobre a semana passada. Depois, cada ovelha do time faz as dela."
       : "Bom dia! Esta é a sua primeira rodada. Nas primeiras semanas, só a Aurora pergunta: ela vai montar com você as tarefas do dia a dia. As outras ovelhas entram uma de cada vez."}</div></div>`;
@@ -1901,7 +1902,9 @@ function rodadaAberta(R, focoIdx = null) {
     const q = `<div class="rd-m${nq}${nq && k === atual ? " espera" : ""}" style="--c:${t.cor};--t:${t.tom}">${avatarDe(p.agente)}<div class="b"><small>${esc(t.nome)}</small>${textoIA(p.texto)}</div></div>`;
     const extra = (html, chave) => html.replace('class="rd-m', `class="rd-m${novo(chave)}${digita === p.agente && k === atual ? " espera" : ""}`);
     if (!p.resposta || k === atual) return q + (k === atual ? (p.sugestao ? extra(bolhaSugestao(p), `s:${p.agente}/${p.id}`) : p.rascunho && R.preparando.includes(p.agente) ? extra(bolhaPreparando(p), `p:${p.agente}/${p.id}`) : "") : "");
-    return q + `<div class="rd-m eu${novo(`r:${p.agente}/${p.id}:${p.resposta.texto}`)}"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}${ORIGEM[p.resposta.origem] ? `<span class="tg">${ORIGEM[p.resposta.origem]}</span>` : ""}<span class="tg muda">mudar</span></button></div>`;
+    // Depois da última pergunta do foco, a conferência do Shepherd: a tarefa e o resultado.
+    const leitura = p.leitura ? `<div class="rd-m${novo(`l:${p.leitura.texto}`)}" style="--c:${ovelha("shepherd").cor};--t:${ovelha("shepherd").tom}">${avatarDe("shepherd")}<div class="b"><small>Shepherd</small>${esc(p.leitura.texto)}</div></div>` : "";
+    return q + `<div class="rd-m eu${novo(`r:${p.agente}/${p.id}:${p.resposta.texto}`)}"><button class="b" data-muda="${k}" title="Mudar a resposta">${esc(respostaTxt(p.resposta, p))}${p.resposta.prova ? `<span class="tg">${PROVA[p.resposta.prova]}</span>` : ""}${ORIGEM[p.resposta.origem] ? `<span class="tg">${ORIGEM[p.resposta.origem]}</span>` : ""}<span class="tg muda">mudar</span></button></div>` + leitura;
   }).join("") + (digita ? `<div class="rd-m novo rd-digitando" style="--c:${ovelha(digita).cor};--t:${ovelha(digita).tom}">${avatarDe(digita)}<div class="b"><span class="rd-dig"><i></i><i></i><i></i></span></div></div>` : "");
   const y = window.scrollY;
   const naoSei = ps.filter((p) => p.quem_sabe);
@@ -2015,7 +2018,7 @@ function respostaDe(R, p, el, ajustando = false) {
   }
   const valor = p.resposta && !p.resposta.nao_sei ? p.resposta.texto : ajustando && p.tipo !== "opcoes" ? p.sugestao.texto : "";
   const ajuda = p.ajuda && !ajustando ? `<small class="rd-ajuda">${esc(p.ajuda)}</small>` : "";
-  const nsei = ajustando ? "" : `<button class="rd-op nsei" id="nsei">${p.sugere ? `Não sei: ${esc(ovelha(p.agente).nome)}, sugira você` : "Não sei"}</button>`;
+  const nsei = ajustando ? "" : `<button class="rd-op nsei" id="nsei">${p.sugere ? `Não sei: ${esc(ovelha(p.agente).nome)}, sugira você` : esc(p.nao_sei_rotulo || "Não sei")}</button>`;
   if (p.tipo === "opcoes") {
     const outra = p.resposta && !p.resposta.nao_sei && !p.opcoes.includes(p.resposta.texto) ? p.resposta.texto : "";
     el.innerHTML = `<div class="rd-ops">${p.opcoes.map((o, k) => `<button class="rd-op${p.resposta?.texto === o ? " on" : ""}" data-o="${k}">${esc(o)}</button>`).join("")}${nsei}</div>${ajuda}<div id="det"></div>
