@@ -420,7 +420,10 @@ async function metodoMd(licencaId, ativas, marcoDados, doFoco = null) {
   // A próxima engrenagem só entra depois que a última montada pegou (o engate da ovelha dela).
   const at = await leAtivacoes(licencaId), ult = await ultimasEntregas(licencaId);
   const ultima = ENG_DO_METODO.filter((e) => ativas.has(e.slug)).at(-1)?.slug;
-  const engatada = !ultima || !!(at[ultima]?.engatada_em || ult[ultima]?.engate?.pronto);
+  // Uma vez pronta (algum engate dela disse que pegou), a próxima fica liberada: uma semana ruim não volta atrás.
+  const { rows: pegou } = ultima && !at[ultima]?.engatada_em && !ult[ultima]?.engate?.pronto
+    ? await q("SELECT 1 FROM entregas WHERE licenca_id = $1 AND agente = $2 AND (engate->>'pronto')::boolean IS TRUE LIMIT 1", [licencaId, ultima]) : { rows: [] };
+  const engatada = !ultima || !!(at[ultima]?.engatada_em || ult[ultima]?.engate?.pronto || pegou.length);
   const et = etapaDe(ativas, { engatada, doFoco });
   const crit = (id) => ENG_DO_METODO.find((e) => e.id === id);
   const lista = await indicadoresDe(licencaId);
@@ -632,7 +635,7 @@ As suas "perguntas" são para quem decidir trocar de foco: no máximo 2, com no 
 }
 
 const somaTokens = (rodadaId, t) => q("UPDATE rodadas SET arvore_tokens_entrada = arvore_tokens_entrada + $2, arvore_tokens_saida = arvore_tokens_saida + $3 WHERE id = $1", [rodadaId, t.entrada, t.saida]);
-const ARVORE_PRESA_MS = 4 * 60e3; // montando há mais que isso: deu errado no meio
+const ARVORE_PRESA_MS = 12 * 60e3; // montando há mais que isso: deu errado no meio (cabe em duas tentativas de até 16 mil tokens)
 
 // Monta a árvore e guarda na rodada. Nunca lança: se não der, a rodada guarda o erro e o dono pede de novo.
 export async function preparaArvore({ C, licenca, rodadaId, cerebroMd }) {
@@ -650,9 +653,9 @@ export async function preparaArvore({ C, licenca, rodadaId, cerebroMd }) {
       // Com foco anterior, a primeira pergunta é do portal: a da IA desce um nível.
       // E só ficam os focos de engrenagens que a etapa da empresa permite (o Método monta uma de cada vez).
       const n = normalizaArvore(e.json, { ...(m.conf ? { max: MAX_PERGUNTAS - 1, extras: Object.values(EXTRAS) } : {}), etapa: m.etapa });
-      if (!n) throw new Error(`árvore fora do formato: ${e.cortada || motivoArvore(e.json, { etapa: m.etapa })}`);
+      if (!n) throw new Error(`árvore fora do formato: ${e.cortada || motivoArvore(e.json, { etapa: m.etapa, extras: m.conf ? Object.values(EXTRAS) : [] })}`);
       // Só os focos de firmar, ajustar e fazer menor (sem a árvore de quem troca): vale se a pergunta do portal se monta.
-      if (!n.raiz && !montaQ0(n, m.conf).raiz) throw new Error(`árvore fora do formato: ${motivoArvore(e.json, { etapa: m.etapa })}`);
+      if (!n.raiz && !montaQ0(n, m.conf).raiz) throw new Error(`árvore fora do formato: ${e.cortada || motivoArvore(e.json, { etapa: m.etapa, extras: m.conf ? Object.values(EXTRAS) : [] })}`);
       return n;
     }, { rotulo: "rodada: árvore" });
     for (const id of Object.keys(a.focos)) a.focos[id] = soDoTime(a.focos[id], m.ativas);
