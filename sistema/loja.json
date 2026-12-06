@@ -1,9 +1,14 @@
 {
-  "_como_editar": "A vitrine da tela Loja (/loja). Cada produto: categoria (livros, baralhos, cursos, mentorias, palestras ou eventos), titulo, descricao, preco (texto livre, ex.: 'R$ 59,90'; vazio esconde), imagem (caminho em public/, ex.: '/img/loja/livro.webp'; vazio mostra a capa padrão), link (a página do produto no site da loja; vazio mostra 'Em breve'), destaque (true põe o produto no topo, maior). Nas categorias com vendas: true (mentorias, palestras, eventos) o botão é 'Falar com vendas' e abre o mesmo contato do site (SITE_CONTATO), com uma mensagem sobre o produto; um link no produto passa na frente. Os produtos abaixo são exemplos: troque pelos reais.",
+  "_como_editar": "A vitrine da tela Loja (/loja). Cada produto: categoria (livros, ebooks, baralhos, cursos, mentorias, palestras ou eventos), titulo, descricao, preco (texto livre, ex.: 'R$ 59,90'; vazio esconde), imagem (caminho em public/, ex.: '/img/loja/livro.webp'; vazio mostra a capa padrão), link (a página do produto no site da loja; vazio mostra 'Em breve'), destaque (true põe o produto no topo, maior). Nas categorias com vendas: true (mentorias, palestras, eventos) o botão é 'Falar com vendas' e abre o mesmo contato do site (SITE_CONTATO), com uma mensagem sobre o produto; um link no produto passa na frente. Os produtos abaixo são exemplos: troque pelos reais. A categoria ebooks já mostra sozinha os materiais do Método (com as capas e o leitor de PDF); um e-book posto aqui aparece junto. Esses materiais já vêm com o sistema, por isso aparecem com o selo Incluído na assinatura.",
   "categorias": [
     {
       "slug": "livros",
       "nome": "Livros"
+    },
+    {
+      "slug": "ebooks",
+      "nome": "E-books",
+      "materiais": true
     },
     {
       "slug": "baralhos",

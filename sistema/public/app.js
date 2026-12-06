@@ -243,7 +243,7 @@ function casca(html, ativo = "") {
         ${eu.admin ? nav("/admin", I.chave, "Administração", "admin") : ""}
       </nav>
       ${m ? `<div class="nav-titulo" id="jor-titulo">${tituloTime(m)}</div><nav class="nav jor" id="jor">${timeNav(m, ativo)}</nav>
-      <nav class="nav nav-loja-box"><a href="/loja" data-ir class="nav-loja ${ativo === "loja" ? "ativo" : ""}" title="Conheça mais produtos do No Ritmo da Excelência"><span class="ico">${I.loja}</span><span>Conheça mais produtos<small>Livros, baralhos, cursos</small></span></a></nav>
+      <nav class="nav nav-loja-box"><a href="/loja" data-ir class="nav-loja ${ativo === "loja" ? "ativo" : ""}" title="Conheça mais produtos do No Ritmo da Excelência"><span class="ico">${I.loja}</span><span>Conheça mais produtos<small>Livros, e-books, cursos</small></span></a></nav>
       <div class="nav-titulo">OPCIONAL</div><nav class="nav">${nav("/rebanho", I.claude, "Usar no seu Claude", "rebanho")}</nav>` : ""}
     </aside>
     <div class="principal">
@@ -275,7 +275,7 @@ function indiceBusca() {
     { tipo: "Página", titulo: "Painel", href: "/" },
     { tipo: "Página", titulo: "Minha empresa (o cérebro dos agentes)", href: "/cerebro" },
     { tipo: "Página", titulo: "Materiais", href: "/materiais" },
-    { tipo: "Página", titulo: "Loja No Ritmo da Excelência (livros, baralhos, cursos)", href: "/loja" },
+    { tipo: "Página", titulo: "Loja No Ritmo da Excelência (livros, e-books, baralhos, cursos)", href: "/loja" },
     { tipo: "Página", titulo: "Minha assinatura (plano e uso do mês)", href: "/conta" },
     estado.motor?.marco?.feito ? { tipo: "Página", titulo: "Rodada da semana", href: "/rodada" } : { tipo: "Página", titulo: "Começar", href: "/comecar" },
     { tipo: "Página", titulo: "Usar no seu Claude (opcional)", href: "/rebanho", fraco: true },
@@ -393,9 +393,14 @@ function ligaMateriais() {
 
 // ---------- Loja: os outros produtos do No Ritmo da Excelência ----------
 async function telaLoja() {
-  await carregaRebanho();
+  const r = await carregaRebanho();
   const l = await api("/api/loja");
-  const cats = l.categorias || [], prods = l.produtos || [];
+  const cats = l.categorias || [];
+  // Os e-books: os materiais do Método, com a capa de cada um e o leitor de PDF do portal.
+  const catEbook = cats.find((c) => c.materiais)?.slug;
+  const ebooks = catEbook ? r.materiais.map((m) => ({ categoria: catEbook, titulo: m.titulo, descricao: `Material ${m.n} do Método da Excelência · PDF`,
+    imagem: m.capa, pdf: m.n, selo: "Incluído na assinatura" })) : [];
+  const prods = [...(l.produtos || []), ...ebooks];
   const nomeCat = (slug) => cats.find((c) => c.slug === slug)?.nome || "";
   // Mentorias, palestras e eventos: o mesmo "Falar com vendas" do site, já dizendo de qual produto é.
   const vendas = (p) => cats.find((c) => c.slug === p.categoria)?.vendas;
@@ -408,24 +413,26 @@ async function telaLoja() {
       return u.href;
     } catch { return l.contato; }
   };
-  const botao = (p) => p.link ? `<a class="btn peq" href="${esc(p.link)}" target="_blank" rel="noopener">Quero conhecer ${I.seta}</a>`
+  const botao = (p) => p.pdf ? `<a class="btn peq" href="/baixar/material/${p.pdf}?ver=1" data-pdf="${p.pdf}" data-titulo="Material ${p.pdf} · ${esc(p.titulo)}">${I.olho} Ler o e-book</a>`
+    : p.link ? `<a class="btn peq" href="${esc(p.link)}" target="_blank" rel="noopener">Quero conhecer ${I.seta}</a>`
     : vendas(p) && l.contato ? `<a class="btn peq" href="${esc(falarComVendas(p))}" target="_blank" rel="noopener">Falar com vendas ${I.seta}</a>`
     : `<span class="selo">Em breve</span>`;
   const cartao = (p) => `<article class="lj-prod${p.destaque ? " destaque" : ""}" data-cat="${esc(p.categoria || "")}">
     <div class="lj-capa">${p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy">` : `<span class="lj-capa-ico">${I.loja}</span><b>${esc(p.titulo)}</b>`}</div>
     <div class="lj-info"><span class="kick">${esc(nomeCat(p.categoria))}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.descricao || "")}</p>
-      <div class="lj-pe">${p.preco ? `<span class="lj-preco">${esc(p.preco)}</span>` : ""}
+      <div class="lj-pe">${p.preco ? `<span class="lj-preco">${esc(p.preco)}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
         ${botao(p)}</div></div></article>`;
   const usadas = cats.filter((c) => prods.some((p) => p.categoria === c.slug));
   const ordem = [...prods.filter((p) => p.destaque), ...prods.filter((p) => !p.destaque)];
   casca(`<section class="heroi"><div class="kick">Loja · No Ritmo da Excelência</div><h1>Conheça mais<br><span>produtos do Método.</span></h1>
-    <p>Livros, baralhos, cursos e tudo o que ajuda a sua empresa a funcionar no ritmo da excelência, com você e com a sua equipe.</p></section>
+    <p>Livros, e-books, baralhos, cursos e tudo o que ajuda a sua empresa a funcionar no ritmo da excelência, com você e com a sua equipe.</p></section>
     ${usadas.length > 1 ? `<div class="lj-filtros"><button class="lj-f ativo" data-f="">Tudo</button>${usadas.map((c) => `<button class="lj-f" data-f="${esc(c.slug)}">${esc(c.nome)}</button>`).join("")}</div>` : ""}
     ${ordem.length ? `<div class="lj-grade">${ordem.map(cartao).join("")}</div>` : `<div class="cartao"><h3>A loja está sendo montada</h3><p>Em breve os produtos aparecem aqui.</p></div>`}`, "loja");
   $$(".lj-f").forEach((b) => b.addEventListener("click", () => {
     $$(".lj-f").forEach((x) => x.classList.toggle("ativo", x === b));
     $$(".lj-prod").forEach((p) => { p.hidden = !!b.dataset.f && p.dataset.cat !== b.dataset.f; });
   }));
+  ligaMateriais();
 }
 
 // ---------- Minha assinatura ----------
