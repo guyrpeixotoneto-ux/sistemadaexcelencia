@@ -1260,8 +1260,21 @@ const FAZ_PLANO = {
   "dolly-padrao": ["Olhando a tarefa que mais piora", "Escrevendo o passo a passo", "Marcando quem treina quem"],
   "lupita-auditoria": ["Pensando no que conferir", "Escolhendo os dias da conferência", "Marcando como provar"],
   "estrela-meta": ["Olhando o número do problema", "Pensando em como medir", "Pondo a meta no quadro"],
-  shepherd: ["Esperando as ovelhas", "Juntando as partes", "Cortando o que sobra", "Pondo nas 13 semanas"],
 };
+// O Shepherd costura as partes: as frases andam para a frente (não voltam ao começo) e citam as ovelhas.
+const COSTURA = ["Lendo as sete partes", "Juntando o que se repete", "Cortando o que sobra",
+  ...["Aurora", "Mimosa", "Clara", "Firmina", "Dolly", "Lupita", "Estrela"].map((n) => `Encaixando as ações da ${n}`),
+  "Vendo se ninguém ficou com coisa demais", "Distribuindo nas 13 semanas", "Conferindo quem faz e até quando"];
+const COSTURA_FIM = ["Revisando o plano inteiro", "Deixando as frases bem claras", "Conferindo os prazos de novo", "Falta pouco"];
+const listaDeNomes = (ns) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} e ${ns[ns.length - 1]}`);
+function fraseDoShepherd(faltam, passo) {
+  if (faltam.length) {
+    if (faltam.length > 3) return passo % 2 ? "Acompanhando as ovelhas" : "Lendo as partes que chegaram";
+    return `Esperando ${listaDeNomes(faltam.map((s) => "a " + ovelha(s).nome))}`;
+  }
+  const k = Math.floor((passo - (planoPreparando.costuraDesde ?? passo)) / 2); // cada frase fica uns 5 segundos
+  return k < COSTURA.length ? COSTURA[k] : COSTURA_FIM[(k - COSTURA.length) % COSTURA_FIM.length];
+}
 
 async function telaPlano() {
   await carregaRebanho();
@@ -1271,7 +1284,7 @@ async function telaPlano() {
 
 function plano(P, opcoes = {}) {
   if (P.estado === "preparando") return planoPreparando(P);
-  planoPreparando.desde = null;
+  planoPreparando.desde = planoPreparando.costuraDesde = null;
   if (P.estado === "pronto" || P.estado === "aprovado") return planoPronto(P, opcoes);
   planoComeco(P);
 }
@@ -1300,11 +1313,13 @@ function planoPreparando(P) {
   const tempo = Math.min(0.92, (Date.now() - desde) / 120000);
   const pct = Math.round(Math.max(prontas / todas.length, tempo) * 100);
   const passo = planoPreparando.passo || 0;
+  const faltam = ovs.filter((s) => !estadoDe(s));
+  if (faltam.length) planoPreparando.costuraDesde = null;
+  else planoPreparando.costuraDesde ??= passo;
   const cartao = (s) => {
     const t = ovelha(s), e = estadoDe(s);
     const espera = s === "shepherd" && prontas < ovs.length;
-    const frases = FAZ_PLANO[s];
-    const frase = e === "pronta" ? "Parte pronta!" : e === "erro" ? "O Shepherd cobre esta parte" : s === "shepherd" ? frases[espera ? 0 : 1 + (passo % 3)] + "…" : frases[passo % frases.length] + "…";
+    const frase = e === "pronta" ? "Parte pronta!" : e === "erro" ? "O Shepherd cobre esta parte" : (s === "shepherd" ? fraseDoShepherd(faltam, passo) : FAZ_PLANO[s][passo % FAZ_PLANO[s].length]) + "…";
     return `<div class="es-ov ${e === "pronta" ? "ok" : e === "erro" ? "aguarda" : espera ? "aguarda" : "trab"}" style="--c:${t.cor};--t:${t.tom}">
       <div class="es-av"><img src="/img/${t.imagem}" alt=""><span class="es-ok">${I.check}</span></div>
       <b>${esc(t.nome)}</b><small class="es-faz">${frase}</small></div>`;
