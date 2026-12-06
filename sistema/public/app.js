@@ -1353,11 +1353,17 @@ function itemAcao(a, { marcavel = false, ovelhaTag = "" } = {}) {
     a.estado === "em_parte" && `<span class="ac-tag parte">em parte</span>`, a.estado === "nao" && !a.atrasada && `<span class="ac-tag atraso">não feito</span>`, a.atrasada && `<span class="ac-tag atraso">atrasada</span>`].filter(Boolean).join("");
   const bola = marcavel
     ? `<button type="button" class="pl-bola" data-acao="${esc(a.id)}" data-feito="${feito ? 1 : 0}" title="${feito ? "Desmarcar" : "Marcar como feito"}" aria-label="${feito ? "Desmarcar" : "Marcar como feito"}" aria-pressed="${feito}">${I.check}</button>`
-    : `<span class="pl-bola">${I.check}</span>`;
+    : `<button type="button" class="pl-bola trava" data-trava title="Aprove o plano para marcar" aria-label="Aprove o plano para marcar">${I.check}</button>`;
   return `<li class="ac${feito ? " feito" : ""}${a.atrasada ? " atrasada" : ""}" data-ac="${esc(a.id)}">${bola}<div><p>${esc(a.texto)}</p><div class="pl-meta">${meta}</div></div></li>`;
 }
 // Liga as bolinhas: marca no servidor e redesenha só o item (a tela não pula).
 function ligaAcoes(raiz = document, aoMudar = null) {
+  // Antes de aprovar, a bolinha explica por que ainda não marca.
+  $$("[data-trava]", raiz).forEach((b) => (b.onclick = () => {
+    aviso("Aprove o plano para começar a marcar as ações como feitas.");
+    const ap = $("#pl-aprova");
+    if (ap) { ap.scrollIntoView({ behavior: "smooth", block: "center" }); ap.classList.add("pl-pisca"); setTimeout(() => ap.classList.remove("pl-pisca"), 1800); }
+  }));
   $$("[data-acao]", raiz).forEach((b) => (b.onclick = async () => {
     const marcar = b.dataset.feito !== "1";
     b.disabled = true;
