@@ -1,0 +1,44 @@
+{
+  "_como_editar": "A vitrine da tela Loja (/loja). Cada produto: categoria (uma das 'categorias'), titulo, descricao, preco (texto livre, ex.: 'R$ 59,90'; vazio esconde), imagem (caminho em public/, ex.: '/img/loja/livro.webp'; vazio mostra a capa padrão), link (onde comprar; vazio mostra 'Em breve'), destaque (true põe o produto no topo, maior). Os produtos abaixo são exemplos: troque pelos reais.",
+  "categorias": [
+    { "slug": "livros", "nome": "Livros" },
+    { "slug": "baralhos", "nome": "Baralhos" },
+    { "slug": "cursos", "nome": "Cursos" },
+    { "slug": "mentorias", "nome": "Mentorias e eventos" }
+  ],
+  "produtos": [
+    {
+      "categoria": "livros",
+      "titulo": "No Ritmo da Excelência",
+      "descricao": "Como construir uma empresa que funciona sem você. O livro que deu origem ao Método e ao rebanho.",
+      "preco": "",
+      "imagem": "",
+      "link": "",
+      "destaque": true
+    },
+    {
+      "categoria": "baralhos",
+      "titulo": "Baralho da Excelência",
+      "descricao": "Cartas para a reunião da semana com a equipe: uma pergunta por engrenagem do Motor.",
+      "preco": "",
+      "imagem": "",
+      "link": ""
+    },
+    {
+      "categoria": "cursos",
+      "titulo": "Curso Método da Excelência",
+      "descricao": "As sete engrenagens em aulas curtas, com os modelos para aplicar na sua empresa.",
+      "preco": "",
+      "imagem": "",
+      "link": ""
+    },
+    {
+      "categoria": "mentorias",
+      "titulo": "Mentoria No Ritmo da Excelência",
+      "descricao": "Encontros com um especialista para implantar o Motor de 90 dias com você.",
+      "preco": "",
+      "imagem": "",
+      "link": ""
+    }
+  ]
+}

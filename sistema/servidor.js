@@ -2,7 +2,7 @@
 // na rodada da semana. Instalar no próprio Claude é opcional.
 import express from "express";
 import { Marked } from "marked";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { q, criaSchema, pool } from "./db.js";
@@ -227,6 +227,12 @@ const resumo = (a, p, j) => ({
   slug: a.slug, numero: a.numero, nome: a.nome, engrenagem: a.engrenagem, cor: a.cor, tom: a.tom, imagem: a.imagem,
   semana: a.semana, pessoa: a.pessoa, rito: a.rito, o_que_faz: a.o_que_faz, status_skill: a.status_skill,
   progresso: p?.[a.slug], ...(j ? j.lib[a.slug] : {}),
+});
+
+// A vitrine da Loja: lida de loja.json a cada pedido, para trocar produtos sem reiniciar.
+app.get("/api/loja", exige, (_req, res) => {
+  try { res.json(JSON.parse(readFileSync(join(AQUI, "loja.json"), "utf8"))); }
+  catch { res.json({ categorias: [], produtos: [] }); }
 });
 
 app.get("/api/rebanho", exige, assincrono(async (req, res) => {

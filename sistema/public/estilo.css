@@ -1259,3 +1259,31 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .adm-plano small,.adm-custo+small{display:block;color:var(--suave);font-size:12px;margin:4px 0}
 .adm-custo{font-weight:700;color:var(--marinho);white-space:nowrap}
 .adm-custo.alto{color:#fff;background:var(--vermelho);border-radius:8px;padding:2px 8px}
+
+/* Loja: atalho na lateral, logo abaixo da última ovelha, e a vitrine */
+.nav a.nav-loja{margin-top:6px;background:linear-gradient(135deg,#f6f4ff,#ece8ff);color:var(--indigo);box-shadow:inset 0 0 0 1px var(--lavanda-2)}
+.nav a.nav-loja:hover{background:var(--lavanda-2);color:var(--indigo-2)}
+.nav a.nav-loja small{display:block;font-size:11px;font-weight:400;color:var(--lilas)}
+.nav a.nav-loja>span:last-child{line-height:1.2}
+.recolhida .nav a.nav-loja{box-shadow:none}
+.lj-filtros{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.lj-f{border:0;border-radius:999px;padding:8px 16px;background:#fff;color:var(--suave);font:inherit;font-weight:600;font-size:14px;box-shadow:inset 0 0 0 1px var(--linha);cursor:pointer}
+.lj-f:hover{color:var(--marinho);box-shadow:inset 0 0 0 1px var(--lilas)}
+.lj-f.ativo{background:var(--indigo);color:#fff;box-shadow:none}
+.lj-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px}
+.lj-prod{display:flex;flex-direction:column;background:#fff;border-radius:22px;box-shadow:inset 0 0 0 1px var(--linha);overflow:hidden}
+.lj-prod[hidden]{display:none}
+.lj-capa{aspect-ratio:4/3;background:linear-gradient(150deg,#f1eefe 0%,#e2dbff 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center;color:var(--indigo)}
+.lj-capa img{width:100%;height:100%;object-fit:cover}
+.lj-capa:has(img){padding:0}
+.lj-capa-ico svg{width:34px;height:34px}
+.lj-capa b{font-size:18px;color:var(--marinho);max-width:16ch}
+.lj-info{display:flex;flex-direction:column;gap:6px;padding:18px 20px 20px;flex:1}
+.lj-info h3{margin:0;font-size:18px;color:var(--marinho)}
+.lj-info p{margin:0;color:var(--suave);font-size:14px;flex:1}
+.lj-pe{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.lj-preco{font-weight:700;color:var(--marinho);font-size:17px}
+.lj-pe .btn{margin-left:auto}
+@media (min-width:900px){.lj-prod.destaque{grid-column:span 2;flex-direction:row}.lj-prod.destaque .lj-capa{aspect-ratio:auto;width:46%;flex:none}.lj-prod.destaque .lj-info{padding:28px}.lj-prod.destaque h3{font-size:24px}}
+.lateral .jor{flex:0 1 auto}
+.nav-loja-box + .nav-titulo{margin-top:auto}

@@ -49,6 +49,7 @@ const I = {
   painel: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
   rebanho: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
   cerebro: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V6a3 3 0 0 0-3-3zM15 3a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></svg>',
+  loja: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
   livro: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 21.5A2.5 2.5 0 0 1 6.5 19H20v3H6.5"/></svg>',
   chave: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M15 8l2 2"/></svg>',
   menu: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
@@ -117,6 +118,7 @@ async function rota() {
     if (t) return await telaTime(t[1]);
     if (p === "/cerebro") return await telaCerebroGeral();
     if (p === "/materiais") return await telaMateriais();
+    if (p === "/loja") return await telaLoja();
     if (p === "/admin" && estado.eu.admin) return await telaAdmin();
     if (p === "/conta") return await telaConta();
     const m = p.match(/^\/agentes\/([a-z-]+)(?:\/([a-z-]+))?(?:\/([a-z-]+))?$/);
@@ -241,6 +243,7 @@ function casca(html, ativo = "") {
         ${eu.admin ? nav("/admin", I.chave, "Administração", "admin") : ""}
       </nav>
       ${m ? `<div class="nav-titulo" id="jor-titulo">${tituloTime(m)}</div><nav class="nav jor" id="jor">${timeNav(m, ativo)}</nav>
+      <nav class="nav nav-loja-box"><a href="/loja" data-ir class="nav-loja ${ativo === "loja" ? "ativo" : ""}" title="Conheça mais produtos do No Ritmo da Excelência"><span class="ico">${I.loja}</span><span>Conheça mais produtos<small>Livros, baralhos, cursos</small></span></a></nav>
       <div class="nav-titulo">OPCIONAL</div><nav class="nav">${nav("/rebanho", I.claude, "Usar no seu Claude", "rebanho")}</nav>` : ""}
     </aside>
     <div class="principal">
@@ -272,6 +275,7 @@ function indiceBusca() {
     { tipo: "Página", titulo: "Painel", href: "/" },
     { tipo: "Página", titulo: "Minha empresa (o cérebro dos agentes)", href: "/cerebro" },
     { tipo: "Página", titulo: "Materiais", href: "/materiais" },
+    { tipo: "Página", titulo: "Loja No Ritmo da Excelência (livros, baralhos, cursos)", href: "/loja" },
     { tipo: "Página", titulo: "Minha assinatura (plano e uso do mês)", href: "/conta" },
     estado.motor?.marco?.feito ? { tipo: "Página", titulo: "Rodada da semana", href: "/rodada" } : { tipo: "Página", titulo: "Começar", href: "/comecar" },
     { tipo: "Página", titulo: "Usar no seu Claude (opcional)", href: "/rebanho", fraco: true },
@@ -384,6 +388,29 @@ function ligaMateriais() {
     m.innerHTML = `<div class="janela"><div class="cab"><b>${esc(a.dataset.titulo)}</b><div class="dir"><a class="btn sec peq" href="${href.replace(/\?ver=1$/, "")}">${I.baixar} Baixar</a><button class="btn peq" data-fechar>Fechar</button></div></div><iframe src="${href}" title="${esc(a.dataset.titulo)}"></iframe></div>`;
     m.addEventListener("click", (ev) => { if (ev.target === m || ev.target.closest("[data-fechar]")) m.remove(); });
     document.body.append(m);
+  }));
+}
+
+// ---------- Loja: os outros produtos do No Ritmo da Excelência ----------
+async function telaLoja() {
+  await carregaRebanho();
+  const l = await api("/api/loja");
+  const cats = l.categorias || [], prods = l.produtos || [];
+  const nomeCat = (slug) => cats.find((c) => c.slug === slug)?.nome || "";
+  const cartao = (p) => `<article class="lj-prod${p.destaque ? " destaque" : ""}" data-cat="${esc(p.categoria || "")}">
+    <div class="lj-capa">${p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy">` : `<span class="lj-capa-ico">${I.loja}</span><b>${esc(p.titulo)}</b>`}</div>
+    <div class="lj-info"><span class="kick">${esc(nomeCat(p.categoria))}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.descricao || "")}</p>
+      <div class="lj-pe">${p.preco ? `<span class="lj-preco">${esc(p.preco)}</span>` : ""}
+        ${p.link ? `<a class="btn peq" href="${esc(p.link)}" target="_blank" rel="noopener">Quero conhecer ${I.seta}</a>` : `<span class="selo">Em breve</span>`}</div></div></article>`;
+  const usadas = cats.filter((c) => prods.some((p) => p.categoria === c.slug));
+  const ordem = [...prods.filter((p) => p.destaque), ...prods.filter((p) => !p.destaque)];
+  casca(`<section class="heroi"><div class="kick">Loja · No Ritmo da Excelência</div><h1>Conheça mais<br><span>produtos do Método.</span></h1>
+    <p>Livros, baralhos, cursos e tudo o que ajuda a sua empresa a funcionar no ritmo da excelência, com você e com a sua equipe.</p></section>
+    ${usadas.length > 1 ? `<div class="lj-filtros"><button class="lj-f ativo" data-f="">Tudo</button>${usadas.map((c) => `<button class="lj-f" data-f="${esc(c.slug)}">${esc(c.nome)}</button>`).join("")}</div>` : ""}
+    ${ordem.length ? `<div class="lj-grade">${ordem.map(cartao).join("")}</div>` : `<div class="cartao"><h3>A loja está sendo montada</h3><p>Em breve os produtos aparecem aqui.</p></div>`}`, "loja");
+  $$(".lj-f").forEach((b) => b.addEventListener("click", () => {
+    $$(".lj-f").forEach((x) => x.classList.toggle("ativo", x === b));
+    $$(".lj-prod").forEach((p) => { p.hidden = !!b.dataset.f && p.dataset.cat !== b.dataset.f; });
   }));
 }
 
