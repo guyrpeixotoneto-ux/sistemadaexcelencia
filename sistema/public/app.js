@@ -2171,7 +2171,7 @@ function respostaDe(R, p, el, ajustando = false) {
     const f = $("form.rd-texto", el), ta = $("textarea", f);
     if (foco && matchMedia("(pointer: fine)").matches) ta.focus({ preventScroll: true });
     ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) f.requestSubmit(); };
-    f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (v) pedeProva(v); else aviso(vazio); };
+    f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (!v) return aviso(vazio); pedeProva(f.dataset.prefixo ? `${f.dataset.prefixo}: ${v}` : v); };
   };
   const ou = temVoz ? "Ou responda do seu jeito: escreva ou fale" : "Ou responda do seu jeito";
 
@@ -2191,14 +2191,17 @@ function respostaDe(R, p, el, ajustando = false) {
   const nsei = ajustando ? "" : `<button class="rd-op nsei" id="nsei">${p.sugere ? `Não sei: ${esc(ovelha(p.agente).nome)}, sugira você` : esc(p.nao_sei_rotulo || "Não sei")}</button>`;
   if (p.tipo === "opcoes") {
     const outra = p.resposta && !p.resposta.nao_sei && !p.opcoes.includes(p.resposta.texto) ? p.resposta.texto : "";
-    el.innerHTML = `<div class="rd-ops">${p.opcoes.map((o, k) => `<button class="rd-op${p.resposta?.texto === o ? " on" : ""}" data-o="${k}">${esc(o)}</button>`).join("")}${nsei}</div>${ajuda}<div id="det"></div>
+    el.innerHTML = `<div class="rd-ops">${p.opcoes.map((o, k) => `<button class="rd-op${p.resposta?.texto === o ? " on" : ""}" data-o="${k}">${esc(o)}</button>`).join("")}${nsei}</div>${ajuda}
       ${livre({ rotulo: ou, valor: outra })}`;
     $$("[data-o]", el).forEach((b) => (b.onclick = () => {
       const o = p.opcoes[b.dataset.o];
       if (!o.endsWith("…")) return pedeProva(o);
-      $("#det", el).innerHTML = `<form class="rd-det"><input placeholder="${esc(o.replace("…", ""))}: conte em uma linha" maxlength="500" required><button class="btn peq">Enviar</button></form>`;
-      const f = $("#det form", el); $("input", f).focus({ preventScroll: true });
-      f.onsubmit = (e) => { e.preventDefault(); const v = $("input", f).value.trim(); if (v) pedeProva(`${o.replace("…", "").replace(/,\s*$/, "")}: ${v}`); };
+      // Opção com "…": marca o botão e usa o mesmo campo de baixo (um campo, um Enviar só).
+      $$("[data-o]", el).forEach((x) => x.classList.toggle("on", x === b));
+      const f = $("form.rd-texto", el), ta = $("textarea", f), pre = o.replace(/…$/, "").replace(/,\s*$/, "");
+      f.dataset.prefixo = pre; ta.placeholder = `${pre}: conte em uma linha`;
+      $("label", f).textContent = `${pre}: conte em uma linha`;
+      ta.focus({ preventScroll: true }); f.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }));
     ligaLivre(false, "Escolha uma opção, ou escreva ou fale a sua resposta.");
   } else {
