@@ -776,34 +776,68 @@ function mostraAba(a, aba, sub) {
   if (abas.getBoundingClientRect().top < 60) window.scrollTo({ top: abas.offsetTop - 70 });
 }
 
+// Entender: o essencial à vista (uma frase, quando chamar, com quem troca) e o método inteiro a um
+// toque: a explicação completa recolhida e os conceitos do livro em cartões que viram.
+const ovPorNome = (n) => estado.motor?.time?.find((t) => t.nome === n);
+function conceitosEmCartoes(html) {
+  const d = document.createElement("div"); d.innerHTML = html;
+  const lis = [...d.querySelectorAll("li")];
+  if (!lis.length) return null;
+  return lis.map((li) => {
+    const st = li.querySelector("strong");
+    const titulo = (st?.textContent || "").replace(/[.:]\s*$/, "");
+    if (st && li.firstElementChild === st) st.remove();
+    return { titulo, corpo: li.innerHTML.trim() };
+  });
+}
 function abaVisao(a, el) {
-  const ehShepherd = a.slug === "shepherd";
+  const ehShepherd = a.slug === "shepherd", ela = ehShepherd ? "ele" : "ela";
+  const intro = document.createElement("div"); intro.innerHTML = a.intro_html;
+  const frase = intro.querySelector("blockquote")?.innerHTML || "";
+  const chama = String(a.chame_quando || "").split(/,\s*/).filter(Boolean);
+  const cartoes = a.conceitos ? conceitosEmCartoes(a.conceitos.html) : null;
+  const eu = ovPorNome(a.nome);
+  const bola = (nome, txt, lado) => { const o = ovPorNome(nome); return `<button type="button" class="cx-ov" data-cx="${esc(txt)}" data-cx-t="${esc(nome === "Shepherd" ? (lado === "de" ? "Do Shepherd" : "Para o Shepherd") : o ? (lado === "de" ? "Da " : "Para a ") + nome : (lado === "de" ? "De " : "Para ") + nome)}">
+    ${o ? `<img src="/img/${o.imagem}" alt="" style="--t:${o.tom}">` : `<span class="cx-emp">${I.cerebro}</span>`}<small>${esc(nome)}</small></button>`; };
+  const consome = a.consome.length ? a.consome.map((c) => bola(c.de, c.o_que, "de")) : [bola("Minha empresa", "O que você contou da empresa e o resumo do Shepherd.", "de")];
+  const entrega = [...a.entrega_para.map((c) => bola(c.para, c.o_que, "para")), ...(ehShepherd ? [] : [bola("Shepherd", "Se a parte pegou e as datas do plano.", "para")])];
   el.innerHTML = `<div class="visao"><div class="grade">
-    <div class="grade g2">
-      <div class="cartao"><div class="rotulo"><span class="icone">${I.alvo}</span><span class="kick">O que faz</span></div><div class="texto-md" style="margin-top:12px">${a.intro_html}</div></div>
-      <div class="grade">
-        <div class="cartao"><div class="rotulo"><span class="icone">${I.engrenagem}</span><span class="kick">Como trabalha</span></div>
-          <p style="margin:12px 0 8px">${esc(a.o_que_faz)}</p>
-          <div class="fichas">${a.funcoes.slice(0, 8).map((f) => `<span class="ficha">${esc(f.titulo)}</span>`).join("")}</div></div>
-        <div class="cartao"><div class="rotulo"><span class="icone">${I.relogio}</span><span class="kick">Quando usar</span></div>
-          <p style="margin:12px 0 6px">Chame quando o assunto for: <b>${esc(a.chame_quando)}</b>.</p>
-          <p style="margin:0;color:var(--suave);font-size:14px">${esc(a.use_quando)}</p>
-          ${a.rito && a.rito !== "—" ? `<p style="margin:10px 0 0"><span class="ficha">Rito que prepara: ${esc(a.rito)}</span></p>` : ""}</div>
+    <div class="cartao vs-frase" style="--c:${a.cor};--t:${a.tom}">
+      ${frase ? `<blockquote>${frase}</blockquote>` : ""}
+      <p class="vs-papel">${esc(PAPEL[a.slug] || a.o_que_faz)}</p>
+      <div class="vs-chama"><span class="kick apagado">Chame quando for</span><div class="fichas">${chama.map((c) => `<span class="ficha">${esc(c)}</span>`).join("")}${a.rito && a.rito !== "—" ? `<span class="ficha vs-rito">${I.relogio}${esc(a.rito)}</span>` : ""}</div></div>
+      <details class="ov-det"><summary>Ler a explicação completa</summary><div class="texto-md vs-mais">${a.intro_html.replace(/<blockquote>[\s\S]*?<\/blockquote>/, "")}
+        <p><b>Como trabalha:</b> ${esc(a.o_que_faz)}</p><p><b>Quando usar:</b> ${esc(a.use_quando)}</p>
+        ${a.quando_html ? `<p><b>Quando cada função entra</b></p>${a.quando_html}` : ""}</div></details>
+    </div>
+    <div class="cartao"><div class="rotulo"><span class="icone">${I.elos}</span><span class="kick">Com quem ${ela} troca</span></div>
+      ${ehShepherd ? `<p class="rd-vazio" style="margin:10px 0 0">Ele não faz as tarefas: chama a ovelha certa, na ordem certa, e garante que a entrega de uma vire a entrada da próxima.</p>` : ""}
+      <div class="cx">
+        <div class="cx-col">${ehShepherd ? "" : `<span class="kick apagado">Recebe</span>${consome.join("")}`}</div>
+        <div class="cx-eu">${eu ? `<img src="/img/${eu.imagem}" alt="">` : ""}<b>${esc(a.nome)}</b></div>
+        <div class="cx-col">${entrega.length ? `<span class="kick apagado">Entrega</span>${entrega.join("")}` : ""}</div>
       </div>
+      <div class="cx-info" hidden></div>
+      ${ehShepherd ? "" : `<p class="rd-vazio cx-dica">Toque numa ovelha para ver o que passa entre elas.</p>`}
     </div>
-    <div class="cartao"><div class="rotulo"><span class="icone">${I.elos}</span><span class="kick">Como se conecta</span></div>
-      ${ehShepherd ? `<p style="margin:12px 0 0">O Shepherd não executa as tarefas de gestão: conduz o dono até a ovelha certa, na ordem certa, e garante que a entrega de uma vire a entrada da próxima. Todas as ovelhas devolvem a ele o estado do critério de engate e as datas do painel.</p>` : `
-      <div class="troca" style="margin-top:12px">
-        <div><div class="kick apagado" style="margin-bottom:8px">Consome</div>${a.consome.length ? a.consome.map((c) => `<div class="item"><b>de ${esc(c.de)}</b><br>${esc(c.o_que)}</div>`).join("") : `<div class="item">O cérebro da empresa e o painel do Shepherd.</div>`}</div>
-        <div><div class="kick apagado" style="margin-bottom:8px">Entrega</div>${a.entrega_para.map((c) => `<div class="item"><b>para ${esc(c.para)}</b><br>${esc(c.o_que)}</div>`).join("")}<div class="item"><b>para o Shepherd</b><br>o estado do critério de engate e as datas que o painel precisa</div></div>
-      </div>`}
-    </div>
-    ${a.conceitos ? `<div class="cartao"><span class="kick">${esc(a.conceitos.titulo)}</span><div class="texto-md" style="margin-top:12px">${a.conceitos.html}</div></div>` : ""}
-    ${a.quando_html ? `<div class="cartao"><span class="kick">Quando cada função entra</span><div class="texto-md" style="margin-top:12px">${a.quando_html}</div></div>` : ""}
+    ${cartoes ? `<div class="cartao"><span class="kick">${esc(a.conceitos.titulo)}</span><p class="rd-vazio" style="margin:6px 0 0">Toque num cartão para virar.</p>
+      <div class="vira-grade">${cartoes.map((c, k) => `<button type="button" class="vira" style="--c:${a.cor};--t:${a.tom}" aria-pressed="false"><span class="vira-in">
+        <span class="vira-f"><i>${String(k + 1).padStart(2, "0")}</i><b>${esc(c.titulo)}</b></span>
+        <span class="vira-v texto-md">${c.corpo}</span></span></button>`).join("")}</div></div>`
+      : a.conceitos ? `<div class="cartao"><span class="kick">${esc(a.conceitos.titulo)}</span><div class="texto-md" style="margin-top:12px">${a.conceitos.html}</div></div>` : ""}
   </div>
   <aside class="cartao" style="position:sticky;top:140px"><span class="kick">Fluxo do sistema</span>
     <div class="fluxo" style="margin-top:14px"><div><span class="ponto" style="background:var(--apagado)"></span>Empresa (o cérebro)</div>
     ${a.fluxo.map((x) => `<div class="seta">▼</div><a href="/agentes/${x.slug}" data-ir class="${x.slug === a.slug ? "atual" : ""}"><span class="ponto" style="background:${x.slug === a.slug ? "#fff" : x.cor}"></span>${esc(x.nome)} · ${esc(x.engrenagem)}<span class="n">${x.numero}</span></a>`).join("")}</div></aside></div>`;
+  $$(".vira", el).forEach((b) => (b.onclick = () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true")));
+  const info = $(".cx-info", el);
+  $$(".cx-ov", el).forEach((b) => (b.onclick = () => {
+    const ja = b.classList.contains("on");
+    $$(".cx-ov", el).forEach((x) => x.classList.remove("on"));
+    if (ja) { info.hidden = true; return; }
+    b.classList.add("on"); info.hidden = false;
+    info.innerHTML = `<b>${esc(b.dataset.cxT)}</b><ul>${b.dataset.cx.split(/\s·\s/).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  }));
 }
 
 function abaArquitetura(a, el) {
@@ -1496,14 +1530,14 @@ const quemCurto = (quem) => {
   const ns = String(quem || "").split(/,\s*|\s+e\s+/).map((x) => x.trim()).filter(Boolean);
   return ns.length > 1 ? `${ns[0]} +${ns.length - 1}` : ns[0] || "";
 };
-function itemCurto(a, { marcavel = false } = {}) {
+function itemCurto(a, { marcavel = false, outra = null } = {}) {
   const feito = a.estado === "feito";
   const bola = marcavel
     ? `<button type="button" class="pl-bola" data-acao="${esc(a.id)}" data-feito="${feito ? 1 : 0}" title="${feito ? "Desmarcar" : "Marcar como feito"}" aria-label="${feito ? "Desmarcar" : "Marcar como feito"}" aria-pressed="${feito}">${I.check}</button>`
     : `<button type="button" class="pl-bola trava" data-trava title="Aprove o plano para marcar" aria-label="Aprove o plano para marcar">${I.check}</button>`;
   const tag = a.atrasada ? `<span class="ac-tag atraso">atrasada</span>` : a.estado === "em_parte" ? `<span class="ac-tag parte">em parte</span>` : "";
   return `<li class="ac ac-curto${feito ? " feito" : ""}${a.atrasada ? " atrasada" : ""}" data-ac="${esc(a.id)}">${bola}<div>
-    <button type="button" class="ac-linha" aria-expanded="false"><p>${esc(tituloDe(a))}</p>${tag}
+    <button type="button" class="ac-linha" aria-expanded="false">${outra ? `<img class="ac-ov" src="/img/${outra.imagem}" alt="${esc(outra.nome)}" title="${esc(outra.nome)} acompanha esta ação" style="--t:${outra.tom}">` : ""}<p>${esc(tituloDe(a))}</p>${tag}
       ${a.quem ? `<span class="ac-quem" title="${esc(a.quem)}">${esc(quemCurto(a.quem))}</span>` : ""}${a.ate ? `<span class="ac-dia" title="${esc(a.ate)}">${esc(diaCurto(a.ate))}</span>` : ""}<i class="ac-seta" aria-hidden="true">›</i></button>
     <div class="ac-mais" hidden><p>${esc(a.texto)}</p><div class="pl-meta">${a.quem ? `<span>${I.pessoa}${esc(a.quem)}</span>` : ""}${a.ate ? `<span>${I.relogio}${esc(a.ate)}</span>` : ""}${a.prova ? `<span>${I.check}Prova: ${esc(a.prova)}</span>` : ""}</div></div>
   </div></li>`;
@@ -1515,6 +1549,7 @@ const ligaCurtos = (raiz = document) => $$(".ac-linha", raiz).forEach((b) => (b.
 
 // Liga as bolinhas: marca no servidor e redesenha só o item (a tela não pula).
 function ligaAcoes(raiz = document, aoMudar = null) {
+  ligaCurtos(raiz);
   // Antes de aprovar, a bolinha explica por que ainda não marca.
   $$("[data-trava]", raiz).forEach((b) => (b.onclick = () => {
     aviso("Aprove o plano para começar a marcar as ações como feitas.");
@@ -1533,7 +1568,6 @@ function ligaAcoes(raiz = document, aoMudar = null) {
         li.replaceWith(novo.content.firstElementChild);
       });
       ligaAcoes(document, aoMudar);
-      ligaCurtos();
       if (marcar) aviso("Marcado como feito.");
       aoMudar?.(P);
     } catch (e) { aviso(e.message); b.disabled = false; }
@@ -1593,7 +1627,7 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
   };
   const semana = (s) => `<article class="pl-sem ${s.semana === atual ? "agora" : ""}" id="sem-${s.semana}">
       <header><b>Semana ${s.semana}</b><span class="pl-data">${s.inicio_br}</span>${s.semana === atual ? '<span class="pl-tag">esta semana</span>' : ""}${s.foco ? `<em>${esc(s.foco)}</em>` : ""}</header>
-      ${s.acoes.length ? `<ul>${s.acoes.map((a) => itemAcao(a, { marcavel: P.estado === "aprovado", ovelhaTag: quemAcompanha(a, s) })).join("")}</ul>` : '<p class="pl-vazia">Semana de folga: só a reunião semanal.</p>'}
+      ${s.acoes.length ? `<ul class="ov-plano-l curto">${s.acoes.map((a) => itemCurto(a, { marcavel: P.estado === "aprovado", outra: (a.ovelha || s.ovelha) !== s.ovelha ? ovelha(a.ovelha) : null })).join("")}</ul>` : '<p class="pl-vazia">Semana de folga: só a reunião semanal.</p>'}
     </article>`;
   const fase = (f) => {
     const t = ovelha(f.ovelha), sems = S.semanas.filter((s) => s.semana >= f.de && s.semana <= f.ate);
@@ -1635,7 +1669,7 @@ function planoPronto(P, { esperando = false, ultimo = null } = {}) {
     <div class="pl-grade">
       <div class="pl-col">
         ${P.fases.map(fase).join("")}
-        <p class="pl-nota">As datas são previsões. A próxima ovelha só entra quando a anterior pegou: duas semanas seguidas com prova. Quem já entrou não sai: continua acompanhando o que montou. Toda segunda, na rodada da semana, cada ovelha confere as ações que são dela.</p>
+        <p class="pl-nota" title="A próxima ovelha só entra quando a anterior pegou: duas semanas seguidas com prova. Quem já entrou não sai: continua acompanhando o que montou.">As datas são previsões: a próxima ovelha entra quando a anterior pegar.</p>
       </div>
       <aside class="pl-lado" id="pl-ajuste">
         <div class="cartao pl-chat"><span class="kick">Ajustar com o Shepherd</span>
