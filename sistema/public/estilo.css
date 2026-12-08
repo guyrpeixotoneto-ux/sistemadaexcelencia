@@ -1628,3 +1628,22 @@ li.aberto .ac-seta{transform:rotate(90deg)}
   .festa-caixa,.festa-feito,.festa-bandeira,.festa-ov,.festa-prox,.festa-confete i{animation:none!important}
   .festa-feito{stroke-dasharray:1 0}.festa-ov{left:calc(70% - 118px);bottom:44px}.festa-prox{filter:none;opacity:1}.festa-confete{display:none}
 }
+
+/* Entrevista: respostas de um toque e o fim com as duas ovelhas */
+.en-ats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.en-at{font:inherit;font-size:14px;font-weight:600;color:var(--roxo);background:#fff;border:1.5px solid var(--lilas);border-radius:999px;padding:7px 14px;cursor:pointer;transition:.15s}
+.en-at:hover{background:var(--lavanda);border-color:var(--roxo)}
+.en-fim .en-duo{display:flex}.en-fim .en-duo img{width:64px;height:64px;object-fit:contain}.en-fim .en-duo img+img{margin-left:-14px}
+.en-fim .en-duo img{animation:pb-entra .5s ease-out both}.en-fim .en-duo img+img{animation-delay:.15s}
+/* Árvore: hoje → meta e o porquê recolhido */
+.ar-num{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.ar-hm{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ar-hm>span:not(.ar-seta){display:inline-flex;flex-direction:column;line-height:1.2;font-weight:700;color:var(--marinho)}
+.ar-hm i{font-style:normal;font-family:var(--mono,monospace);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--suave);font-weight:500}
+.ar-seta{color:var(--roxo);font-weight:700}
+.ar-num small{color:var(--suave);font-size:12.5px;margin-left:auto}
+.ar-mais{border-top:1px solid var(--linha);padding-top:10px}
+.ar-mais summary{cursor:pointer;color:var(--roxo);font-weight:600;font-size:14px}
+.ar-mais[open] summary{margin-bottom:8px}
+.ar-eng{color:var(--suave);font-size:13px;margin:6px 0 0}
+@media (max-width:700px){.en-sabe ul{display:none}.en-sabe .en-prog{margin-bottom:4px}}

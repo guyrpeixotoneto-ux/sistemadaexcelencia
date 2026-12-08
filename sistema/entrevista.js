@@ -26,6 +26,7 @@ export const ASSUNTOS = [
   { id: "reuniao", titulo: "A reunião semanal", campos: ["reuniao_dia", "reuniao_hora"] },
 ];
 
+const curto = (t, n) => (t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…");
 const tem = (v) => typeof v === "string" && v.trim() !== "";
 const rotulo = (id) => CAMPOS.find((c) => c.id === id)?.rotulo || MARCO.find((c) => c.id === id)?.rotulo || id;
 
@@ -71,18 +72,16 @@ function assuntosDe(cerebro, marco) {
       : a.id === "reuniao" ? [marco.reuniao_dia, marco.reuniao_hora].filter(tem).join(", ")
       : a.id === "dor" ? [marco.dor, marco.dor_numero].filter(tem).join(" · ")
       : primeiro;
-    return { id: a.id, titulo: a.titulo, feito, resumo: String(resumo).slice(0, 90) };
+    return { id: a.id, titulo: a.titulo, feito, resumo: curto(String(resumo), 70) };
   });
 }
 
 const abertura = (licenca, cerebro) => {
   const nome = String(licenca.nome || "").trim().split(/\s+/)[0];
   const emp = tem(cerebro.empresa) ? cerebro.empresa.trim() : "";
-  return `Oi${nome ? ", " + nome : ""}! Eu sou o Shepherd. Vou te fazer umas perguntas para entender ${emp ? "a " + emp : "a sua empresa"} e, com isso, montar com você o caminho até a excelência.
+  return `Oi${nome ? ", " + nome : ""}! Eu sou o Shepherd. São umas 8 perguntas rápidas, só o essencial.
 
-Leva poucos minutos: só o essencial. A cada duas semanas eu volto para conhecer melhor a empresa. Responda do jeito que vier, escrevendo ou falando. Dá para parar e continuar depois.
-
-Para começar: ${emp ? `o que a ${emp} faz?` : "como a empresa se chama, e o que ela faz?"}`;
+Primeira: ${emp ? `o que a ${emp} faz?` : "como a empresa se chama, e o que ela faz?"}`;
 };
 
 function estadoPublico(cerebro, marco, mensagens) {

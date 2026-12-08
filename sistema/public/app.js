@@ -1820,6 +1820,17 @@ function escreveUltima(msgs) {
 // O Shepherd escreve texto simples; se vier marcação (**negrito**), ela não aparece crua.
 const semMarcas = (t) => String(t).replace(/^#+\s*/gm, "").replace(/^[-*]\s+/gm, "• ").replace(/\*\*/g, "");
 
+// Respostas de um toque, pela pergunta que o Shepherd acabou de fazer.
+function atalhosDaEntrevista(ultima, pedeDiag) {
+  if (ultima?.papel !== "shepherd" || pedeDiag) return "";
+  const t = semMarcas(ultima.texto).toLowerCase(), at = [];
+  if (/por onde|empresa inteira|uma loja|uma área/.test(t)) at.push(["A empresa inteira"], ["Uma loja ou unidade", "Começar pela loja "], ["Uma área", "Começar pela área de "]);
+  else if (/reuni/.test(t)) at.push(...["Segunda", "Terça", "Quarta", "Quinta", "Sexta"].map((d) => [d, `${d}, às `]), ["Ainda não temos reunião"]);
+  if (/quanto|número|custa|tarefa|o que prometem|promessa/.test(t)) at.push(["Não sei ainda"]);
+  if (!at.length) return "";
+  return `<div class="en-ats">${at.map(([r, v]) => `<button type="button" class="en-at" data-en-at="${esc(v || r)}">${esc(r)}</button>`).join("")}</div>`;
+}
+
 function entrevista(E, { esperando = false, escreve = false } = {}) {
   const sh = ovelha("shepherd");
   // Primeira vez nesta tela: a abertura do Shepherd aparece sendo escrita.
@@ -1845,9 +1856,9 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
     </div>`}`;
   // Ao redesenhar no meio da conversa, a página fica onde estava (sem voltar para o topo).
   const y = $("#msgs.en-msgs") ? window.scrollY : null;
-  casca(`<section class="heroi rd-heroi en-heroi"><div class="kick">Começar · uma conversa com o Shepherd</div>
+  casca(`<section class="heroi rd-heroi en-heroi"><div class="kick">Começar · uns 10 minutos</div>
     <h1>Conte ao Shepherd<br><span>como está a sua empresa.</span></h1>
-    <p>Ele pergunta uma coisa por vez. Responda do jeito que vier, escrevendo ou falando. Dá para parar e continuar depois: fica tudo guardado.</p></section>
+    <p>Escreva ou fale. Dá para parar e voltar depois.</p></section>
     <div class="rd-grade">
       <div class="rd-chat"><div class="rd-msgs en-msgs" id="msgs">${E.mensagens.map(bolha).join("")}${digitando}</div><div class="rd-resp" id="resp"></div></div>
       <div class="rd-lado">${lado}</div>
@@ -1863,13 +1874,14 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
   };
   msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
   if (E.feito) {
-    resp.innerHTML = `<div class="rd-fecha"><div><b>Pronto: o Shepherd e a Aurora entraram no seu time.</b><p>Agora o Shepherd está montando com as ovelhas o seu plano de 90 dias. O que você contou está em Minha empresa, para corrigir quando quiser.</p></div>
+    resp.innerHTML = `<div class="rd-fecha en-fim"><span class="en-duo"><img src="/img/${sh.imagem}" alt=""><img src="/img/${ovelha("aurora-rotina")?.imagem || ""}" alt=""></span><div><b>O Shepherd e a Aurora entraram no seu time.</b><p>O seu plano de 90 dias já está sendo montado.</p></div>
       <a class="btn" href="/plano" data-ir>Ver o meu plano ${I.seta}</a></div>`;
     fim();
     return;
   }
-  resp.innerHTML = `${pedeDiag ? `<div class="en-diag"><div><b>Tem o relatório do Diagnóstico?</b><span>O PDF ou o e-mail do resultado. Ainda não fez? Faça agora em outra aba e volte aqui para enviar.</span></div>
+  resp.innerHTML = `${pedeDiag ? `<div class="en-diag"><div><b>Tem o relatório do Diagnóstico?</b><span>O PDF ou o e-mail do resultado.</span></div>
       <label class="btn peq" for="en-arq">Enviar o relatório</label><a class="btn sec peq" id="en-fazer" href="https://cloone.app/diagnostico-da-excelencia/pesquisa" target="_blank" rel="noopener">Ainda não fiz: fazer agora</a><button class="btn fantasma peq" type="button" id="en-sem">Seguir sem</button></div>` : ""}
+    ${atalhosDaEntrevista(ultima, pedeDiag)}
     <form class="rd-texto en-form-resp"><textarea rows="2" placeholder="${window.SpeechRecognition || window.webkitSpeechRecognition ? "Escreva aqui, ou toque no microfone e fale" : "Escreva aqui"}" maxlength="6000" ${esperando ? "disabled" : ""}></textarea>
       <div class="rd-linha"><label class="en-anexo" for="en-arq" title="Enviar o relatório do Diagnóstico">${I.clipe || ""}Relatório do Diagnóstico</label>
         <button class="btn peq" type="submit" ${esperando ? "disabled" : ""}>Enviar ${I.enviar}</button></div></form>
@@ -1896,6 +1908,12 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
   };
   f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (!v) return aviso("Escreva ou fale a sua resposta."); envia({ texto: v }, v); };
   if ($("#en-sem")) $("#en-sem").onclick = () => envia({ texto: "Não tenho o relatório do Diagnóstico." }, "Não tenho o relatório do Diagnóstico.");
+  // Um toque responde; os que precisam de complemento (o dia da reunião, qual loja) começam a frase.
+  $$("[data-en-at]", resp).forEach((b) => (b.onclick = () => {
+    const v = b.dataset.enAt;
+    if (!v.endsWith(" ")) return envia({ texto: v }, v);
+    ta.value = v; ta.focus(); ta.setSelectionRange(v.length, v.length);
+  }));
   $("#en-arq").onchange = async (e) => {
     const arq = e.target.files[0];
     if (!arq) return;
@@ -2576,7 +2594,7 @@ const ACAO_FOCO = { firmar: "firmar o foco mais uma semana", ajustar: "manter o 
 // O nome da engrenagem como o dono vê no portal (o mesmo do Começar).
 const nomeEngrenagem = (id) => (estado.motor?.marco?.engrenagens || []).find(([k]) => k === id)?.[1] || id;
 const DIRECAO = (d) => !d ? "" : d.direcao === "menor" ? "quanto menor, melhor" : d.direcao === "maior" ? "quanto maior, melhor" : `melhor entre ${d.min} e ${d.max}`;
-const numeroDoFoco = (f) => f.numero ? `<div class="ar-num"><b>${esc(f.numero.nome)}</b><span>hoje: ${esc(f.numero.hoje)}${f.numero.meta ? ` · meta: ${esc(f.numero.meta)}` : ""}${f.numero.direcao ? ` · ${esc(DIRECAO(f.numero.direcao))}` : ""}</span></div>` : "";
+const numeroDoFoco = (f) => f.numero ? `<div class="ar-num"><b>${esc(f.numero.nome)}</b><span class="ar-hm"><span><i>hoje</i>${esc(f.numero.hoje)}</span>${f.numero.meta ? `<span class="ar-seta" aria-hidden="true">→</span><span><i>meta</i>${esc(f.numero.meta)}</span>` : ""}</span>${f.numero.direcao ? `<small>${esc(DIRECAO(f.numero.direcao))}</small>` : ""}</div>` : "";
 // Como medir o número (quando ele ainda não é medido): o jeito, quem e quando, e a folha para imprimir.
 const medicaoDoFoco = (f) => { const m = f.numero?.medicao; return m ? `<div><span class="kick apagado">Como medir</span><ul class="ar-porque"><li>${esc(m.como)}</li>${m.quem || m.quando ? `<li>${esc([m.quem, m.quando].filter(Boolean).join(", "))}</li>` : ""}</ul>
     <div class="rs-bts"><button class="btn sec peq" type="button" data-folha>${I.imprimir} Imprimir a folha de medição</button></div></div>` : ""; };
@@ -2712,9 +2730,11 @@ async function telaArvore(R, st = { caminho: [], no: null, foco: null }) {
 // O foco, como o Shepherd propõe (com os botões) ou como ficou escolhido.
 function focoCartao(f, escolhido) {
   return `<div class="cartao ar-foco"><span class="kick">${escolhido ? "O foco da semana" : "Shepherd · o foco da semana"}</span><h3>${esc(f.titulo)}</h3>
-    ${f.livre ? `<p class="ar-ctx">Você escreveu: “${esc(f.livre)}”</p>` : ""}${numeroDoFoco(f)}${medicaoDoFoco(f)}
-    ${f.porque?.length ? `<div><span class="kick apagado">Por que este</span><ul class="ar-porque">${f.porque.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></div>` : ""}
-    ${f.acoes?.length ? `<div><span class="kick apagado">Entra na semana do plano${f.engrenagem ? ` · engrenagem: ${esc(nomeEngrenagem(f.engrenagem))}` : ""}${f.ovelha ? ` · acompanha: ${esc(ovelha(f.ovelha)?.nome || "")}` : ""}</span>${acoesDoFoco(f)}</div>` : ""}
+    ${f.livre ? `<p class="ar-ctx">Você escreveu: “${esc(f.livre)}”</p>` : ""}${numeroDoFoco(f)}
+    ${f.acoes?.length ? `<div><span class="kick apagado">O que fazer${f.ovelha ? ` · acompanha: ${esc(ovelha(f.ovelha)?.nome || "")}` : ""}</span>${acoesDoFoco(f)}</div>` : ""}
+    ${f.porque?.length || f.numero?.medicao ? `<details class="ar-mais"><summary>${[f.porque?.length && "Por que este foco", f.numero?.medicao && "como medir"].filter(Boolean).join(" e ")}</summary>
+      ${f.porque?.length ? `<ul class="ar-porque">${f.porque.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}${medicaoDoFoco(f)}
+      ${f.engrenagem ? `<p class="ar-eng">Engrenagem: ${esc(nomeEngrenagem(f.engrenagem))}</p>` : ""}</details>` : ""}
     ${escolhido ? `<div class="rs-bts"><button class="btn sec peq" type="button" id="ar-troca">Trocar o foco</button></div>`
       : `<div class="rs-bts"><button class="btn" type="button" id="ar-sim">${I.check} Esse é o foco</button><button class="btn sec" type="button" id="ar-outra">Voltar uma pergunta</button></div>`}</div>${folhaDeMedicao(f)}`;
 }

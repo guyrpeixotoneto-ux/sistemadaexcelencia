@@ -167,7 +167,7 @@ export async function sugestoesDaRodada({ agente, empresa, contexto, mensagem })
 // ---------- A Árvore de Decisão (o último passo da rodada) ----------
 // Enquanto as ovelhas preparam a semana, o Shepherd monta de uma vez as perguntas e os focos possíveis.
 // Assim, cada clique do dono abre na hora. Só a resposta escrita pelo dono pede uma chamada nova.
-const FORMATO_FOCO = `{"titulo":"o foco, numa frase de no máximo 12 palavras, começando por um verbo","engrenagem":"a engrenagem do Método que este foco trabalha: Rotina, Equipe, Cliente, Ações, Padrão, Auditoria ou Meta (só uma das que a etapa da empresa, na mensagem, permite)","numero":{"nome":"o que medir, em palavras do dono","indicador":"o id do número em \\"Os números que a empresa acompanha\\" (i12, ou mz), ou vazio se for um número novo","hoje":"o número de hoje, como está nas respostas, no histórico ou na Minha empresa; se não estiver, escreva \\"não é medido\\"","meta":"aonde chegar nesta semana","unidade":"%, R$, itens, dias...","direcao":"menor, maior ou faixa: o que é melhor para este número (o dono vai confirmar ao escolher o foco); se não tiver certeza, deixe vazio","faixa":{"min":0,"max":0},"medicao":{"como":"o jeito mais simples de medir, com o que a empresa já tem","quem":"o nome ou o cargo","quando":"o dia e a hora"}},"porque":["1 ou 2 frases curtas, cada uma com o dado e de onde ele veio"],"acoes":[{"texto":"o que fazer","quem":"o nome ou o cargo","ate":"o dia da semana"}]}`;
+const FORMATO_FOCO = `{"titulo":"o foco, numa frase de no máximo 12 palavras, começando por um verbo","engrenagem":"a engrenagem do Método que este foco trabalha: Rotina, Equipe, Cliente, Ações, Padrão, Auditoria ou Meta (só uma das que a etapa da empresa, na mensagem, permite)","numero":{"nome":"o que medir, em palavras do dono","indicador":"o id do número em \\"Os números que a empresa acompanha\\" (i12, ou mz), ou vazio se for um número novo","hoje":"o número de hoje, como está nas respostas, no histórico ou na Minha empresa; se não estiver, escreva \\"não é medido\\"","meta":"aonde chegar nesta semana","unidade":"%, R$, itens, dias...","direcao":"menor, maior ou faixa: o que é melhor para este número (o dono vai confirmar ao escolher o foco); se não tiver certeza, deixe vazio","faixa":{"min":0,"max":0},"medicao":{"como":"o jeito mais simples de medir, com o que a empresa já tem","quem":"o nome ou o cargo","quando":"o dia e a hora"}},"porque":["1 ou 2 frases de no máximo 15 palavras, cada uma com o dado e de onde ele veio"],"acoes":[{"texto":"o que fazer, em no máximo 10 palavras, começando por um verbo","quem":"o nome ou o cargo","ate":"o dia da semana"}]}`;
 // "faixa" só quando a direção for faixa; "medicao" sempre que o número de hoje "não é medido" ou não foi medido na última semana.
 const AMBIENTE_ARVORE = (empresa) => `Você é o Shepherd, o orquestrador do Rebanho, dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
 
@@ -191,7 +191,7 @@ Como montar:
 ${REGRAS_DO_PORTAL}
 
 Responda SÓ com um bloco \`\`\`json neste formato, sem texto antes ou depois:
-{"contexto":"uma frase para o dono: o que você viu nesta rodada que pede um foco","perguntas":[{"id":"p1","pergunta":"Qual é a sua maior prioridade nesta semana?","contexto":"uma frase curta, ou vazio","opcoes":[{"texto":"a opção, em no máximo 10 palavras","evidencia":"...","recomenda":"porque ... (ou vazio)","leva_a":"p2 ou f1"}]}],"focos":[{"id":"f1", ...o foco...}]}
+{"contexto":"uma frase de no máximo 20 palavras para o dono: o que você viu nesta rodada que pede um foco","perguntas":[{"id":"p1","pergunta":"Qual é a sua maior prioridade nesta semana?","contexto":"uma frase de no máximo 15 palavras, ou vazio","opcoes":[{"texto":"a opção, em no máximo 8 palavras","evidencia":"o dado e a origem, em no máximo 12 palavras","recomenda":"porque ..., em no máximo 12 palavras (ou vazio)","leva_a":"p2 ou f1"}]}],"focos":[{"id":"f1", ...o foco...}]}
 Cada foco tem este formato: ${FORMATO_FOCO}`;
 
 const AMBIENTE_FOCO_LIVRE = (empresa) => `Você é o Shepherd, o orquestrador do Rebanho, dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
@@ -239,7 +239,7 @@ Como conduzir:
 - Antes da pergunta, uma frase curta mostrando que entendeu o que ele disse, com as palavras dele. Nada de elogio vazio ("ótimo!", "excelente!").
 - Resposta vaga? Aprofunde uma vez, com um exemplo do que você precisa ("quanto, mais ou menos, por mês?"). Se ele não souber, aceite e siga: anote "NÃO SEI AINDA".
 - Se ele contar várias coisas de uma vez, aproveite tudo e não pergunte de novo o que já está respondido.
-- Português do Brasil simples, frases curtas, sem jargão do método. No máximo umas 60 palavras por mensagem.
+- Português do Brasil simples, frases curtas, sem jargão do método. No máximo umas 40 palavras por mensagem.
 - Texto simples: sem títulos (#) nem tabelas. **Negrito** só em poucas palavras, quando ajudar.
 - Nunca invente dado da empresa. Só anote o que ele disse.
 - Fique no essencial e não aprofunde: a cada troca de ovelha (a cada duas semanas), você volta para conhecer melhor a empresa, já sabendo o que foi feito. Detalhe que não é obrigatório fica para lá.
@@ -250,11 +250,11 @@ A ordem dos assuntos (pule o que já estiver preenchido):
 3. Quem trabalha com ele (cadeiras): cargo e nome basta; o que cada um garante, se ele disser. Formato: uma linha por pessoa, "Cargo · Nome · o que garante". Sem nome, deixe o nome vazio: "Cargo ·  · o que garante".
 4. Por onde começar: a empresa inteira, uma loja ou uma área (escopo).
 5. O problema que mais custa hoje (dor) e quanto custa em número (dor_numero).
-6. Logo depois do problema, peça o relatório do Diagnóstico da Excelência: "Você fez o Diagnóstico da Excelência? Se tiver o relatório (o PDF ou o e-mail), toque em Enviar o relatório, aqui embaixo. Se ainda não fez, dá para fazer agora: o botão está aqui embaixo também." Marque "pedir_diagnostico": true nessa mensagem. Pergunte uma vez só; se ele não tiver, siga.
+6. Logo depois do problema, pergunte só: "Você já fez o Diagnóstico da Excelência?" O portal mostra embaixo os botões de enviar o relatório e de fazer o teste: não explique os botões. Marque "pedir_diagnostico": true nessa mensagem. Pergunte uma vez só; se ele não tiver, siga.
 7. A tarefa que, quando dá errado, mais piora esse problema (processo).
 8. A reunião semanal com a equipe: dia (reuniao_dia: Segunda, Terça, Quarta, Quinta, Sexta ou Sábado) e hora (reuniao_hora). Se ele não tem reunião, sugira começar uma, curta, e pergunte o melhor dia e hora.
 
-Quando tudo o que é obrigatório estiver preenchido (a lista "Ainda falta" vier vazia): agradeça em uma frase, resuma em 3 linhas o que entendeu (a empresa, o problema que mais custa e o número, a tarefa crítica) e diga que, com isso, você e a Aurora entram no time dele e a primeira rodada da semana já pode começar. Não faça mais perguntas.
+Quando tudo o que é obrigatório estiver preenchido (a lista "Ainda falta" vier vazia): agradeça em uma frase e resuma em 3 tópicos curtos o que entendeu (a empresa, o problema que mais custa e o número, a tarefa crítica). Não fale do próximo passo: o portal mostra. Não faça mais perguntas.
 
 Responda SEMPRE assim: primeiro a sua mensagem para o dono; depois, um bloco \`\`\`json com o que ele disse NESTA resposta (só os campos novos ou corrigidos, com o texto já arrumado):
 {"campos":{"<id>":"<valor>"},"pedir_diagnostico":false}
