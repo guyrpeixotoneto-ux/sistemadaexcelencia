@@ -65,7 +65,7 @@ export function normalizaPlano(p, inicio) {
   for (let n = 1; n <= SEMANAS; n++) {
     const w = lista.find((x) => Number(x?.semana) === n) || {};
     const acoes = (Array.isArray(w.acoes) ? w.acoes : [])
-      .map((a) => ({ ovelha: ovelhaDaAcao(a?.ovelha, n), curto: str(a?.curto, 60), texto: str(a?.texto, 400), quem: str(a?.quem, 120), ate: str(a?.ate, 80), prova: str(a?.prova, 240) }))
+      .map((a) => ({ ovelha: ovelhaDaAcao(a?.ovelha, n), ...(str(a?.curto, 60) ? { curto: str(a?.curto, 60) } : {}), texto: str(a?.texto, 400), quem: str(a?.quem, 120), ate: str(a?.ate, 80), prova: str(a?.prova, 240) }))
       .filter((a) => a.texto).slice(0, 3)
       .map((a, i) => ({ id: `s${n}a${i + 1}`, ...a }));
     semanas.push({ semana: n, inicio: somaDias(inicio, 7 * (n - 1)), foco: str(w.foco, 160), ovelha: faseDa(n).ovelha, acoes });

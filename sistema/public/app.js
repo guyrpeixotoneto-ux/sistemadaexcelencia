@@ -494,15 +494,23 @@ async function telaMateriais() {
   const r = await carregaRebanho();
   const porAgente = (slug) => r.agentes.find((a) => a.slug === slug);
   casca(`<section class="heroi"><div class="kick">Biblioteca do Método</div><h1>Materiais<br><span>e modelos em branco.</span></h1>
-    <p>Os ${r.materiais.length} materiais do Método da Excelência, na versão em vigor, e os modelos que cada ovelha usa. Leia aqui ou baixe para a sua equipe.</p>
+    <p>O método inteiro, para ler aqui ou baixar para a equipe.</p>
     <div class="acoes"><a class="btn" href="/baixar/pacote">${I.baixar} Pacote completo (.zip)</a></div></section>
     <div class="titulo-sec"><div><span class="kick">${r.materiais.length} PDFs</span><h2>Materiais</h2></div></div>
-    <div class="mat-grade">${r.materiais.map((m) => cartaoMaterial(m).replace("</small>", ` · ${esc(porAgente(m.agente)?.nome || "")}</small>`)).join("")}</div>
+    <div class="mat-filtro" role="group" aria-label="Materiais de qual ovelha">
+      <button type="button" class="on" data-mf="">Todos</button>
+      ${r.agentes.map((a) => a.slug).filter((slug) => r.materiais.some((m) => m.agente === slug)).map((slug) => { const a = porAgente(slug), t = ovelha(slug); return a ? `<button type="button" data-mf="${slug}" style="--t:${t?.tom || "#f1effa"}">${t ? `<img src="/img/${t.imagem}" alt="">` : ""}${esc(a.nome)}</button>` : ""; }).join("")}
+    </div>
+    <div class="mat-grade">${r.materiais.map((m) => cartaoMaterial(m).replace('<div class="mat"', `<div class="mat" data-ag="${m.agente}"`).replace("</small>", ` · ${esc(porAgente(m.agente)?.nome || "")}</small>`)).join("")}</div>
     <div class="titulo-sec" id="modelos"><div><span class="kick">${r.modelos.length} arquivos</span><h2>Modelos em branco</h2></div></div>
     <div class="arq-grade">${r.modelos.map(cartaoModelo).join("")}</div>
     <div class="titulo-sec"><div><span class="kick">Opcional · para usar no seu Claude</span><h2>As skills</h2></div><a class="btn fantasma" href="/baixar/guia?ver=1" data-pdf="1" data-titulo="Guia de instalação">${I.olho} Guia de instalação</a></div>
     <div class="arq-grade">${r.agentes.map((a) => cartaoArquivo({ tipo: "zip", titulo: `${a.nome} · ${a.engrenagem}`, nome: `${a.numero}-${a.slug}.zip`, texto: "Envie no Claude em Plugins › Adicionar. Não descompacte.", href: `/baixar/skill/${a.slug}` })).join("")}</div>`, "materiais");
   ligaMateriais();
+  $$(".mat-filtro button").forEach((b) => (b.onclick = () => {
+    $$(".mat-filtro button").forEach((x) => x.classList.toggle("on", x === b));
+    $$(".mat-grade .mat").forEach((m) => (m.hidden = !!b.dataset.mf && m.dataset.ag !== b.dataset.mf));
+  }));
   if (location.hash) $(location.hash)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -658,8 +666,8 @@ async function telaCerebroGeral() {
   const basicoOk = estado.rebanho.empresa.ok;
   casca(`<section class="heroi com-ovelha"><div class="kick">Minha empresa</div>
     <h1>Conte sobre<br><span>a sua empresa.</span></h1>
-    <p>${basicoOk ? "O básico você já respondeu no Começar. O resto é opcional: quanto mais as ovelhas souberem, mais certeiras ficam as entregas. Onde faltar, elas perguntam na hora certa."
-      : "Só 5 perguntas são obrigatórias, as mesmas da etapa 1 do Começar. O resto é opcional: onde faltar, as ovelhas perguntam na hora certa."}</p>
+    <p>${basicoOk ? "O básico já está aqui. O resto é opcional: quanto mais as ovelhas souberem, mais certeiras as entregas."
+      : "Só 5 perguntas são obrigatórias. O resto, as ovelhas perguntam na hora certa."}</p>
     <div class="tempo-emp"><span class="b">${basicoOk ? "✓ O básico está feito" : "5 perguntas básicas · uns 10 min"}</span><span>O resto é opcional</span><span>Dá para salvar e voltar</span></div>
     <div class="acoes"><a class="btn sec" href="/baixar/cerebro">${I.baixar} Baixar o CEREBRO.md</a></div>
     <img class="ovelha" src="/img/shepherd.webp" alt=""></section><div id="minimo"></div><div id="form"></div>`, "cerebro");

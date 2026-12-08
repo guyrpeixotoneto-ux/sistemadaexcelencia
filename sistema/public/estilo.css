@@ -1541,3 +1541,9 @@ li.aberto .ac-seta{transform:rotate(90deg)}
 .rd-lado .ov-plano-l.curto li{gap:9px}
 .rd-lado .ac-linha p{white-space:normal;line-height:1.3}
 .ac-ov{background:var(--t,#f1effa)}
+.mat-filtro{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 16px}
+.mat-filtro button{display:inline-flex;align-items:center;gap:7px;border:1px solid #e6e3f3;background:#fff;border-radius:999px;padding:5px 14px 5px 6px;font:inherit;font-size:14px;color:var(--marinho);cursor:pointer}
+.mat-filtro button:first-child{padding-left:14px}
+.mat-filtro button img{width:26px;height:26px;border-radius:50%;background:var(--t);object-fit:contain}
+.mat-filtro button.on{background:var(--marinho);color:#fff;border-color:var(--marinho)}
+.mat-grade .mat[hidden]{display:none}
