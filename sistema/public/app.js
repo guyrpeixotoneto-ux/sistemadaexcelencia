@@ -208,8 +208,58 @@ function telaLogin(p) {
 
 // ---------- Casca ----------
 async function carregaRebanho(forcar = false) {
-  if (!estado.rebanho || forcar) [estado.rebanho, estado.motor] = await Promise.all([api("/api/rebanho"), api("/api/motor")]);
+  if (!estado.rebanho || forcar) {
+    [estado.rebanho, estado.motor] = await Promise.all([api("/api/rebanho"), api("/api/motor")]);
+    setTimeout(comemora, 700);
+  }
   return estado.rebanho;
+}
+
+// ---------- A comemoração: a ovelha pegou ----------
+// Na primeira vez que o dono abre o portal depois que uma ovelha pegou: ela pula até a bandeira,
+// cai confete e a próxima acende. Uma vez por ovelha (guardado neste aparelho).
+const PEGOU = {
+  "aurora-rotina": "A rotina anda sem você lembrar ninguém.",
+  "mimosa-equipe": "Cada processo tem dono, e o time foi ouvido.",
+  "clara-cliente": "Você sabe o que o cliente sente, e responde.",
+  "firmina-acoes": "O combinado está num lugar só, com prova.",
+  "dolly-padrao": "O jeito certo está escrito: qualquer um faz.",
+  "lupita-auditoria": "O combinado é conferido, com nota e foto.",
+  "estrela-meta": "Você sabe hoje se vai bater a meta.",
+};
+const chaveComemora = (t) => `comemorou:${estado.eu?.email || ""}:${t.slug}:${t.engatada_em || t.ativada_em || ""}`;
+function comemora() {
+  const m = estado.motor;
+  if (!m?.time || $(".festa") || document.hidden) return;
+  const t = m.time.find((x) => x.slug !== "shepherd" && x.ativa && x.pronta && !localStorage.getItem(chaveComemora(x)));
+  if (!t) return;
+  localStorage.setItem(chaveComemora(t), "1");
+  const i = m.time.indexOf(t), prox = m.time[i + 1];
+  const podeAtivar = prox && !prox.ativa && prox.slug === m.proxima;
+  const cores = [t.cor, "#f5b642", "#2fb67c", "#e0567a", "#4a7bf0", prox?.cor || "#6d4bd8"];
+  const confete = Array.from({ length: 46 }, (_, k) => `<i style="--x:${(Math.random() * 100).toFixed(1)}%;--d:${(Math.random() * 0.9).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg;--c:${cores[k % cores.length]};--s:${(0.7 + Math.random() * 0.7).toFixed(2)}"></i>`).join("");
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal festa" role="dialog" aria-modal="true" aria-labelledby="festa-t" style="--c:${t.cor};--t:${t.tom}">
+    <div class="festa-caixa"><div class="festa-confete" aria-hidden="true">${confete}</div>
+      <div class="festa-cena" aria-hidden="true">
+        <svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M16 100C100 50 190 120 280 84" class="festa-chao"/><path d="M16 100C100 50 190 120 280 84" class="festa-feito" pathLength="1"/></svg>
+        <span class="festa-bandeira">${ICO_BANDEIRA}</span>
+        <img class="festa-ov" src="/img/${t.imagem}" alt="">
+        ${prox ? `<img class="festa-prox" src="/img/${prox.imagem}" alt="">` : ""}
+      </div>
+      <span class="kick">Pegou · ${esc(t.engrenagem)}</span>
+      <h2 id="festa-t">${esc(maiuscula(oA(t)))} pegou!</h2>
+      <p>${esc(PEGOU[t.slug] || "A parte dela já anda sozinha.")}</p>
+      ${prox ? `<p class="festa-vem">${esc(maiuscula(oA(prox)))} ${prox.ativa ? "já está no time." : "pode entrar no time agora."} ${esc(maiuscula(oA(t)))} continua conferindo a parte dela.</p>`
+        : `<p class="festa-vem">O Motor inteiro está girando. 🎉</p>`}
+      <div class="festa-bt">${podeAtivar ? `<button class="btn" id="festa-ativa" style="background:${prox.cor}">Ativar ${esc(oA(prox))} ${I.seta}</button><button class="btn fantasma" id="festa-fecha">Depois</button>`
+        : `<button class="btn" id="festa-fecha">Que bom!</button>`}</div>
+    </div></div>`);
+  const fecha = () => $(".festa")?.remove();
+  $("#festa-fecha").onclick = fecha;
+  $(".festa").onclick = (e) => { if (e.target.classList.contains("festa")) fecha(); };
+  document.addEventListener("keydown", function esc_(e) { if (e.key === "Escape") { fecha(); document.removeEventListener("keydown", esc_); } });
+  if ($("#festa-ativa")) $("#festa-ativa").onclick = () => { fecha(); ativaOvelha(prox); };
+  $("#festa-ativa, #festa-fecha")?.focus();
 }
 // ---------- A jornada: Minha empresa e os oito agentes, um passo de cada vez ----------
 const CAD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
