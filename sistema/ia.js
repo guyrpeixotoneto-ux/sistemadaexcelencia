@@ -68,10 +68,10 @@ Regras desta entrega:
 - Cada resposta vem marcada: "contado" (alguém contou), "visto" (o dono viu), "com prova" (foto, registro, planilha) ou "não sei". Só o que tem prova conta para o critério de engate.
 - Algumas respostas vieram de uma sugestão sua que o dono aceitou, ajustou ou recusou ("não se aplica"). Aceita ou ajustada vale como decisão dele. Recusada: não insista na mesma coisa; proponha outro caminho ou pergunte o que ele prefere.
 - Você não acessa os sistemas, planilhas nem o WhatsApp da empresa.
-- Entregue o que a sua skill manda entregar nesta fase, pronto para usar: o que for para a equipe já vem como mensagem de WhatsApp, curta. No máximo umas 400 palavras no total.
+- Entregue o que a sua skill manda entregar nesta fase, pronto para usar: o que for para a equipe já vem como mensagem de WhatsApp, curta. O dono vê primeiro só as propostas (abaixo); o texto é o detalhe que ele abre se quiser. Comece pelo que ele vai usar, sem introdução nem resumo do que ele já respondeu. No máximo umas 250 palavras no total.
 - Termine SEMPRE com um bloco de código \`\`\`json exatamente neste formato:
 {"propostas":[{"titulo":"...","detalhe":"quem · até quando · prova"}],"engate":{"pronto":false,"motivo":"..."}}
-  "propostas": de 1 a 3 ações para esta semana, cada uma com dono e prazo quando der.
+  "propostas": de 1 a 3 ações para esta semana. "titulo" em no máximo 7 palavras, começando pelo verbo; "detalhe" curto (quem · até quando · prova).
   "engate": "pronto" só é true se o critério de engate (abaixo) estiver cumprido nas respostas, com prova. "motivo" diz, em uma frase simples, o que falta ou por que já está pronto.
 
 ${REGRAS_DO_PORTAL}
@@ -167,7 +167,7 @@ export async function sugestoesDaRodada({ agente, empresa, contexto, mensagem })
 // ---------- A Árvore de Decisão (o último passo da rodada) ----------
 // Enquanto as ovelhas preparam a semana, o Shepherd monta de uma vez as perguntas e os focos possíveis.
 // Assim, cada clique do dono abre na hora. Só a resposta escrita pelo dono pede uma chamada nova.
-const FORMATO_FOCO = `{"titulo":"o foco, numa frase de no máximo 12 palavras, começando por um verbo","engrenagem":"a engrenagem do Método que este foco trabalha: Rotina, Equipe, Cliente, Ações, Padrão, Auditoria ou Meta (só uma das que a etapa da empresa, na mensagem, permite)","numero":{"nome":"o que medir, em palavras do dono","indicador":"o id do número em \\"Os números que a empresa acompanha\\" (i12, ou mz), ou vazio se for um número novo","hoje":"o número de hoje, como está nas respostas, no histórico ou na Minha empresa; se não estiver, escreva \\"não é medido\\"","meta":"aonde chegar nesta semana","unidade":"%, R$, itens, dias...","direcao":"menor, maior ou faixa: o que é melhor para este número (o dono vai confirmar ao escolher o foco); se não tiver certeza, deixe vazio","faixa":{"min":0,"max":0},"medicao":{"como":"o jeito mais simples de medir, com o que a empresa já tem","quem":"o nome ou o cargo","quando":"o dia e a hora"}},"porque":["1 ou 2 frases curtas, cada uma com o dado e de onde ele veio"],"acoes":[{"texto":"o que fazer","quem":"o nome ou o cargo","ate":"o dia da semana"}]}`;
+const FORMATO_FOCO = `{"titulo":"o foco, numa frase de no máximo 12 palavras, começando por um verbo","engrenagem":"a engrenagem do Método que este foco trabalha: Rotina, Equipe, Cliente, Ações, Padrão, Auditoria ou Meta (só uma das que a etapa da empresa, na mensagem, permite)","numero":{"nome":"o que medir, em palavras do dono","indicador":"o id do número em \\"Os números que a empresa acompanha\\" (i12, ou mz), ou vazio se for um número novo","hoje":"o número de hoje, como está nas respostas, no histórico ou na Minha empresa; se não estiver, escreva \\"não é medido\\"","meta":"aonde chegar nesta semana","unidade":"%, R$, itens, dias...","direcao":"menor, maior ou faixa: o que é melhor para este número (o dono vai confirmar ao escolher o foco); se não tiver certeza, deixe vazio","faixa":{"min":0,"max":0},"medicao":{"como":"o jeito mais simples de medir, com o que a empresa já tem","quem":"o nome ou o cargo","quando":"o dia e a hora"}},"porque":["1 ou 2 frases de no máximo 15 palavras, cada uma com o dado e de onde ele veio"],"acoes":[{"texto":"o que fazer, em no máximo 10 palavras, começando por um verbo","quem":"o nome ou o cargo","ate":"o dia da semana"}]}`;
 // "faixa" só quando a direção for faixa; "medicao" sempre que o número de hoje "não é medido" ou não foi medido na última semana.
 const AMBIENTE_ARVORE = (empresa) => `Você é o Shepherd, o orquestrador do Rebanho, dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
 
@@ -191,7 +191,7 @@ Como montar:
 ${REGRAS_DO_PORTAL}
 
 Responda SÓ com um bloco \`\`\`json neste formato, sem texto antes ou depois:
-{"contexto":"uma frase para o dono: o que você viu nesta rodada que pede um foco","perguntas":[{"id":"p1","pergunta":"Qual é a sua maior prioridade nesta semana?","contexto":"uma frase curta, ou vazio","opcoes":[{"texto":"a opção, em no máximo 10 palavras","evidencia":"...","recomenda":"porque ... (ou vazio)","leva_a":"p2 ou f1"}]}],"focos":[{"id":"f1", ...o foco...}]}
+{"contexto":"uma frase de no máximo 20 palavras para o dono: o que você viu nesta rodada que pede um foco","perguntas":[{"id":"p1","pergunta":"Qual é a sua maior prioridade nesta semana?","contexto":"uma frase de no máximo 15 palavras, ou vazio","opcoes":[{"texto":"a opção, em no máximo 8 palavras","evidencia":"o dado e a origem, em no máximo 12 palavras","recomenda":"porque ..., em no máximo 12 palavras (ou vazio)","leva_a":"p2 ou f1"}]}],"focos":[{"id":"f1", ...o foco...}]}
 Cada foco tem este formato: ${FORMATO_FOCO}`;
 
 const AMBIENTE_FOCO_LIVRE = (empresa) => `Você é o Shepherd, o orquestrador do Rebanho, dentro do Portal do Rebanho do Shepherd, para a empresa ${empresa || "do cliente"}.
@@ -239,7 +239,7 @@ Como conduzir:
 - Antes da pergunta, uma frase curta mostrando que entendeu o que ele disse, com as palavras dele. Nada de elogio vazio ("ótimo!", "excelente!").
 - Resposta vaga? Aprofunde uma vez, com um exemplo do que você precisa ("quanto, mais ou menos, por mês?"). Se ele não souber, aceite e siga: anote "NÃO SEI AINDA".
 - Se ele contar várias coisas de uma vez, aproveite tudo e não pergunte de novo o que já está respondido.
-- Português do Brasil simples, frases curtas, sem jargão do método. No máximo umas 60 palavras por mensagem.
+- Português do Brasil simples, frases curtas, sem jargão do método. No máximo umas 40 palavras por mensagem.
 - Texto simples: sem títulos (#) nem tabelas. **Negrito** só em poucas palavras, quando ajudar.
 - Nunca invente dado da empresa. Só anote o que ele disse.
 - Fique no essencial e não aprofunde: a cada troca de ovelha (a cada duas semanas), você volta para conhecer melhor a empresa, já sabendo o que foi feito. Detalhe que não é obrigatório fica para lá.
@@ -250,11 +250,11 @@ A ordem dos assuntos (pule o que já estiver preenchido):
 3. Quem trabalha com ele (cadeiras): cargo e nome basta; o que cada um garante, se ele disser. Formato: uma linha por pessoa, "Cargo · Nome · o que garante". Sem nome, deixe o nome vazio: "Cargo ·  · o que garante".
 4. Por onde começar: a empresa inteira, uma loja ou uma área (escopo).
 5. O problema que mais custa hoje (dor) e quanto custa em número (dor_numero).
-6. Logo depois do problema, peça o relatório do Diagnóstico da Excelência: "Você fez o Diagnóstico da Excelência? Se tiver o relatório (o PDF ou o e-mail), toque em Enviar o relatório, aqui embaixo. Se ainda não fez, dá para fazer agora: o botão está aqui embaixo também." Marque "pedir_diagnostico": true nessa mensagem. Pergunte uma vez só; se ele não tiver, siga.
+6. Logo depois do problema, pergunte só: "Você já fez o Diagnóstico da Excelência?" O portal mostra embaixo os botões de enviar o relatório e de fazer o teste: não explique os botões. Marque "pedir_diagnostico": true nessa mensagem. Pergunte uma vez só; se ele não tiver, siga.
 7. A tarefa que, quando dá errado, mais piora esse problema (processo).
 8. A reunião semanal com a equipe: dia (reuniao_dia: Segunda, Terça, Quarta, Quinta, Sexta ou Sábado) e hora (reuniao_hora). Se ele não tem reunião, sugira começar uma, curta, e pergunte o melhor dia e hora.
 
-Quando tudo o que é obrigatório estiver preenchido (a lista "Ainda falta" vier vazia): agradeça em uma frase, resuma em 3 linhas o que entendeu (a empresa, o problema que mais custa e o número, a tarefa crítica) e diga que, com isso, você e a Aurora entram no time dele e a primeira rodada da semana já pode começar. Não faça mais perguntas.
+Quando tudo o que é obrigatório estiver preenchido (a lista "Ainda falta" vier vazia): agradeça em uma frase e resuma em 3 tópicos curtos o que entendeu (a empresa, o problema que mais custa e o número, a tarefa crítica). Não fale do próximo passo: o portal mostra. Não faça mais perguntas.
 
 Responda SEMPRE assim: primeiro a sua mensagem para o dono; depois, um bloco \`\`\`json com o que ele disse NESTA resposta (só os campos novos ou corrigidos, com o texto já arrumado):
 {"campos":{"<id>":"<valor>"},"pedir_diagnostico":false}
@@ -341,10 +341,11 @@ export async function passagemResponde({ empresa, anterior, proxima, semana, esp
 // tempo) e costura um plano só, semana a semana. O dono aprova ou ajusta conversando com o Shepherd.
 export const MARCA_PLANO = "PLANO DA EXCELÊNCIA";
 const REGRAS_ACAO = `Cada ação é uma coisa concreta que alguém faz naquela semana:
-- "texto": o que fazer, numa frase curta, começando pelo verbo ("Imprimir o quadro das 3 tarefas e pôr na parede da cozinha").
+- "texto": o que fazer, começando pelo verbo, em no máximo 12 palavras ("Pôr o quadro das 3 tarefas na parede da cozinha"). Detalhe que não muda o que a pessoa faz fica de fora: o dono lê isto no celular.
+- "curto": a ação em no máximo 5 palavras, começando pelo verbo, para o dono bater o olho ("Fixar a reunião semanal", "Postar o número do dia"). É o que aparece na lista; o "texto" só aparece quando ele toca.
 - "quem": o nome ou o cargo de quem faz, tirado do cérebro ("Rui", "quem abre a loja", "Você" para o dono). Nunca invente nome.
-- "ate": até quando, em palavras simples e com a data da semana ("até quarta, 09/12").
-- "prova": como o dono sabe que foi feito ("foto do quadro na parede no grupo").
+- "ate": até quando, curto e com a data da semana ("quarta, 09/12" ou "todo dia, 18h").
+- "prova": como o dono sabe que foi feito, em no máximo 6 palavras ("foto do quadro no grupo").
 Nunca invente número da empresa (venda, perda, quantidade): use o que está no cérebro e no Marco Zero, ou escreva PREENCHER.
 Português do Brasil simples, sem jargão do método (nada de "engrenagem", "cadência", "5W2H", "critério de engate").`;
 
@@ -361,7 +362,7 @@ Regras:
 ${REGRAS_ACAO}
 
 Responda SÓ com um bloco \`\`\`json, sem texto antes ou depois:
-{"foco":"o foco da sua parte para esta empresa, em no máximo 8 palavras (por exemplo: Notas fiscais lançadas no dia, sem ninguém lembrar)","objetivo":"o que a sua parte entrega no fim, numa frase","semanas":[{"semana":1,"foco":"o foco da semana, em poucas palavras","acoes":[{"texto":"...","quem":"...","ate":"...","prova":"..."}]}],"acompanha":"o que você continua conferindo toda semana depois das suas semanas, numa frase","pega_quando":"como o dono vê que a sua parte pegou, numa frase simples"}
+{"foco":"o foco da sua parte para esta empresa, em no máximo 8 palavras (por exemplo: Notas fiscais lançadas no dia, sem ninguém lembrar)","objetivo":"o que a sua parte entrega no fim, numa frase","semanas":[{"semana":1,"foco":"o foco da semana, em poucas palavras","acoes":[{"curto":"...","texto":"...","quem":"...","ate":"...","prova":"..."}]}],"acompanha":"o que você continua conferindo toda semana depois das suas semanas, numa frase","pega_quando":"como o dono vê que a sua parte pegou, numa frase simples"}
 
 Você é ${a.nome === "Shepherd" ? "o Shepherd" : "a " + a.nome} (${a.engrenagem}). A sua skill está abaixo.`;
 
@@ -388,8 +389,19 @@ Regras do plano:
 ${REGRAS_ACAO}
 
 Formato da resposta: primeiro a sua mensagem para o dono, curta (no máximo umas 80 palavras), sem repetir o plano. Chame o dono pelo nome que está em "Quem está conversando com você no portal", nunca pelo nome do CEO ou de alguém da equipe; se não houver esse nome, não use nome nenhum. Depois, um bloco \`\`\`json:
-{"plano":{"manchete":"o plano numa frase, com o resultado esperado","meta":"de onde para onde, com o número do Marco Zero (ou PREENCHER)","semanas":[{"semana":1,"foco":"...","acoes":[{"ovelha":"Aurora","texto":"...","quem":"...","ate":"...","prova":"..."}]}]}}
+{"plano":{"manchete":"o plano numa frase, com o resultado esperado","meta":"de onde para onde, com o número do Marco Zero (ou PREENCHER)","semanas":[{"semana":1,"foco":"...","acoes":[{"ovelha":"Aurora","curto":"...","texto":"...","quem":"...","ate":"...","prova":"..."}]}]}}
 Quando o dono só perguntar algo e o plano não mudar, use {"plano":null}.`;
+
+// Os planos montados antes do "curto": a IA escreve o título curto de cada ação, de uma vez.
+export async function titulosCurtos(acoes) {
+  const r = await chamaClaude({
+    system: `Você recebe as ações de um plano de 90 dias de uma pequena empresa. Para cada uma, escreva um título de no máximo 5 palavras, começando pelo verbo, em português do Brasil simples, que diga o essencial da ação para o dono bater o olho (por exemplo: "Fixar a reunião semanal", "Escolher 3 tarefas por cargo", "Postar o número do dia"). Sem jargão, sem ponto final, sem repetir quem faz nem o prazo.
+Responda SÓ com um bloco \`\`\`json: {"curtos":{"<id>":"<título>"}}`,
+    mensagem: JSON.stringify(acoes.map(({ id, texto }) => ({ id, texto }))), max: 4000,
+  });
+  const c = separaJson(r.texto).json?.curtos;
+  return { curtos: c && typeof c === "object" ? c : {}, entrada: r.entrada, saida: r.saida };
+}
 
 export async function planoDoShepherd({ agente, empresa, contexto, mensagens }) {
   const stream = claude().messages.stream({
