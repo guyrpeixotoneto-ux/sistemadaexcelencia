@@ -210,10 +210,38 @@ function telaLogin(p) {
 async function carregaRebanho(forcar = false) {
   if (!estado.rebanho || forcar) {
     [estado.rebanho, estado.motor] = await Promise.all([api("/api/rebanho"), api("/api/motor")]);
-    setTimeout(comemora, 700);
+    setTimeout(() => boasVindas() || comemora(), 700);
   }
   return estado.rebanho;
 }
+
+// ---------- Boas-vindas: o vídeo do Guy na primeira entrada ----------
+// Aparece uma vez (neste aparelho), enquanto o Começar não está feito. Depois, o link no Começar abre de novo.
+const chaveBoasVindas = () => `boasvindas:${estado.eu?.email || ""}`;
+function boasVindas(forcar = false) {
+  if (!forcar && (estado.motor?.marco?.feito || localStorage.getItem(chaveBoasVindas()) || $(".modal") || document.hidden)) return false;
+  localStorage.setItem(chaveBoasVindas(), "1");
+  const nome = String(estado.eu?.nome || "").trim().split(/\s+/)[0];
+  const feito = !!estado.motor?.marco?.feito;
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal bv" role="dialog" aria-modal="true" aria-labelledby="bv-t">
+    <div class="bv-caixa"><div class="bv-video"><video src="/videos/boas-vindas.mp4" poster="/videos/boas-vindas.jpg" controls playsinline preload="metadata"></video></div>
+      <div class="bv-pe"><div><span class="kick">Boas-vindas · 1min20</span><h2 id="bv-t">${nome ? `${esc(nome)}, que bom ter você aqui.` : "Que bom ter você aqui."}</h2>
+        <p>Um recado rápido do Guy antes de começar.</p></div>
+        <div class="bv-bt">${feito ? `<button class="btn" id="bv-fecha">Fechar</button>`
+          : `<button class="btn" id="bv-vai">Começar ${I.seta}</button><button class="btn fantasma" id="bv-fecha">Ver depois</button>`}</div></div>
+    </div></div>`);
+  const caixa = $(".bv"), v = $("video", caixa);
+  const fecha = () => { v.pause(); caixa.remove(); document.removeEventListener("keydown", tecla); };
+  const tecla = (e) => { if (e.key === "Escape") fecha(); };
+  document.addEventListener("keydown", tecla);
+  caixa.onclick = (e) => { if (e.target === caixa) fecha(); };
+  $("#bv-fecha").onclick = fecha;
+  if ($("#bv-vai")) $("#bv-vai").onclick = () => { fecha(); if (location.pathname !== "/comecar") ir("/comecar"); };
+  v.onended = () => $("#bv-vai")?.classList.add("pulsa");
+  return true;
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-bv]")) { e.preventDefault(); boasVindas(true); } });
+const linkBoasVindas = `<button type="button" class="bv-link" data-bv><span class="bv-play">▶</span>Vídeo de boas-vindas · 1min20</button>`;
 
 // ---------- A comemoração: a ovelha pegou ----------
 // Na primeira vez que o dono abre o portal depois que uma ovelha pegou: ela pula até a bandeira,
@@ -1858,7 +1886,7 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
   const y = $("#msgs.en-msgs") ? window.scrollY : null;
   casca(`<section class="heroi rd-heroi en-heroi"><div class="kick">Começar · uns 10 minutos</div>
     <h1>Conte ao Shepherd<br><span>como está a sua empresa.</span></h1>
-    <p>Escreva ou fale. Dá para parar e voltar depois.</p></section>
+    <p>Escreva ou fale. Dá para parar e voltar depois.</p>${linkBoasVindas}</section>
     <div class="rd-grade">
       <div class="rd-chat"><div class="rd-msgs en-msgs" id="msgs">${E.mensagens.map(bolha).join("")}${digitando}</div><div class="rd-resp" id="resp"></div></div>
       <div class="rd-lado">${lado}</div>
@@ -1943,7 +1971,7 @@ async function telaComecar(abrir = null) {
   const DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
   casca(`<section class="heroi"><div class="kick">Começar · uns 10 minutos</div><h1>Conte ao Shepherd<br><span>onde a empresa está hoje.</span></h1>
     <p>Nada para instalar. Com estas respostas, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.</p>
-    ${m.ia && !m.marco.feito ? `<a class="btn sec peq" href="/comecar" data-ir>Prefiro conversar com o Shepherd</a>` : ""}</section>
+    ${m.ia && !m.marco.feito ? `<a class="btn sec peq" href="/comecar" data-ir>Prefiro conversar com o Shepherd</a>` : ""}${linkBoasVindas}</section>
     <form class="cartao com-form com-etapa" id="fe" novalidate>
       <div class="com-passo sem"><span class="com-n ${r.empresa.ok ? "ok" : ""}">${r.empresa.ok ? "✓" : "1"}</span>
         <div><h3>O básico da empresa</h3><p>O nome, o que faz, quem atende, a promessa ao cliente e quem cuida de cada área. ${r.empresa.ok ? "Feito." : `Faltam ${faltaEmp} de ${r.empresa.minimo.length} itens.`}</p></div>
