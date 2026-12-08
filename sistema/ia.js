@@ -342,6 +342,7 @@ export async function passagemResponde({ empresa, anterior, proxima, semana, esp
 export const MARCA_PLANO = "PLANO DA EXCELÊNCIA";
 const REGRAS_ACAO = `Cada ação é uma coisa concreta que alguém faz naquela semana:
 - "texto": o que fazer, começando pelo verbo, em no máximo 12 palavras ("Pôr o quadro das 3 tarefas na parede da cozinha"). Detalhe que não muda o que a pessoa faz fica de fora: o dono lê isto no celular.
+- "curto": a ação em no máximo 5 palavras, começando pelo verbo, para o dono bater o olho ("Fixar a reunião semanal", "Postar o número do dia"). É o que aparece na lista; o "texto" só aparece quando ele toca.
 - "quem": o nome ou o cargo de quem faz, tirado do cérebro ("Rui", "quem abre a loja", "Você" para o dono). Nunca invente nome.
 - "ate": até quando, curto e com a data da semana ("quarta, 09/12" ou "todo dia, 18h").
 - "prova": como o dono sabe que foi feito, em no máximo 6 palavras ("foto do quadro no grupo").
@@ -361,7 +362,7 @@ Regras:
 ${REGRAS_ACAO}
 
 Responda SÓ com um bloco \`\`\`json, sem texto antes ou depois:
-{"foco":"o foco da sua parte para esta empresa, em no máximo 8 palavras (por exemplo: Notas fiscais lançadas no dia, sem ninguém lembrar)","objetivo":"o que a sua parte entrega no fim, numa frase","semanas":[{"semana":1,"foco":"o foco da semana, em poucas palavras","acoes":[{"texto":"...","quem":"...","ate":"...","prova":"..."}]}],"acompanha":"o que você continua conferindo toda semana depois das suas semanas, numa frase","pega_quando":"como o dono vê que a sua parte pegou, numa frase simples"}
+{"foco":"o foco da sua parte para esta empresa, em no máximo 8 palavras (por exemplo: Notas fiscais lançadas no dia, sem ninguém lembrar)","objetivo":"o que a sua parte entrega no fim, numa frase","semanas":[{"semana":1,"foco":"o foco da semana, em poucas palavras","acoes":[{"curto":"...","texto":"...","quem":"...","ate":"...","prova":"..."}]}],"acompanha":"o que você continua conferindo toda semana depois das suas semanas, numa frase","pega_quando":"como o dono vê que a sua parte pegou, numa frase simples"}
 
 Você é ${a.nome === "Shepherd" ? "o Shepherd" : "a " + a.nome} (${a.engrenagem}). A sua skill está abaixo.`;
 
@@ -388,8 +389,19 @@ Regras do plano:
 ${REGRAS_ACAO}
 
 Formato da resposta: primeiro a sua mensagem para o dono, curta (no máximo umas 80 palavras), sem repetir o plano. Chame o dono pelo nome que está em "Quem está conversando com você no portal", nunca pelo nome do CEO ou de alguém da equipe; se não houver esse nome, não use nome nenhum. Depois, um bloco \`\`\`json:
-{"plano":{"manchete":"o plano numa frase, com o resultado esperado","meta":"de onde para onde, com o número do Marco Zero (ou PREENCHER)","semanas":[{"semana":1,"foco":"...","acoes":[{"ovelha":"Aurora","texto":"...","quem":"...","ate":"...","prova":"..."}]}]}}
+{"plano":{"manchete":"o plano numa frase, com o resultado esperado","meta":"de onde para onde, com o número do Marco Zero (ou PREENCHER)","semanas":[{"semana":1,"foco":"...","acoes":[{"ovelha":"Aurora","curto":"...","texto":"...","quem":"...","ate":"...","prova":"..."}]}]}}
 Quando o dono só perguntar algo e o plano não mudar, use {"plano":null}.`;
+
+// Os planos montados antes do "curto": a IA escreve o título curto de cada ação, de uma vez.
+export async function titulosCurtos(acoes) {
+  const r = await chamaClaude({
+    system: `Você recebe as ações de um plano de 90 dias de uma pequena empresa. Para cada uma, escreva um título de no máximo 5 palavras, começando pelo verbo, em português do Brasil simples, que diga o essencial da ação para o dono bater o olho (por exemplo: "Fixar a reunião semanal", "Escolher 3 tarefas por cargo", "Postar o número do dia"). Sem jargão, sem ponto final, sem repetir quem faz nem o prazo.
+Responda SÓ com um bloco \`\`\`json: {"curtos":{"<id>":"<título>"}}`,
+    mensagem: JSON.stringify(acoes.map(({ id, texto }) => ({ id, texto }))), max: 4000,
+  });
+  const c = separaJson(r.texto).json?.curtos;
+  return { curtos: c && typeof c === "object" ? c : {}, entrada: r.entrada, saida: r.saida };
+}
 
 export async function planoDoShepherd({ agente, empresa, contexto, mensagens }) {
   const stream = claude().messages.stream({

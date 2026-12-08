@@ -1474,6 +1474,45 @@ function itemAcao(a, { marcavel = false, ovelhaTag = "" } = {}) {
     : `<button type="button" class="pl-bola trava" data-trava title="Aprove o plano para marcar" aria-label="Aprove o plano para marcar">${I.check}</button>`;
   return `<li class="ac${feito ? " feito" : ""}${a.atrasada ? " atrasada" : ""}" data-ac="${esc(a.id)}">${bola}<div><p>${esc(a.texto)}</p><div class="pl-meta">${meta}</div></div></li>`;
 }
+// A ação numa linha só: o título curto, quem e o dia. O texto inteiro e a prova abrem com um toque.
+// Plano antigo, sem o título curto (enquanto a IA não escreve): o começo do texto, até a primeira pausa.
+const tituloDe = (a) => {
+  if (a.curto) return a.curto;
+  const t = String(a.texto || "").split(/\s[(:–-]\s?|,\s|;\s/)[0].trim(), w = t.split(/\s+/);
+  return w.length > 7 ? w.slice(0, 6).join(" ") + "…" : t;
+};
+const DIAS = { segunda: "seg", terça: "ter", terca: "ter", quarta: "qua", quinta: "qui", sexta: "sex", sábado: "sáb", sabado: "sáb", domingo: "dom" };
+const diaCurto = (ate) => {
+  const t = String(ate || "").toLowerCase();
+  if (!t) return "";
+  if (/todo dia|todos os dias|diariamente/.test(t)) { const h = t.match(/\b\d{1,2}h\d{0,2}\b/); return `todo dia${h ? " " + h[0] : ""}`; }
+  // "de quarta, 09/12, a sexta, 11/12": o prazo é o último dia.
+  const ds = [...t.matchAll(/(segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)(?:-feira)?,?\s*(\d{2}\/\d{2})?/g)].pop();
+  if (ds) return `${DIAS[ds[1]]}${ds[2] ? " " + ds[2] : ""}`;
+  const d = t.match(/\d{2}\/\d{2}/);
+  return d ? d[0] : t.split(/\s+/).slice(0, 3).join(" ");
+};
+const quemCurto = (quem) => {
+  const ns = String(quem || "").split(/,\s*|\s+e\s+/).map((x) => x.trim()).filter(Boolean);
+  return ns.length > 1 ? `${ns[0]} +${ns.length - 1}` : ns[0] || "";
+};
+function itemCurto(a, { marcavel = false } = {}) {
+  const feito = a.estado === "feito";
+  const bola = marcavel
+    ? `<button type="button" class="pl-bola" data-acao="${esc(a.id)}" data-feito="${feito ? 1 : 0}" title="${feito ? "Desmarcar" : "Marcar como feito"}" aria-label="${feito ? "Desmarcar" : "Marcar como feito"}" aria-pressed="${feito}">${I.check}</button>`
+    : `<button type="button" class="pl-bola trava" data-trava title="Aprove o plano para marcar" aria-label="Aprove o plano para marcar">${I.check}</button>`;
+  const tag = a.atrasada ? `<span class="ac-tag atraso">atrasada</span>` : a.estado === "em_parte" ? `<span class="ac-tag parte">em parte</span>` : "";
+  return `<li class="ac ac-curto${feito ? " feito" : ""}${a.atrasada ? " atrasada" : ""}" data-ac="${esc(a.id)}">${bola}<div>
+    <button type="button" class="ac-linha" aria-expanded="false"><p>${esc(tituloDe(a))}</p>${tag}
+      ${a.quem ? `<span class="ac-quem" title="${esc(a.quem)}">${esc(quemCurto(a.quem))}</span>` : ""}${a.ate ? `<span class="ac-dia" title="${esc(a.ate)}">${esc(diaCurto(a.ate))}</span>` : ""}<i class="ac-seta" aria-hidden="true">›</i></button>
+    <div class="ac-mais" hidden><p>${esc(a.texto)}</p><div class="pl-meta">${a.quem ? `<span>${I.pessoa}${esc(a.quem)}</span>` : ""}${a.ate ? `<span>${I.relogio}${esc(a.ate)}</span>` : ""}${a.prova ? `<span>${I.check}Prova: ${esc(a.prova)}</span>` : ""}</div></div>
+  </div></li>`;
+}
+const ligaCurtos = (raiz = document) => $$(".ac-linha", raiz).forEach((b) => (b.onclick = () => {
+  const mais = b.nextElementSibling, abre = mais.hidden;
+  mais.hidden = !abre; b.setAttribute("aria-expanded", abre); b.closest("li").classList.toggle("aberto", abre);
+}));
+
 // Liga as bolinhas: marca no servidor e redesenha só o item (a tela não pula).
 function ligaAcoes(raiz = document, aoMudar = null) {
   // Antes de aprovar, a bolinha explica por que ainda não marca.
@@ -1490,10 +1529,11 @@ function ligaAcoes(raiz = document, aoMudar = null) {
       const a = P.foco_acao || P.plano.semanas.flatMap((s) => s.acoes).find((x) => x.id === b.dataset.acao);
       $$(`li[data-ac="${b.dataset.acao}"]`).forEach((li) => {
         const novo = document.createElement("template");
-        novo.innerHTML = itemAcao(a, { marcavel: true, ovelhaTag: li.querySelector(".pl-ov")?.outerHTML || "" });
+        novo.innerHTML = li.classList.contains("ac-curto") ? itemCurto(a, { marcavel: true }) : itemAcao(a, { marcavel: true, ovelhaTag: li.querySelector(".pl-ov")?.outerHTML || "" });
         li.replaceWith(novo.content.firstElementChild);
       });
       ligaAcoes(document, aoMudar);
+      ligaCurtos();
       if (marcar) aviso("Marcado como feito.");
       aoMudar?.(P);
     } catch (e) { aviso(e.message); b.disabled = false; }
@@ -2631,8 +2671,7 @@ async function telaTime(slug) {
     <div id="ov-subs"></div><div id="ov-time">${corpo}</div><div id="ov-aba" hidden></div></div>`, slug);
   ligaEntregas();
   andaNaTrilha();
-  // A ação curta abre inteira com um toque no texto.
-  $$(".ov-plano-l.curto li p").forEach((x) => (x.onclick = () => x.closest("li").classList.toggle("aberto")));
+  ligaCurtos();
   if ($("#ativar")) $("#ativar").onclick = () => ativaOvelha(t);
   if ($("#pesq")) carregaPesquisa(slug === "clara-cliente" ? "cliente" : "equipe", $("#pesq"));
   ligaAcoes();
@@ -2686,8 +2725,8 @@ function cartaoNoPlano(P, slug) {
   return `<div class="cartao ov-plano" style="--c:${t.cor};--t:${t.tom}">
     <div class="ov-plano-cab"><h3>${sem ? (nesta ? "Nesta semana" : `Semana ${sem.semana}`) : "Atrasadas"} ${sem ? `<span class="pl-data">${sem.inicio_br}</span>` : ""}${P.estado === "aprovado" ? "" : `<span class="ov-rasc">plano não aprovado</span>`}</h3><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
     ${atrasadas.length && sem ? `<h4 class="ac-atrasadas">Atrasadas <span class="pl-data">${atrasadas.length}</span></h4>` : ""}
-    ${atrasadas.length ? `<ul class="ov-plano-l curto">${atrasadas.map((a) => itemAcao(a, { marcavel })).join("")}</ul>` : ""}
-    ${sem ? `<ul class="ov-plano-l curto">${dela(sem).map((a) => itemAcao(a, { marcavel })).join("")}</ul>` : ""}
+    ${atrasadas.length ? `<ul class="ov-plano-l curto">${atrasadas.map((a) => itemCurto(a, { marcavel })).join("")}</ul>` : ""}
+    ${sem ? `<ul class="ov-plano-l curto">${dela(sem).map((a) => itemCurto(a, { marcavel })).join("")}</ul>` : ""}
   </div>`;
 }
 

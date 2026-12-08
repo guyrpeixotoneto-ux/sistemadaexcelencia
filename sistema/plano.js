@@ -5,7 +5,7 @@
 import { franquia, podeRefazer, registraUso } from "./assinatura.js";
 import { q } from "./db.js";
 import { exige, limita } from "./auth.js";
-import { iaLigada, parteDoPlano, planoDoShepherd, tentaDeNovo } from "./ia.js";
+import { iaLigada, parteDoPlano, planoDoShepherd, tentaDeNovo, titulosCurtos } from "./ia.js";
 import { emailLigado, avisaDono } from "./vendas.js";
 import { leMarco, marcoMd, segundaDe } from "./motor.js";
 import { criterioMd } from "./dependencias.js";
@@ -65,7 +65,7 @@ export function normalizaPlano(p, inicio) {
   for (let n = 1; n <= SEMANAS; n++) {
     const w = lista.find((x) => Number(x?.semana) === n) || {};
     const acoes = (Array.isArray(w.acoes) ? w.acoes : [])
-      .map((a) => ({ ovelha: ovelhaDaAcao(a?.ovelha, n), texto: str(a?.texto, 400), quem: str(a?.quem, 120), ate: str(a?.ate, 80), prova: str(a?.prova, 240) }))
+      .map((a) => ({ ovelha: ovelhaDaAcao(a?.ovelha, n), curto: str(a?.curto, 60), texto: str(a?.texto, 400), quem: str(a?.quem, 120), ate: str(a?.ate, 80), prova: str(a?.prova, 240) }))
       .filter((a) => a.texto).slice(0, 3)
       .map((a, i) => ({ id: `s${n}a${i + 1}`, ...a }));
     semanas.push({ semana: n, inicio: somaDias(inicio, 7 * (n - 1)), foco: str(w.foco, 160), ovelha: faseDa(n).ovelha, acoes });
@@ -75,7 +75,7 @@ export function normalizaPlano(p, inicio) {
 }
 
 // O plano como o Shepherd lê de volta (sem ids e datas calculadas).
-export const planoParaIA = (d, nome = (s) => s) => JSON.stringify({ manchete: d.manchete, meta: d.meta, semanas: d.semanas.map((s) => ({ semana: s.semana, foco: s.foco, acoes: s.acoes.map(({ ovelha, texto, quem, ate, prova }) => ({ ovelha: nome(ovelha), texto, quem, ate, prova })) })) });
+export const planoParaIA = (d, nome = (s) => s) => JSON.stringify({ manchete: d.manchete, meta: d.meta, semanas: d.semanas.map((s) => ({ semana: s.semana, foco: s.foco, acoes: s.acoes.map(({ ovelha, curto, texto, quem, ate, prova }) => ({ ovelha: nome(ovelha), curto, texto, quem, ate, prova })) })) });
 
 // O Shepherd manda só as semanas que mudaram: junta com as que ficaram como estavam.
 export function juntaParcial(dados, parcial, inicio) {
@@ -220,7 +220,31 @@ ${partes.map(({ f, a, json }) => `### ${a.nome} (${a.engrenagem}): ${f.de === f.
     };
   }
 
-  app.get("/api/plano", exige, assincrono(async (req, res) => res.json(await estadoPublico(req.licenca))));
+  // O plano montado antes do título curto ganha os títulos na primeira vez que é aberto (em segundo
+  // plano: a tela mostra o começo do texto até eles chegarem). Uma vez por plano, por processo.
+  const curtando = new Set();
+  async function completaCurtos(licencaId) {
+    const p = await lePlano(licencaId);
+    const faltam = (p?.dados?.semanas || []).flatMap((s) => s.acoes).filter((a) => !a.curto);
+    const chave = `${licencaId}:${p?.atualizado_em}`;
+    if (!faltam.length || !iaLigada() || curtando.has(chave)) return;
+    curtando.add(chave);
+    try {
+      const r = await titulosCurtos(faltam);
+      if (!Object.keys(r.curtos).length) return;
+      // Relê antes de gravar: só preenche o que ainda está sem título, sem desfazer outra mudança.
+      const atual = await lePlano(licencaId);
+      if (!atual?.dados) return;
+      for (const s of atual.dados.semanas) for (const a of s.acoes) if (!a.curto && typeof r.curtos[a.id] === "string") a.curto = r.curtos[a.id].trim().slice(0, 60);
+      await q("UPDATE planos SET dados = $2, tokens_entrada = tokens_entrada + $3, tokens_saida = tokens_saida + $4 WHERE licenca_id = $1",
+        [licencaId, JSON.stringify(atual.dados), r.entrada, r.saida]);
+    } catch (err) { console.error("plano: títulos curtos falharam:", err?.message); }
+  }
+
+  app.get("/api/plano", exige, assincrono(async (req, res) => {
+    res.json(await estadoPublico(req.licenca));
+    completaCurtos(req.licenca.id);
+  }));
 
   app.post("/api/plano", exige, assincrono(async (req, res) => {
     if (!iaLigada()) return res.status(503).json({ erro: "O plano é montado pelo Shepherd com a API do Claude, que não está ligada neste portal." });
