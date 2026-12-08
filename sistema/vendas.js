@@ -42,6 +42,46 @@ export function validadeDoPagamento(pagamento, assinatura) {
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+// ---------- Layout dos e-mails ----------
+// Tabelas e estilos inline: é o que Gmail, Outlook e Apple Mail entendem igual.
+// "portal" dá o endereço da imagem do Shepherd no topo (sem ele, o topo fica só com o nome).
+const COR = { tinta: "#1f1a4d", texto: "#3d3a55", suave: "#6b6884", fundo: "#f4f2fb", lilas: "#efecff", roxo: "#3b12de", kick: "#5b4bdb", borda: "#e4e0f7" };
+const FONTE = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+export const portalPadrao = (link = "") => env("PORTAL_URL").replace(/\/$/, "") || (/^https?:\/\/[^/]+/.exec(link) || [""])[0];
+
+export const emailP = (html, estilo = "") => `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:${COR.texto};${estilo}">${html}</p>`;
+export const emailBotao = (texto, link) => `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:8px 0 24px"><tr><td bgcolor="${COR.roxo}" style="border-radius:999px">
+  <a href="${esc(link)}" style="display:inline-block;padding:14px 28px;font-family:${FONTE};font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px">${esc(texto)} &rarr;</a></td></tr></table>`;
+export const emailDestaque = (html) => `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px"><tr><td style="background:${COR.lilas};border-radius:12px;padding:14px 18px;font-size:15px;line-height:1.55;color:${COR.tinta}">${html}</td></tr></table>`;
+
+export function molduraEmail({ portal = "", previa = "", titulo = "", corpo }) {
+  const img = portal ? `<img src="${esc(portal)}/img/email-shepherd.jpg" width="48" height="48" alt="" style="display:block;border:0;border-radius:50%">` : "";
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(titulo)}</title></head>
+<body style="margin:0;padding:0;background:${COR.fundo}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${esc(previa)}</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="${COR.fundo}" style="background:${COR.fundo}"><tr><td align="center" style="padding:32px 12px">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;font-family:${FONTE}">
+    <tr><td style="background:#ffffff;border:1px solid ${COR.borda};border-radius:20px;overflow:hidden">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td style="background:${COR.lilas};padding:20px 32px">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          ${img ? `<td style="padding-right:14px" valign="middle">${img}</td>` : ""}
+          <td valign="middle" style="font-family:${FONTE}"><div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:${COR.kick}">Rebanho do Shepherd</div>
+            <div style="font-size:13px;color:${COR.suave};margin-top:2px">Método da Excelência</div></td>
+        </tr></table>
+      </td></tr></table>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td style="padding:32px 32px 12px;font-family:${FONTE}">
+        ${titulo ? `<h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;color:${COR.tinta};font-weight:800">${esc(titulo)}</h1>` : ""}
+        ${corpo}
+      </td></tr></table>
+    </td></tr>
+    <tr><td align="center" style="padding:20px 24px;font-family:${FONTE};font-size:12px;line-height:1.6;color:${COR.suave}">
+      Rebanho do Shepherd · Método da Excelência · Cloone<br>Dúvidas? É só responder este e-mail.
+    </td></tr>
+  </table>
+</td></tr></table>
+</body></html>`;
+}
+
 export async function enviaEmail({ para, assunto, texto, html }) {
   if (!emailLigado()) throw new Error("E-mail desligado (falta RESEND_API_KEY ou EMAIL_DE).");
   const url = env("RESEND_API_URL", "https://api.resend.com").replace(/\/$/, "") + "/emails";
@@ -63,7 +103,10 @@ export async function avisaDono(licenca, { assunto, frase, botao, link }) {
     await enviaEmail({
       para: licenca.email, assunto,
       texto: `${nome ? `Olá, ${nome}!` : "Olá!"}\n\n${frase}${link ? `\n\n${botao}: ${link}` : ""}\n\nRebanho do Shepherd`,
-      html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#211c63;max-width:520px"><p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5b4bdb;font-weight:700">Rebanho do Shepherd</p><p><b>${nome ? `Olá, ${esc(nome)}!` : "Olá!"}</b></p><p>${esc(frase)}</p>${link ? `<p><a href="${esc(link)}" style="display:inline-block;background:#3b12de;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">${esc(botao)}</a></p>` : ""}</div>`,
+      html: molduraEmail({
+        portal: portalPadrao(link), previa: frase, titulo: assunto,
+        corpo: emailP(nome ? `Olá, ${esc(nome)}!` : "Olá!") + emailP(esc(frase)) + (link ? emailBotao(botao, link) : ""),
+      }),
     });
     return true;
   } catch (e) {
@@ -73,34 +116,43 @@ export async function avisaDono(licenca, { assunto, frase, botao, link }) {
 }
 
 // O e-mail com o código. "motivo": compra (primeiro acesso) ou senha (esqueceu).
-export function emailDoCodigo({ nome, email, codigo, portal, motivo = "compra" }) {
+// "validade": o texto do prazo do código ("14 dias", "24 horas").
+export function emailDoCodigo({ nome, email, codigo, portal, motivo = "compra", validade = "14 dias" }) {
   const ola = nome ? `Olá, ${nome.split(" ")[0]}!` : "Olá!";
   const link = `${portal}/ativar`;
   const compra = motivo === "compra";
   const assunto = compra ? "Seu acesso ao Rebanho do Shepherd" : "Seu código para criar uma senha nova";
+  const titulo = compra ? "Seu acesso está liberado" : "Vamos criar uma senha nova";
   const abertura = compra
     ? "Sua compra foi confirmada. O Shepherd e as sete ovelhas já estão esperando por você no portal."
     : "Recebemos o pedido para criar uma senha nova no portal do Rebanho do Shepherd.";
+  const botao = compra ? "Ativar meu acesso" : "Criar senha nova";
   const passos = [
     `Abra ${link}`,
     `Digite este e-mail (${email}) e o código ${codigo}`,
     compra ? "Crie a sua senha. Pronto: você já entra no portal." : "Crie a senha nova. A antiga deixa de valer.",
   ];
   const fim = compra
-    ? "O código vale 14 dias. Lá dentro, clique em Começar: o básico da empresa e o problema que mais custa hoje, uns 10 minutos. Não precisa instalar nada."
-    : "O código vale 14 dias. Se não foi você que pediu, ignore este e-mail: a sua senha continua a mesma.";
+    ? `O código vale ${validade}. Lá dentro, clique em Começar: o básico da empresa e o problema que mais custa hoje, uns 10 minutos. Não precisa instalar nada.`
+    : `O código vale ${validade}. Se não foi você que pediu, ignore este e-mail: a sua senha continua a mesma.`;
   const texto = `${ola}\n\n${abertura}\n\n${passos.map((p, i) => `${i + 1}. ${p}`).join("\n")}\n\n${fim}\n\nDúvidas? É só responder este e-mail.\n\nRebanho do Shepherd · Método da Excelência · Cloone`;
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1d1b2e;line-height:1.55">
-  <p style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#5b4bdb;margin:0 0 18px"><b>Rebanho do Shepherd</b></p>
-  <p style="font-size:17px;margin:0 0 12px"><b>${esc(ola)}</b></p>
-  <p style="margin:0 0 18px">${esc(abertura)}</p>
-  <p style="margin:0 0 6px">Seu código de ativação:</p>
-  <p style="font-family:Consolas,monospace;font-size:26px;letter-spacing:.14em;background:#f1efff;border-radius:10px;padding:12px 16px;margin:0 0 18px;display:inline-block"><b>${esc(codigo)}</b></p>
-  <p style="margin:0 0 22px"><a href="${esc(link)}" style="background:#5b4bdb;color:#fff;text-decoration:none;padding:12px 20px;border-radius:999px;display:inline-block"><b>${compra ? "Ativar meu acesso" : "Criar senha nova"}</b></a></p>
-  <ol style="padding-left:20px;margin:0 0 18px">${passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>
-  <p style="margin:0 0 18px;color:#55536a">${esc(fim)}</p>
-  <p style="margin:0;color:#55536a">Dúvidas? É só responder este e-mail.</p>
-  <p style="margin:26px 0 0;font-size:12px;color:#8a889c">Rebanho do Shepherd · Método da Excelência · Cloone</p>
-</div>`;
+  const passosHtml = [
+    `Toque no botão acima (ou abra <a href="${esc(link)}" style="color:${COR.roxo}">${esc(link.replace(/^https?:\/\//, ""))}</a>).`,
+    `Digite o e-mail <b style="color:${COR.tinta}">${esc(email)}</b> e o código.`,
+    esc(passos[2]),
+  ];
+  const corpo = emailP(esc(ola) + " " + esc(abertura))
+    + `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:4px 0 20px"><tr>
+      <td align="center" style="background:${COR.lilas};border:1px dashed #b9b0f2;border-radius:14px;padding:18px 12px">
+        <div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:${COR.kick};margin-bottom:6px">${compra ? "Seu código de ativação" : "Seu código"}</div>
+        <div style="font-family:'SFMono-Regular',Consolas,Menlo,monospace;font-size:30px;letter-spacing:.18em;font-weight:700;color:${COR.tinta}">${esc(codigo)}</div>
+        <div style="font-size:13px;color:${COR.suave};margin-top:6px">Vale ${esc(validade)}</div>
+      </td></tr></table>`
+    + `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center">${emailBotao(botao, link)}</td></tr></table>`
+    + `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px">${passosHtml.map((p, i) => `<tr>
+      <td width="34" valign="top" style="padding:0 0 12px"><div style="width:24px;height:24px;line-height:24px;border-radius:50%;background:${COR.lilas};color:${COR.roxo};font-size:13px;font-weight:700;text-align:center">${i + 1}</div></td>
+      <td valign="top" style="padding:2px 0 12px;font-size:15px;line-height:1.55;color:${COR.texto}">${p}</td></tr>`).join("")}</table>`
+    + `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td style="border-top:1px solid ${COR.borda};padding-top:18px">${emailP(esc(fim), `font-size:14px;color:${COR.suave}`)}</td></tr></table>`;
+  const html = molduraEmail({ portal, previa: `${compra ? "Seu código de ativação" : "Seu código"}: ${codigo}. Vale ${validade}.`, titulo, corpo });
   return { para: email, assunto, texto, html };
 }

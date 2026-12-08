@@ -723,6 +723,8 @@ comBanco("API", () => {
       assert.deepEqual(r1.corpo, r2.corpo);
       assert.equal(emails.length, 4);
       assert.match(emails[3].subject, /senha nova/);
+      assert.match(emails[3].text, /vale 24 horas/); // quem já ativou: o código de troca vale um dia
+      assert.match(emails[0].text, /vale 14 dias/);
       // O link do plano Essencial cria a licença já no plano; o do pacote soma +10 conversas no mês de quem comprou.
       await aviso("tok-secreto", { id: "evt_20", event: "PAYMENT_CONFIRMED", payment: { id: "pay_20", customer: "cus_3", paymentLink: "lnk_ess", dueDate: "2026-12-05" } });
       await aviso("tok-secreto", { id: "evt_21", event: "PAYMENT_CONFIRMED", payment: { id: "pay_21", customer: "cus_3", paymentLink: "lnk_pac", dueDate: "2026-12-05" } });

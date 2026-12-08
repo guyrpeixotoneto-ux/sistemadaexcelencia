@@ -167,11 +167,11 @@ function telaLogin(p) {
       <label class="campo"><span>Repita a senha</span><input name="senha2" type="password" autocomplete="new-password" required></label>
       <button class="btn" type="submit">Ativar e entrar ${I.seta}</button>
     </form>
-    <div class="login-links"><a href="/entrar" data-ir>Já tenho senha. Entrar</a></div>`;
+    <div class="login-links"><a href="/entrar" data-ir>Já tenho senha. Entrar</a><a href="/esqueci" data-ir>Não recebeu o código?</a></div>`;
   else form = `
     <span class="kick">Recuperar acesso</span>
-    <h2>Esqueceu sua senha?</h2>
-    <p class="sub">Digite o e-mail da compra. Mandamos um código novo para ele; com o código, você cria a senha nova em “Ativar minha licença”.</p>
+    <h2>Pedir um código novo</h2>
+    <p class="sub">Esqueceu a senha ou não recebeu o código de ativação? Digite o e-mail da compra. Mandamos um código novo para ele; com o código, você cria a sua senha em “Ativar minha licença”.</p>
     <div id="msg"></div>
     <form id="f" novalidate>
       <label class="campo"><span>E-mail da compra</span><input name="email" type="email" autocomplete="email" required autofocus></label>
