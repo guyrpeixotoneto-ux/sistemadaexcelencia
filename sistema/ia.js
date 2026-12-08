@@ -341,10 +341,10 @@ export async function passagemResponde({ empresa, anterior, proxima, semana, esp
 // tempo) e costura um plano só, semana a semana. O dono aprova ou ajusta conversando com o Shepherd.
 export const MARCA_PLANO = "PLANO DA EXCELÊNCIA";
 const REGRAS_ACAO = `Cada ação é uma coisa concreta que alguém faz naquela semana:
-- "texto": o que fazer, numa frase curta, começando pelo verbo ("Imprimir o quadro das 3 tarefas e pôr na parede da cozinha").
+- "texto": o que fazer, começando pelo verbo, em no máximo 12 palavras ("Pôr o quadro das 3 tarefas na parede da cozinha"). Detalhe que não muda o que a pessoa faz fica de fora: o dono lê isto no celular.
 - "quem": o nome ou o cargo de quem faz, tirado do cérebro ("Rui", "quem abre a loja", "Você" para o dono). Nunca invente nome.
-- "ate": até quando, em palavras simples e com a data da semana ("até quarta, 09/12").
-- "prova": como o dono sabe que foi feito ("foto do quadro na parede no grupo").
+- "ate": até quando, curto e com a data da semana ("quarta, 09/12" ou "todo dia, 18h").
+- "prova": como o dono sabe que foi feito, em no máximo 6 palavras ("foto do quadro no grupo").
 Nunca invente número da empresa (venda, perda, quantidade): use o que está no cérebro e no Marco Zero, ou escreva PREENCHER.
 Português do Brasil simples, sem jargão do método (nada de "engrenagem", "cadência", "5W2H", "critério de engate").`;
 

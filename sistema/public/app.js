@@ -1282,10 +1282,11 @@ function cartaoPlanoOvelhas(m) {
 function cartaoProxima(m) {
   if (!m.marco.feito || !m.proxima) return "";
   const t = ovelha(m.proxima), dep = ovelha(t.depende.slug);
-  const texto = t.recomendada ? `${dep.nome} já pegou. ${maiuscula(oA(t))} pode entrar no time.`
-    : `Entra quando ${oA(dep)} pegar: ${dep.libera.charAt(0).toLowerCase() + dep.libera.slice(1)}`;
+  // Em vez do critério inteiro, os três pedaços curtos (o texto inteiro fica no título).
+  const texto = t.recomendada ? `<p>${esc(dep.nome)} já pegou. ${esc(maiuscula(oA(t)))} pode entrar no time.</p>`
+    : `<p>Entra quando ${esc(oA(dep))} pegar:</p><ul class="tr-chips prox-chips" title="${esc(dep.libera)}">${(PEGA[dep.slug] || []).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`;
   return `<a class="cartao prox-ov" href="/time/${t.slug}" data-ir style="${corVars(t)}"><img src="/img/${t.imagem}" alt="">
-    <div><span class="kick">Próxima a entrar · ${esc(t.engrenagem)}</span><h3>${esc(t.nome)}</h3><p>${esc(texto)}</p></div>
+    <div><span class="kick">Próxima a entrar · ${esc(t.engrenagem)}</span><h3>${esc(t.nome)}</h3>${texto}</div>
     <span class="btn ${t.recomendada ? "" : "sec"} peq">${t.recomendada ? "Ativar" : "Ver"} ${I.seta}</span></a>`;
 }
 
@@ -2583,52 +2584,55 @@ async function telaTime(slug) {
   const m = estado.motor, t = ovelha(slug);
   if (!t) return ir("/", true);
   const a = r.agentes.find((x) => x.slug === slug);
-  const [info, P, ag] = await Promise.all([api(`/api/ovelhas/${slug}/entregas`), m.plano && slug !== "shepherd" ? api("/api/plano").catch(() => null) : null,
+  const [info, P, ag] = await Promise.all([api(`/api/ovelhas/${slug}/entregas`), m.plano ? api("/api/plano").catch(() => null) : null,
     api(`/api/agentes/${slug}`).catch(() => null)]);
   if (ag) estado.agentes[slug] = ag;
-  const noPlano = P?.plano ? cartaoNoPlano(P, slug) : "";
+  const noPlano = P?.plano && slug !== "shepherd" ? cartaoNoPlano(P, slug) : "";
   const dep = t.depende ? ovelha(t.depende.slug) : null;
   const ela = slug === "shepherd" ? "ele" : "ela";
   const kick = t.ativa ? `Seu time · ${slug === "shepherd" ? "ativo" : "ativa"} desde ${dataCurta(t.ativada_em)}${t.antecipada ? " · ativada antes da hora" : ""}`
     : slug === m.proxima ? "Seu time · próxima a entrar" : "Seu time · apagada";
   const perguntas = info.perguntas ? (info.entregas.length || !info.perguntas.montagem.length ? info.perguntas.semana : info.perguntas.montagem) : [];
   const listaPerg = perguntas.length ? `<ol class="ov-perg">${perguntas.map((p) => `<li>${esc(p.texto.replace("{prioridade}", "…").replace(" ({reuniao})", ""))}</li>`).join("")}</ol>` : "";
+  const trilha = trilhaDaOvelha(m, t, P);
+  // Na rodada: uma fala curta da ovelha; as perguntas ficam recolhidas.
+  const nPerg = perguntas.length;
+  const naRodada = (fala) => `<div class="cartao ov-rodada"><div class="rd-m" style="--c:${t.cor};--t:${t.tom}">${avatarDe(slug)}<div class="b"><small>${esc(t.nome)} · na rodada</small>${fala}</div></div>
+    ${nPerg ? `<details class="ov-det"><summary>Ver ${nPerg === 1 ? "a pergunta" : `as ${nPerg} perguntas`}</summary>${listaPerg}</details>` : ""}</div>`;
   let corpo;
   if (!t.ativa) {
     const pode = m.marco.feito && slug === m.proxima;
-    corpo = `${noPlano}<div class="grade g2">
-      <div class="cartao"><span class="kick">Quando ${ela} entra</span>
-        ${dep ? `<h3>Quando ${esc(oA(dep))} pegar</h3><p>${esc(dep.libera)}</p>
-          <p class="ent-eng ${dep.pronta ? "ok" : ""}">${!dep.ativa ? `${esc(maiuscula(oA(dep)))} ainda não entrou no time.` : dep.pronta ? `✓ ${esc(dep.nome)} já pegou.` : `${esc(dep.nome)} ainda não pegou.`} ${esc(dep.ativa && dep.motivo ? dep.motivo : "")}</p>` : ""}
-        <p class="rd-vazio">Ritmo sugerido: por volta da semana ${t.semana}. Quem manda é o critério, não o calendário.</p>
-        <div class="ov-bt">${!m.marco.feito ? `<a class="btn" href="/comecar" data-ir>Começar primeiro ${I.seta}</a>`
+    corpo = `${trilha}<div class="ov-grade"><div>${noPlano || ""}
+      <div class="cartao ov-entra"><div class="ov-bt">${!m.marco.feito ? `<a class="btn" href="/comecar" data-ir>Começar primeiro ${I.seta}</a>`
           : pode ? `<button class="btn" id="ativar" style="background:var(--cor)">${t.recomendada ? `Ativar ${esc(oA(t))}` : `Ativar ${esc(oA(t))} antes da hora`}</button>`
-          : `<span class="chip trava">${CAD} Antes, ${esc(oA(dep))} precisa entrar</span>`}</div></div>
-      <div class="cartao"><span class="kick">O que ${ela} vai perguntar nas primeiras semanas</span>${listaPerg}</div></div>`;
+          : `<span class="chip trava">${CAD} Antes, ${esc(oA(dep))} precisa entrar</span>`}</div>
+        <p class="rd-vazio">Quem manda é o critério, não o calendário.</p></div></div>
+      <div class="ov-lado">${naRodada(nPerg ? `Quando eu entrar, faço ${nPerg === 1 ? "1 pergunta" : `${nPerg} perguntas`} para montar a minha parte.` : "Quando eu entrar, faço as minhas perguntas na rodada.")}</div></div>`;
   } else {
     const pesq = slug === "clara-cliente" ? "cliente" : slug === "mimosa-equipe" ? "equipe" : null;
-    corpo = `<div class="ov-grade"><div>
-        ${noPlano}
+    const temEntrega = info.entregas.length > 0;
+    const esquerda = `${noPlano}
         ${pesq ? `<div class="cartao pesq" id="pesq"><span class="kick">${pesq === "cliente" ? "Pesquisa com clientes" : "Pesquisa da equipe · sem identificação"}</span><p class="rd-vazio">Carregando…</p></div>` : ""}
-        <div class="titulo-sec"><div><span class="kick">O que ${ela} preparou</span><h2>Entregas</h2></div></div>
-        ${info.entregas.length ? `<div class="ent-grade um">${info.entregas.map((e) => cartaoEntrega({ ...e, agente: slug }, { comNome: false })).join("")}</div>`
-          : `<div class="cartao"><p style="margin:0">A primeira entrega ${deX(t)} chega quando você fechar a rodada da semana.</p><a class="btn peq" href="/rodada" data-ir style="margin-top:12px">Ir para a rodada ${I.seta}</a></div>`}
-      </div><div class="ov-lado">
-        <div class="cartao"><span class="kick">Na rodada, ${ela} pergunta</span>${listaPerg || `<p class="rd-vazio">Abre a rodada toda segunda e, no fim, resume a semana.</p>`}</div>
-        ${t.libera ? `<div class="cartao"><span class="kick">Para liberar a próxima</span><p>${esc(t.libera)}</p><p class="ent-eng ${t.pronta ? "ok" : ""}">${t.pronta ? "✓ Já pegou." : "Ainda não pegou."} ${esc(t.motivo || "")}</p></div>` : ""}
-        <div class="cartao"><span class="kick">Conversar</span><p>Quer pedir algo fora da rodada? Converse com ${esc(oA(t))} aqui no portal.</p>
-          <a class="btn peq" href="/agentes/${slug}/usar/conversar" data-ir data-ov-ir="usar/conversar" style="background:var(--cor)">Conversar ${I.seta}</a>
-          <a class="btn fantasma peq" href="/agentes/${slug}/instalar" data-ir data-ov-ir="instalar">Usar no seu Claude</a></div>
-      </div></div>`;
+        ${temEntrega ? `<div class="titulo-sec"><div><span class="kick">O que ${ela} preparou</span><h2>Entregas</h2></div></div>
+          <div class="ent-grade um">${info.entregas.map((e) => cartaoEntrega({ ...e, agente: slug }, { comNome: false })).join("")}</div>` : ""}`;
+    const lado = `${naRodada(slug === "shepherd" ? "Abro a rodada toda semana e, no fim, resumo o que andou e o que travou."
+          : `${nPerg ? `Faço ${nPerg === 1 ? "1 pergunta" : `${nPerg} perguntas`} e confiro` : "Confiro"} as ações da semana, com a prova.`)}
+        ${!temEntrega ? `<div class="cartao ov-vazio"><span class="ov-caixa" aria-hidden="true">${I.livro}</span><div><b>Primeira entrega</b><p>Chega quando você fechar a rodada.</p>
+          <a href="/rodada" data-ir>Ir para a rodada ${I.seta}</a></div></div>` : ""}`;
+    // Sem nada à esquerda (o Shepherd antes da primeira entrega), os dois cartões ficam lado a lado.
+    corpo = `${trilha}${esquerda.trim() ? `<div class="ov-grade"><div>${esquerda}</div><div class="ov-lado">${lado}</div></div>` : `<div class="grade g2 ov-par">${lado}</div>`}`;
   }
   casca(`<div style="${corVars(t)}"><section class="ag-cab ${t.ativa ? "" : "ag-trava"}"><div><div class="kick">${kick}</div>
     <h1>${esc(t.nome)} <span>· ${esc(t.engrenagem)}</span></h1><p>${esc(PAPEL[slug] || a?.o_que_faz || "")}</p>
     <div class="chips"><span class="chip ${t.ativa ? "verde" : ""}">${t.ativa ? "✓ No seu time" : "Apagada"}</span>${t.ativa && t.pronta && slug !== "shepherd" ? `<span class="chip verde">✓ Pegou</span>` : ""}
-      </div></div>
+      ${t.ativa ? `<a class="btn peq" href="/agentes/${slug}/usar/conversar" data-ir data-ov-ir="usar/conversar" style="background:var(--cor)">Conversar ${I.seta}</a>` : ""}</div></div>
     <img src="/img/${t.imagem}" alt="${esc(t.nome)}"></section>
     ${ag ? abasDaOvelha(ag) : ""}
     <div id="ov-subs"></div><div id="ov-time">${corpo}</div><div id="ov-aba" hidden></div></div>`, slug);
   ligaEntregas();
+  andaNaTrilha();
+  // A ação curta abre inteira com um toque no texto.
+  $$(".ov-plano-l.curto li p").forEach((x) => (x.onclick = () => x.closest("li").classList.toggle("aberto")));
   if ($("#ativar")) $("#ativar").onclick = () => ativaOvelha(t);
   if ($("#pesq")) carregaPesquisa(slug === "clara-cliente" ? "cliente" : "equipe", $("#pesq"));
   ligaAcoes();
@@ -2678,17 +2682,82 @@ function cartaoNoPlano(P, slug) {
   const marcavel = P.estado === "aprovado";
   // As ações dela que passaram do prazo sem ser feitas, de semanas antes da que aparece.
   const atrasadas = P.plano.semanas.filter((s) => s.semana < (sem?.semana ?? 99)).flatMap((s) => dela(s)).filter((a) => a.atrasada);
-  const quando = atual < f.de ? `Entra na semana ${f.de}, previsão ${f.inicio_br}` : atual <= f.ate ? `Montando agora · ${semanasDe(f).toLowerCase()}, ${f.inicio_br} a ${f.fim_br}` : `Montou nas ${semanasDe(f).toLowerCase()} · agora acompanha`;
+  if (!sem && !atrasadas.length) return "";
   return `<div class="cartao ov-plano" style="--c:${t.cor};--t:${t.tom}">
-    <div class="ov-plano-cab"><span class="kick">No Plano da Excelência${P.estado === "aprovado" ? "" : " · ainda não aprovado"}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
-    ${f.foco ? `<strong class="pl-foco">${esc(f.foco)}</strong>` : ""}
-    <p class="ov-plano-q">${quando}</p>
-    ${atrasadas.length ? `<h3 class="ac-atrasadas">Atrasadas <span class="pl-data">${atrasadas.length}</span></h3><ul class="ov-plano-l">${atrasadas.map((a) => itemAcao(a, { marcavel })).join("")}</ul>` : ""}
-    ${sem ? `<h3>${nesta ? "Nesta semana" : `Semana ${sem.semana}`} <span class="pl-data">${sem.inicio_br}</span></h3>
-      <ul class="ov-plano-l">${dela(sem).map((a) => itemAcao(a, { marcavel })).join("")}</ul>
-      <p class="rd-vazio">Na rodada, ${slug === "shepherd" ? "ele" : "ela"} confere se ${dela(sem).length === 1 ? "esta ação foi feita" : "estas ações foram feitas"}, com a prova.</p>`
-      : f.acompanha ? `<p>${esc(f.acompanha)}</p>` : ""}
+    <div class="ov-plano-cab"><h3>${sem ? (nesta ? "Nesta semana" : `Semana ${sem.semana}`) : "Atrasadas"} ${sem ? `<span class="pl-data">${sem.inicio_br}</span>` : ""}${P.estado === "aprovado" ? "" : `<span class="ov-rasc">plano não aprovado</span>`}</h3><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
+    ${atrasadas.length && sem ? `<h4 class="ac-atrasadas">Atrasadas <span class="pl-data">${atrasadas.length}</span></h4>` : ""}
+    ${atrasadas.length ? `<ul class="ov-plano-l curto">${atrasadas.map((a) => itemAcao(a, { marcavel })).join("")}</ul>` : ""}
+    ${sem ? `<ul class="ov-plano-l curto">${dela(sem).map((a) => itemAcao(a, { marcavel })).join("")}</ul>` : ""}
   </div>`;
+}
+
+// O critério de cada ovelha "pegar", em três pedaços curtos (o texto inteiro fica no título).
+const PEGA = {
+  shepherd: ["Ponto de partida escrito", "Número de hoje anotado", "1ª reunião marcada"],
+  "aurora-rotina": ["8 de 10 tarefas feitas, com prova", "Zero falha nas críticas", "2 semanas sem você lembrar"],
+  "mimosa-equipe": ["Cada processo com um dono", "Equipe ouvida e com retorno", "Alerta virou ação"],
+  "clara-cliente": ["30 respostas de clientes", "Reclamações por tema", "Retorno a quem reclamou"],
+  "firmina-acoes": ["Ações num lugar só", "Cobrança toda semana", "Feita = com prova"],
+  "dolly-padrao": ["Padrão em uso", "Novato fez só lendo", "Duas notas iguais"],
+  "lupita-auditoria": ["2 rondas na data", "Todo 0 ou 1 vira ação", "Correções conferidas"],
+  "estrela-meta": ["Realizado lançado todo dia", "Você sabe se bate a meta", "Uma alavanca por número"],
+};
+
+// A trilha da ovelha, desenhada: três paradas num caminho (como no livro) e a ovelha andando nele.
+// paradas: [{ img, icone, titulo, sub, cinza, chips }]; pos: de 0 a 1, onde a ovelha está.
+const TRILHA_D = "M100 104C230 34 370 154 500 94C630 34 770 154 900 104";
+function trilhaHtml({ titulo, kick, paradas, pos, andando, cor, tom }) {
+  return `<section class="cartao ov-trilha" style="--c:${cor};--t:${tom}">
+    <div class="tr-cab"><span class="kick">${esc(kick)}</span>${titulo ? `<h2>${esc(titulo)}</h2>` : ""}</div>
+    <div class="tr-cena${paradas.some((p) => p.chips) ? "" : " tr-baixa"}">
+      <svg viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true">
+        <path d="${TRILHA_D}" class="tr-chao"/><path d="${TRILHA_D}" class="tr-feito" pathLength="1" style="stroke-dasharray:${pos} 1"/>
+        <path d="${TRILHA_D}" class="tr-pontos"/></svg>
+      ${paradas.map((p, i) => `<div class="tr-parada p${i}${p.cinza ? " tr-cinza" : ""}${p.ok ? " tr-ok" : ""}">
+        <span class="tr-marca">${p.img ? `<img src="/img/${p.img}" alt="">` : p.icone}</span>
+        <b>${esc(p.titulo)}</b>${p.sub ? `<small>${esc(p.sub)}</small>` : ""}
+        ${p.chips ? `<ul class="tr-chips" title="${esc(p.dica || "")}">${p.chips.map((c) => `<li>${p.ok ? I.check : ""}${esc(c)}</li>`).join("")}</ul>` : ""}</div>`).join("")}
+      ${andando ? `<img class="tr-andando" data-pos="${pos}" src="/img/${andando}" alt="">` : ""}
+    </div></section>`;
+}
+// Põe a ovelha em cima do caminho, no ponto certo (o SVG estica; a posição vai em %).
+function andaNaTrilha(raiz = document) {
+  $$(".tr-andando", raiz).forEach((img) => {
+    const path = img.parentElement.querySelector(".tr-chao"), L = path.getTotalLength();
+    const pt = path.getPointAtLength(L * Number(img.dataset.pos));
+    img.style.left = `${pt.x / 10}%`; img.style.top = `${(pt.y / 170) * 100}%`;
+  });
+}
+const ICO_BANDEIRA = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
+const ICO_TROFEU = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
+
+function trilhaDaOvelha(m, t, P) {
+  // O Shepherd: o caminho do dono até a rodada virar hábito.
+  if (t.slug === "shepherd") {
+    const aprovado = P?.estado === "aprovado", rodou = !!m.rodada;
+    return trilhaHtml({ kick: "O caminho com o Shepherd", titulo: "Do ponto de partida à rodada toda semana", cor: t.cor, tom: t.tom, andando: t.imagem,
+      pos: !m.marco.feito ? 0.06 : !aprovado ? 0.3 : !rodou ? 0.62 : 0.94,
+      paradas: [{ icone: `<span class="tr-n">1</span>`, titulo: "Ponto de partida", sub: m.marco.feito ? "✓ Feito" : "Começar", ok: m.marco.feito },
+        { icone: ICO_BANDEIRA, titulo: "Plano aprovado", sub: aprovado ? "✓ Aprovado" : P?.plano ? "Pronto para você aprovar" : "Montando", ok: aprovado },
+        { icone: I.rodada, titulo: "Rodada da semana", sub: rodou ? "✓ Rodando" : "Toda semana, no seu dia", ok: rodou }] });
+  }
+  const i = m.time.findIndex((x) => x.slug === t.slug), prox = m.time[i + 1], dep = t.depende ? ovelha(t.depende.slug) : null;
+  const f = P?.fases?.find((x) => x.ovelha === t.slug);
+  const quando = f ? `${semanasDe(f)} · ${f.inicio_br} a ${f.fim_br}` : `Por volta da semana ${t.semana}`;
+  const pega = { icone: ICO_BANDEIRA, titulo: t.pronta ? "Pegou" : "Pegar", chips: PEGA[t.slug], dica: t.libera, ok: t.pronta };
+  const fim = prox ? { img: prox.imagem, titulo: `${prox.nome} entra`, sub: prox.engrenagem, cinza: !prox.ativa } : { icone: ICO_TROFEU, titulo: "90 dias", sub: "O Motor girando" };
+  if (!t.ativa) {
+    const depPronta = dep?.pronta;
+    return trilhaHtml({ kick: `O caminho ${deX(t)}`, titulo: f?.foco || "", cor: t.cor, tom: t.tom, pos: depPronta ? 0.5 : 0.22, andando: null,
+      paradas: [dep ? { img: dep.imagem, titulo: `${dep.nome} pega`, sub: depPronta ? "✓ Já pegou" : "Ainda não pegou", ok: depPronta } : { icone: ICO_BANDEIRA, titulo: "Começar" },
+        { img: t.imagem, titulo: `${t.nome} entra`, sub: quando, cinza: true }, pega] });
+  }
+  // Onde ela está: montando (anda pelas semanas dela), pegou (na bandeira), passou (a próxima já entrou).
+  const S = Math.max(1, P?.semana_atual || 1);
+  const dentro = f ? Math.min(1, Math.max(0, (S - f.de + 0.5) / (f.ate - f.de + 1))) : 0.3;
+  const pos = prox?.ativa ? 0.92 : t.pronta ? 0.5 : 0.06 + 0.4 * dentro;
+  return trilhaHtml({ kick: `O caminho ${deX(t)}`, titulo: f?.foco || "", cor: t.cor, tom: t.tom, pos, andando: t.imagem,
+    paradas: [{ icone: `<span class="tr-n">1</span>`, titulo: "Montar", sub: quando, ok: true }, pega, fim] });
 }
 
 async function ativaOvelha(t, antecipar = false) {

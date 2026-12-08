@@ -1419,3 +1419,71 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .lj-est-txt em{font-style:normal;font-weight:600;font-size:13px;color:var(--indigo);display:inline-flex;align-items:center;gap:4px}
 .lj-est-txt em svg{width:14px;height:14px}
 .lj-est-aviso{padding:14px 18px;font-size:14px;color:var(--marinho)}
+
+/* ---------- A trilha da ovelha (o caminho desenhado, como no livro) ---------- */
+.ov-trilha{margin-bottom:18px;padding:22px 26px 14px;background:linear-gradient(180deg,#fff 0%,var(--t) 140%)}
+.tr-cab .kick{color:var(--c)}
+.tr-cab h2{margin:4px 0 0;font-size:1.3rem;letter-spacing:-.01em}
+.tr-cena{position:relative;height:250px;margin-top:4px}
+.tr-cena.tr-baixa{height:200px}
+.ov-par{align-items:start}
+.tr-cena>svg{position:absolute;left:0;right:0;top:0;width:100%;height:170px;overflow:visible}
+.tr-chao{fill:none;stroke:#efe6d6;stroke-width:22;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.tr-feito{fill:none;stroke:var(--c);stroke-opacity:.28;stroke-width:22;stroke-linecap:round;vector-effect:non-scaling-stroke;transition:stroke-dasharray .8s}
+.tr-pontos{fill:none;stroke:#fff;stroke-width:2.5;stroke-dasharray:2 12;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.tr-parada{position:absolute;transform:translateX(-50%);width:min(30%,230px);display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.tr-parada.p0{left:10%;top:70px}
+.tr-parada.p1{left:50%;top:60px}
+.tr-parada.p2{left:90%;top:70px}
+.tr-marca{width:68px;height:68px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 4px 14px rgba(33,28,99,.12);border:3px solid var(--t);color:var(--c);margin-bottom:4px}
+.tr-marca img{width:58px;height:58px;object-fit:contain}
+.tr-marca svg{width:28px!important;height:28px!important}
+.tr-parada{background:none!important}
+.tr-parada.tr-ok .tr-marca{border-color:var(--c)}
+.tr-parada.tr-cinza .tr-marca img{filter:grayscale(1);opacity:.55}
+.tr-n{font-weight:800;font-size:1.5rem}
+.tr-parada b{font-size:.98rem;color:var(--marinho)}
+.tr-parada small{font-size:.8rem;color:var(--suave)}
+.tr-chips{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;align-items:center;cursor:help}
+.tr-chips li{font-size:.76rem;background:#fff;border-radius:999px;padding:3px 10px;color:var(--marinho);box-shadow:0 1px 2px rgba(33,28,99,.08);display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+.tr-chips li svg{color:var(--verde);width:12px;height:12px}
+.tr-andando{position:absolute;width:86px;transform:translate(-50%,-88%);filter:drop-shadow(0 6px 6px rgba(33,28,99,.18));pointer-events:none;z-index:2;animation:tr-pula 2.4s ease-in-out infinite}
+@keyframes tr-pula{0%,100%{margin-top:0}50%{margin-top:-6px}}
+@media (prefers-reduced-motion:reduce){.tr-andando{animation:none}}
+@media (max-width:700px){
+  .ov-trilha{padding:18px 14px 10px}
+  .tr-cena{height:300px}.tr-cena.tr-baixa{height:180px}
+  .tr-parada{width:33%}.tr-parada b{font-size:.85rem}.tr-parada small{font-size:.72rem}
+  .tr-chips li{white-space:normal;font-size:.68rem;padding:3px 7px;border-radius:10px;line-height:1.25}
+  .tr-marca{width:50px;height:50px;border-width:2px}.tr-marca img{width:42px;height:42px}.tr-n{font-size:1.2rem}
+  .tr-andando{width:52px;transform:translate(-50%,-118%)}
+  .tr-parada.p0{top:79px}.tr-parada.p1{top:69px}.tr-parada.p2{top:79px}
+  .tr-cena{margin-top:22px}
+}
+
+/* A página da ovelha, mais enxuta */
+.ov-plano{border-left:4px solid var(--c);margin-bottom:18px}
+.ov-plano-cab h3{margin:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:8px}
+.ov-rasc{font-size:.72rem;font-weight:600;color:#9a6b00;background:#fff4d6;border-radius:999px;padding:2px 9px}
+.ov-plano h4.ac-atrasadas{margin:14px 0 6px;font-size:.92rem}
+.ov-plano-l.curto{margin-top:14px}
+.ov-plano-l.curto p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.ov-plano-l.curto li.aberto p{-webkit-line-clamp:unset;display:block}
+.ov-plano-l.curto .pl-meta span{max-width:100%}
+.ov-plano-l.curto .pl-meta span:nth-child(3){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;max-width:260px;vertical-align:bottom}
+.ov-plano-l.curto li.aberto .pl-meta span{white-space:normal;max-width:none}
+.ov-rodada .rd-m{margin:0}
+.ov-det{margin-top:12px;font-size:.9rem}
+.ov-det summary{cursor:pointer;color:var(--c,var(--indigo));font-weight:600;list-style:none}
+.ov-det summary::-webkit-details-marker{display:none}
+.ov-det summary::after{content:" ▾"}
+.ov-det[open] summary::after{content:" ▴"}
+.ov-vazio{display:flex;gap:14px;align-items:flex-start}
+.ov-vazio p{margin:2px 0 6px!important;color:var(--suave)}
+.ov-vazio a{font-size:.9rem;font-weight:600;color:var(--cor);display:inline-flex;gap:6px;align-items:center;text-decoration:none}
+.ov-caixa{width:40px;height:40px;border-radius:12px;background:var(--tom);color:var(--cor);display:grid;place-items:center;flex:none}
+.ov-entra p{margin:10px 0 0}
+.ag-cab .chips .btn{margin-left:4px}
+
+.prox-chips{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;margin-top:6px}
+.prox-chips li{background:var(--tom)}
