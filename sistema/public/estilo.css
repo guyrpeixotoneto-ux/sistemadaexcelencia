@@ -1572,3 +1572,28 @@ li.aberto .ac-seta{transform:rotate(90deg)}
   .rs-pp:not(.agora){padding:5px}
   .rs-pp:not(.agora) b{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 }
+
+/* O pasto no topo do Painel, com o balão do Shepherd */
+.pasto-topo{padding:22px 22px 16px}
+.pasto-topo .pasto-cab{display:flex;align-items:baseline;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;text-align:left;margin-bottom:14px}
+.pasto-topo .pasto-cab h2{margin:0;font-size:13px;letter-spacing:.32em}
+.pasto-linha{margin:0!important;font-family:inherit!important;letter-spacing:0!important;text-transform:none!important;font-size:13.5px!important;color:var(--suave)!important;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.pasto-linha b{color:var(--marinho)}
+.pasto-linha i{font-style:normal;color:var(--apagado)}
+.pasto-linha a{color:var(--indigo);text-decoration:none;font-weight:600}
+.pasto-palco{position:relative}
+.pasto-balao{display:flex;align-items:center;gap:16px;background:linear-gradient(120deg,#f1eefc,#fff);border-radius:18px;padding:12px 18px 12px 10px;margin-bottom:14px;animation:pb-entra .5s ease-out both}
+.pb-av{width:64px;height:64px;object-fit:contain;flex:none}
+.pb-txt{flex:1;min-width:0}
+.pasto-balao .kick{font-size:10px}
+.pasto-balao b{display:block;font-size:1.2rem;line-height:1.25;color:var(--marinho);margin:3px 0 2px;letter-spacing:-.01em}
+.pasto-balao p{margin:0;font-size:14px;color:var(--suave)}
+.pb-pe{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
+.pb-pe small{font-size:12px;color:var(--suave)}
+@keyframes pb-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.pasto-balao{animation:none}}
+@media (max-width:700px){
+  .pasto-balao{flex-wrap:wrap;padding:14px}
+  .pb-av{width:48px;height:48px}
+  .pb-pe{flex-direction:row;width:100%}
+}

@@ -104,20 +104,19 @@ function figuraTime(t, proxima, i) {
     <span class="pc-rotulo"><span><b>${esc(t.nome)}</b> <small>${esc(t.slug === "shepherd" ? "O pastor" : t.engrenagem)}</small></span>${pill}</span>
   </a>`;
 }
-export function pastoTimeHtml(m, r, empresa) {
+// No topo do Painel: o pasto é a primeira coisa que o dono vê. O próximo passo (balao) é a fala do
+// Shepherd em cima da cena; os números viram uma linha só.
+export function pastoTimeHtml(m, r, empresa, balao = "") {
   const ag = m.time.map((t) => ({ ...t, progresso: { status: t.ativa ? "Instalado" : "Não instalado" } }));
   const ativas = ag.filter((t) => t.ativa).length, pegou = ag.filter((t) => t.ativa && t.pronta && t.slug !== "shepherd").length;
-  return `<section class="pasto">
-    <div class="pasto-cab"><h2>O pasto ${empresa ? "da " + esc(empresa) : "do rebanho"}</h2><p>O seu time no Motor da Excelência</p></div>
-    <div class="pasto-num">
-      <div><span>Ativas</span><b>${ativas} <i>de ${ag.length}</i></b></div>
-      <div><span>Já pegaram</span><b>${pegou}</b></div>
-      <div><span>Apagadas</span><b>${ag.length - ativas}</b></div>
-      <div><span>Próxima</span><b class="peq">${esc((m.marco.feito && ag.find((t) => t.slug === m.proxima)?.nome) || "—")}</b></div>
-      <div><span>Minha empresa</span><b>${r.cerebro.total - r.cerebro.pendentes} <i>de ${r.cerebro.total}</i></b></div>
-      <div><span>Rodada</span><b class="peq">${m.rodada ? (m.rodada.estado === "fechada" ? "feita" : m.rodada.estado === "processando" ? "preparando" : `faltam ${m.rodada.faltam}`) : "—"}</b></div>
-    </div>
-    <div class="pasto-rolo"><div class="pasto-cena">${cenario(ag)}${ag.map((t, i) => figuraTime(t, m.proxima, i)).join("")}</div></div>
+  const prox = m.marco.feito && ag.find((t) => t.slug === m.proxima);
+  const rod = m.rodada ? (m.rodada.estado === "fechada" ? "rodada feita" : m.rodada.estado === "processando" ? "rodada preparando" : `rodada: faltam ${m.rodada.faltam}`) : "";
+  const nums = [`<b>${ativas}</b> de ${ag.length} no pasto`, pegou ? `<b>${pegou}</b> já ${pegou === 1 ? "pegou" : "pegaram"}` : "", prox ? `próxima: <b>${esc(prox.nome)}</b>` : "", rod,
+    r.cerebro.pendentes ? `<a href="/cerebro" data-ir>Minha empresa: ${r.cerebro.total - r.cerebro.pendentes} de ${r.cerebro.total}</a>` : ""].filter(Boolean);
+  return `<section class="pasto pasto-topo">
+    <div class="pasto-cab"><h2>O pasto ${empresa ? "da " + esc(empresa) : "do rebanho"}</h2><p class="pasto-linha">${nums.join('<i aria-hidden="true">·</i>')}</p></div>
+    <div class="pasto-palco">${balao}
+      <div class="pasto-rolo"><div class="pasto-cena">${cenario(ag)}${ag.map((t, i) => figuraTime(t, m.proxima, i)).join("")}</div></div></div>
     <div class="pasto-leg"><span><i class="lg-ok"></i>No pasto (ativa)</span><span><i class="lg-prox"></i>Próxima a entrar</span><span><i class="lg-fora"></i>Apagada</span><span class="dica">Clique em uma ovelha para abrir</span><span class="dica-toque">Arraste para ver o pasto inteiro · toque em uma ovelha para abrir</span></div>
   </section>`;
 }

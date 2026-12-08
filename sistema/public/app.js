@@ -333,12 +333,11 @@ async function telaPainel() {
   const primeiro = (eu.nome || "").split(" ")[0];
   casca(`
     <p class="saudacao">${saud}${primeiro ? ", " + esc(primeiro) : ""}.${eu.empresa ? ` <span>${esc(eu.empresa)}</span>` : ""}</p>
-    ${cartaoMotor(m)}
+    ${pastoTimeHtml(m, r, eu.empresa, cartaoMotor(m, { balao: true }))}
+    ${m.proxima && ovelha(m.proxima)?.recomendada ? cartaoProxima(m) : ""}
     ${cartaoSemana(m)}
     ${cartaoPlanoOvelhas(m)}
-    ${cartaoProxima(m)}
     ${cartaoDiagnostico(m)}
-    ${pastoTimeHtml(m, r, eu.empresa)}
     ${cartaoCloone(m)}
     <div class="pn-bib"><div class="titulo-sec"><div><span class="kick">Biblioteca</span><h2>Materiais do Método</h2><p class="pn-bib-sub">${r.materiais.length} materiais e ${r.modelos.length} modelos para ler, baixar e usar com a equipe.</p></div><a class="btn fantasma" href="/materiais" data-ir>Ver a biblioteca ${I.seta}</a></div>
     <div class="mat-grade">${r.materiais.slice(0, 6).map(cartaoMaterial).join("")}</div></div>
@@ -1238,8 +1237,12 @@ function quemPrepara(slugs) {
   };
 }
 
-function cartaoMotor(m) {
-  const sec = (kick, titulo, texto, chips, href, botao, img = "shepherd.webp") => `<section class="passo"><div><div class="kick">${kick}</div><h1>${esc(titulo)}</h1><p>${esc(texto)}</p>
+function cartaoMotor(m, { balao = false } = {}) {
+  // No Painel, o próximo passo vira o balão do Shepherd, em cima do pasto.
+  const sec = (kick, titulo, texto, chips, href, botao, img = "shepherd.webp") => balao
+    ? `<div class="pasto-balao"><img class="pb-av" src="/img/shepherd.webp" alt=""><div class="pb-txt"><div class="kick">${kick}</div><b>${esc(titulo)}</b><p>${esc(texto)}</p></div>
+      <div class="pb-pe"><a class="btn" href="${href}" data-ir>${esc(botao)} ${I.seta}</a>${chips[0] ? `<small>${esc(chips[0])}</small>` : ""}</div></div>`
+    : `<section class="passo"><div><div class="kick">${kick}</div><h1>${esc(titulo)}</h1><p>${esc(texto)}</p>
     <div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>
     <a class="btn" href="${href}" data-ir>${esc(botao)} ${I.seta}</a></div><img src="/img/${img}" alt=""></section>`;
   if (!m.marco.feito)
