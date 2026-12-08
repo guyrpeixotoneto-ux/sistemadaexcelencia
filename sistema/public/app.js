@@ -567,12 +567,25 @@ async function telaConta() {
     <div class="ct-planos">${planos}</div>`, "conta");
 }
 
+// Os vídeos do Guy: o primeiro já pronto; os outros entram aqui quando forem gravados (com src).
+const VIDEOS = [
+  { n: "01", titulo: "Boas-vindas", texto: "A história do Método e por que o Rebanho existe.", dur: "1min20", src: "/videos/boas-vindas.mp4", capa: "/videos/boas-vindas.jpg" },
+  { n: "02", titulo: "Como fazer na prática", texto: "O plano, a rodada da semana e as ovelhas entrando uma a uma.", img: "aurora-rotina" },
+  { n: "03", titulo: "Tudo pronto para começar", texto: "O primeiro passo da semana e o que vem depois.", img: "estrela-meta" },
+];
+const secaoVideos = () => `<div class="titulo-sec"><div><span class="kick">Comece por aqui · ${VIDEOS.length} vídeos curtos</span><h2>Os vídeos do Guy</h2></div></div>
+  <div class="vd-grade">${VIDEOS.map((v) => `<article class="vd${v.src ? "" : " breve"}">
+    <div class="vd-tela">${v.src ? `<video src="${v.src}" poster="${v.capa}" controls playsinline preload="none"></video>`
+      : `<img src="/img/${v.img}.webp" alt=""><span class="vd-selo">Em breve</span>`}</div>
+    <div class="vd-txt"><span class="kick">Vídeo ${v.n}${v.dur ? ` · ${v.dur}` : ""}</span><h3>${esc(v.titulo)}</h3><p>${esc(v.texto)}</p></div></article>`).join("")}</div>`;
+
 async function telaMateriais() {
   const r = await carregaRebanho();
   const porAgente = (slug) => r.agentes.find((a) => a.slug === slug);
   casca(`<section class="heroi"><div class="kick">Biblioteca do Método</div><h1>Materiais<br><span>e modelos em branco.</span></h1>
     <p>O método inteiro, para ler aqui ou baixar para a equipe.</p>
     <div class="acoes"><a class="btn" href="/baixar/pacote">${I.baixar} Pacote completo (.zip)</a></div></section>
+    ${secaoVideos()}
     <div class="titulo-sec"><div><span class="kick">${r.materiais.length} PDFs</span><h2>Materiais</h2></div></div>
     <div class="mat-filtro" role="group" aria-label="Materiais de qual ovelha">
       <button type="button" class="on" data-mf="">Todos</button>
