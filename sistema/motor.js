@@ -11,7 +11,7 @@ import { normalizaArvore, normalizaFoco, normalizaCaminho, focoMd, soDoTime, per
   etapaDe, etapaMd, NOME_ENGRENAGEM, ENGRENAGENS as ENG_DO_METODO, seguiuRecomendacao, direcaoDaResposta, interpretaNumero, numeroDe, valorDaResposta, MAX_PERGUNTAS, NOME_NO_PORTAL, motivoArvore } from "./arvore.js";
 import { indicadorDe, ligaIndicador, defineDirecao, historicos, indicadoresDe, indicadoresMd } from "./indicadores.js";
 import { padroesDoDono, padroesMd } from "./padroes.js";
-import { emailLigado, enviaEmail, avisaDono } from "./vendas.js";
+import { emailLigado, enviaEmail, avisaDono, molduraEmail, emailP, emailBotao, emailDestaque } from "./vendas.js";
 import { ORDEM, PERGUNTAS, SEMANA_SUGERIDA, LIBERA, paraQuemSabe } from "./perguntas.js";
 import { criterioMd, ENGRENAGEM } from "./dependencias.js";
 import { leDiagnostico } from "./diagnostico.js";
@@ -762,7 +762,9 @@ export async function mandaLembretes(portal, agora = new Date()) {
     const pg = tipo === "rodada" ? await passagemDevida(l.id, agora).catch(() => null) : null;
     const novaNome = pg ? ENGRENAGEM[pg.proxima]?.ovelha || "próxima ovelha" : "";
     const pgFrase = pg ? `Esta semana o Shepherd quer conversar com você antes de a ${novaNome} entrar: umas 3 a 5 perguntas, uns 3 minutos. É o primeiro passo da rodada.` : "";
-    const atrHtml = atr.length ? `<p style="margin-top:18px"><b style="color:#c0392b">${escHtml(atrTitulo)}</b></p><ul style="padding-left:18px;margin:6px 0">${lista.map((x) => `<li>${escHtml(x)}</li>`).join("")}</ul>${mais ? `<p style="margin:0">${escHtml(mais)}</p>` : ""}<p>Na rodada, diga o que aconteceu com cada uma: a ovelha ajuda a decidir o que fazer.</p>` : "";
+    const atrHtml = atr.length ? emailP(`<b style="color:#b42318">${escHtml(atrTitulo)}</b>`, "margin-bottom:8px")
+      + `<ul style="padding-left:20px;margin:0 0 12px;font-size:15px;line-height:1.6;color:#3d3a55">${lista.map((x) => `<li>${escHtml(x)}</li>`).join("")}</ul>`
+      + (mais ? emailP(escHtml(mais)) : "") + emailP("Na rodada, diga o que aconteceu com cada uma: a ovelha ajuda a decidir o que fazer.") : "";
     const [assunto, frase] = tipo === "rodada"
       ? ["Sua rodada da semana está pronta", "As ovelhas têm algumas perguntas sobre a semana que passou. Leva poucos minutos, e dá para responder do celular. Se não souber alguma, é só dizer: elas deixam a pergunta pronta para você mandar a quem sabe."]
       : ["Sua rodada da semana ainda está aberta", "A rodada desta semana ainda não foi fechada. Sem ela, as ovelhas não conseguem preparar o que fazer na semana. Leva poucos minutos."];
@@ -770,7 +772,11 @@ export async function mandaLembretes(portal, agora = new Date()) {
       await enviaEmail({
         para: l.email, assunto,
         texto: `Bom dia, ${nome}!\n\n${pgFrase ? pgFrase + "\n\n" : ""}${frase}${atrTexto}\n\nComeçar a rodada: ${link}\n\nRebanho do Shepherd`,
-        html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#211c63;max-width:520px"><p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5b4bdb;font-weight:700">Rebanho do Shepherd</p><p><b>Bom dia, ${escHtml(nome)}!</b></p>${pgFrase ? `<p style="background:#efedfb;border-radius:12px;padding:12px 14px"><b>${escHtml(pgFrase)}</b></p>` : ""}<p>${escHtml(frase)}</p>${atrHtml}<p><a href="${escHtml(link)}" style="display:inline-block;background:#3b12de;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">Começar a rodada</a></p></div>`,
+        html: molduraEmail({
+          portal, previa: frase, titulo: assunto,
+          corpo: emailP(`Bom dia, ${escHtml(nome)}!`) + (pgFrase ? emailDestaque(`<b>${escHtml(pgFrase)}</b>`) : "")
+            + emailP(escHtml(frase)) + atrHtml + emailBotao("Começar a rodada", link),
+        }),
       });
       n++;
     } catch (e) {

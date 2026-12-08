@@ -88,7 +88,8 @@ const portalDe = (req) => (process.env.PORTAL_URL || `${req.protocol}://${req.ge
 async function mandaCodigo(l, codigo, portal, motivo) {
   if (!emailLigado()) return "e-mail desligado";
   try {
-    await enviaEmail(emailDoCodigo({ nome: l.nome, email: l.email, codigo, portal, motivo }));
+    const validade = motivo === "senha" ? "24 horas" : "14 dias";
+    await enviaEmail(emailDoCodigo({ nome: l.nome, email: l.email, codigo, portal, motivo, validade }));
     return "e-mail enviado";
   } catch (e) {
     console.error("Resend:", e.message);
@@ -146,7 +147,8 @@ app.post("/api/esqueci", assincrono(async (req, res) => {
     WHERE email = $1 AND ativa AND (validade IS NULL OR validade >= current_date)`, [email]);
   if (rows[0]) {
     const codigo = novoCodigo();
-    await q("UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3", [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, rows[0].id]);
+    await q("UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3",
+      [sha(normalizaCodigo(codigo)), rows[0].ativada ? VALIDADE_TROCA : VALIDADE_CODIGO, rows[0].id]);
     await mandaCodigo(rows[0], codigo, portalDe(req), rows[0].ativada ? "senha" : "compra");
   }
   res.json(resposta);
@@ -452,7 +454,10 @@ app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
 }));
 
 // ---------- Admin de licenças ----------
+// O código de ativação (compra) vale 14 dias; o de troca de senha, de quem já ativou, 24 horas.
+// Os textos dos e-mails seguem esses prazos (ver mandaCodigo).
 const VALIDADE_CODIGO = "14 days";
+const VALIDADE_TROCA = "24 hours";
 app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) => {
   const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa, l.ativa, l.validade, l.plano AS assinatura, l.criado_em, l.ultimo_acesso, (l.asaas_cliente IS NOT NULL) AS asaas,
       (l.senha_hash IS NOT NULL) AS ativada, (l.codigo_hash IS NOT NULL AND l.codigo_expira > now()) AS codigo_pendente,
@@ -503,8 +508,9 @@ app.post("/api/admin/licencas", exige, exigeAdmin, assincrono(async (req, res) =
 
 app.post("/api/admin/licencas/:id/codigo", exige, exigeAdmin, assincrono(async (req, res) => {
   const codigo = novoCodigo();
-  const { rows } = await q(`UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3
-    RETURNING email, nome, senha_hash IS NOT NULL AS ativada`, [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, Number(req.params.id) || 0]);
+  const { rows } = await q(`UPDATE licencas SET codigo_hash=$1,
+      codigo_expira=now() + (CASE WHEN senha_hash IS NULL THEN $2 ELSE $4 END)::interval WHERE id=$3
+    RETURNING email, nome, senha_hash IS NOT NULL AS ativada`, [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, Number(req.params.id) || 0, VALIDADE_TROCA]);
   if (!rows[0]) return res.status(404).json({ erro: "Licença não encontrada." });
   const envio = await mandaCodigo(rows[0], codigo, portalDe(req), rows[0].ativada ? "senha" : "compra");
   res.json({ email: rows[0].email, codigo, envio });

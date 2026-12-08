@@ -229,7 +229,7 @@ O schema é criado no boot. Para criar uma licença pela linha de comando:
 npm run licenca -- cliente@empresa.com "Nome" "Empresa" [AAAA-MM-DD]
 ```
 
-O código de ativação aparece uma vez só (vale 14 dias). Mande ao cliente com o
+O código de ativação aparece uma vez só (vale 14 dias; o de troca de senha, para quem já ativou, vale 24 horas). Mande ao cliente com o
 link `https://<portal>/ativar`.
 
 Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
@@ -377,7 +377,9 @@ vencimento, mais `DIAS_TOLERANCIA`. Quem cancela perde o acesso quando o
 prazo acaba. No pagamento único, `MESES_AVULSO` (vazio: para sempre).
 
 **Esqueceu a senha.** Com o e-mail ligado, o cliente pede o código novo em
-`/esqueci` e ele chega por e-mail. Na tela Licenças, "Criar" e "Novo código"
+`/esqueci` e ele chega por e-mail (vale 24 horas). Quem ainda não ativou chega
+ao mesmo lugar por "Não recebeu o código?", na tela de ativação, e recebe um
+código de ativação novo (vale 14 dias). Na tela Licenças, "Criar" e "Novo código"
 também mandam o e-mail. A mesma tela mostra os últimos avisos do Asaas e o que
 o portal fez com cada um.
 
