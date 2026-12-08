@@ -1235,26 +1235,26 @@ function cartaoMotor(m) {
     <div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>
     <a class="btn" href="${href}" data-ir>${esc(botao)} ${I.seta}</a></div><img src="/img/${img}" alt=""></section>`;
   if (!m.marco.feito)
-    return sec("Seu primeiro passo", "Começar", "Conte o básico da empresa e o problema que mais te custa hoje. Na hora, o Shepherd e a Aurora entram no seu time, e a primeira rodada da semana já pode começar.",
+    return sec("Seu primeiro passo", "Começar", "Conte o básico da empresa e o que mais te custa hoje. O Shepherd e a Aurora entram no seu time na hora.",
       ["Nada para instalar", "⏱ Uns 10 minutos", "Dá para salvar e voltar"], "/comecar", "Começar");
   const r = m.rodada;
   // O Plano da Excelência vem antes da rodada: montando, pronto para aprovar ou ainda por montar.
   if (m.plano === "preparando")
-    return sec("Plano da Excelência · 90 dias", "O Shepherd está montando o seu plano.", "Cada ovelha está escrevendo a parte dela, e o Shepherd junta tudo em 13 semanas. Costuma levar uns dois minutos.", ["Pode fechar esta página"], "/plano", "Acompanhar");
+    return sec("Plano da Excelência · 90 dias", "O Shepherd está montando o seu plano.", "Cada ovelha escreve a parte dela; o Shepherd junta em 13 semanas. Uns dois minutos.", ["Pode fechar esta página"], "/plano", "Acompanhar");
   if (m.plano === "pronto")
-    return sec("Plano da Excelência · 90 dias", "O seu plano está pronto.", "Os próximos 90 dias, semana a semana, com quem faz, até quando e como você sabe que foi feito. Leia, ajuste conversando com o Shepherd e aprove.", ["13 semanas", "2 a 3 ações por semana"], "/plano", "Ver o plano");
+    return sec("Plano da Excelência · 90 dias", "O seu plano está pronto.", "Os próximos 90 dias, semana a semana. Dê uma olhada, ajuste com o Shepherd e aprove.", ["13 semanas", "2 a 3 ações por semana"], "/plano", "Ver o plano");
   if (m.sem_plano || !r)
-    return sec("Plano da Excelência · 90 dias", "Primeiro, o seu plano de 90 dias.", "A rodada da semana confere o plano: toda segunda, cada ovelha pergunta pelas ações dela. O Shepherd pergunta a cada ovelha o que ela faria na sua empresa e junta tudo num caminho só, semana a semana.", ["Uns dois minutos", "Você aprova ou ajusta"], "/plano", m.plano === "aprovado" ? "Ver o plano" : "Montar o plano");
+    return sec("Plano da Excelência · 90 dias", "Primeiro, o seu plano de 90 dias.", "A rodada confere o plano toda semana. Primeiro, o Shepherd monta o caminho com as ovelhas.", ["Uns dois minutos", "Você aprova ou ajusta"], "/plano", m.plano === "aprovado" ? "Ver o plano" : "Montar o plano");
   if (!m.plano && m.ia && r.estado === "aberta" && r.faltam === r.total)
-    return sec("Plano da Excelência · 90 dias", "Monte o seu plano de 90 dias.", "O Shepherd pergunta a cada ovelha o que ela faria na sua empresa e junta tudo num caminho só, semana a semana. Depois, toda segunda, a rodada confere o que foi feito.", ["Uns dois minutos", "Você aprova ou ajusta"], "/plano", "Montar o plano");
+    return sec("Plano da Excelência · 90 dias", "Monte o seu plano de 90 dias.", "O Shepherd junta o que cada ovelha faria na sua empresa num caminho só, semana a semana.", ["Uns dois minutos", "Você aprova ou ajusta"], "/plano", "Montar o plano");
   if (r.estado === "processando")
     { const q = quemPrepara((m.time || []).filter((t) => t.ativa && t.slug !== "shepherd").map((t) => t.slug));
       return sec(`Rodada da semana · ${r.semana_br}`, q.titulo, `${q.agora} Costuma levar menos de um minuto.`, ["Pode fechar esta página"], "/rodada", "Acompanhar"); }
   if (r.estado === "fechada")
-    return sec(`Rodada da semana · ${r.semana_br}`, "A sua semana está pronta.", "Veja o que cada ovelha preparou e escolha a coisa mais importante da semana. A próxima rodada abre na segunda.", ["✓ Rodada feita"], "/rodada", "Ver a semana");
+    return sec(`Rodada da semana · ${r.semana_br}`, "A sua semana está pronta.", "Veja o que cada ovelha preparou e escolha o foco da semana.", ["✓ Rodada feita"], "/rodada", "Ver a semana");
   const feitas = r.total - r.faltam;
   return sec(`Rodada da semana · ${r.semana_br}${r.atrasada ? " · atrasada" : ""}`, feitas ? "Continuar a rodada da semana" : "Fazer a rodada da semana",
-    "As ovelhas do seu time têm algumas perguntas sobre a semana. Dá para responder do celular. Se não souber alguma, elas deixam a pergunta pronta para você mandar a quem sabe.",
+    "Algumas perguntas sobre a semana. Dá para responder do celular.",
     [`${feitas} de ${r.total} respondidas`, "⏱ Uns 5 minutos"], "/rodada", feitas ? "Continuar" : "Começar a rodada");
 }
 
@@ -1268,14 +1268,14 @@ function cartaoSemana(m) {
   const comeca = S.inicio.split("-").reverse().slice(0, 2).join("/");
   const prio = m.rodada?.estado === "fechada" && m.rodada.prioridade;
   const n = S.atrasadas.length;
-  const lista = (xs) => `<ul class="sd-lista">${xs.map((a) => itemAcao(a, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul>`;
+  const lista = (xs) => `<ul class="sd-lista ov-plano-l curto">${xs.map((a) => itemCurto(a, { marcavel: true, outra: ovelha(a.ovelha) })).join("")}</ul>`;
   return `<section class="cartao sem-dono" id="sem-dono">
     <header><div><span class="kick">${S.antes ? `O plano começa segunda, ${comeca} · semana 1 de ${S.total}` : `A sua semana · ${fim ? "o plano de 90 dias terminou" : `semana ${S.semana} de ${S.total}`}`}</span>
       <h3>${esc(fim ? "O que ainda falta do plano" : S.foco || "O que o plano pede nesta semana")}</h3></div>
       <a class="btn fantasma peq" href="/plano" data-ir>Ver o plano ${I.seta}</a></header>
     ${prio ? `<div class="sd-prio"><span class="kick">A coisa mais importante da semana</span><p>${esc(prio)}</p></div>` : ""}
     ${fim ? "" : S.acoes.length ? lista(S.acoes) : `<p class="sd-vazia">Nenhuma ação nesta semana: só a reunião semanal.</p>`}
-    ${n ? `<div class="sd-atr"><b id="sd-atr-n">${n === 1 ? "1 ação ficou para trás" : `${n} ações ficaram para trás`}</b><span>De semanas anteriores. Fez? Marque aqui. Não deu? Conte na rodada: a ovelha ajuda a decidir.</span></div>${lista(S.atrasadas)}` : ""}
+    ${n ? `<div class="sd-atr"><b id="sd-atr-n">${n === 1 ? "1 ação ficou para trás" : `${n} ações ficaram para trás`}</b><span>Fez? Marque aqui. Não deu? Conte na rodada.</span></div>${lista(S.atrasadas)}` : ""}
   </section>`;
 }
 // Depois de marcar, recalcula quantas ainda estão para trás (as marcadas continuam na lista, riscadas).
@@ -2095,7 +2095,7 @@ const cartaoPlanoDaSemana = (P, foco = null, focoAcoes = []) => {
   const antes = P.semana < 1;
   return `<div class="cartao rd-plano"><div class="ov-plano-cab"><span class="kick">${antes ? "O plano começa" : `Plano · semana ${P.semana} de ${P.total}`}</span><a href="/plano" data-ir>Ver o plano ${I.seta}</a></div>
     <h3>${antes ? `Semana 1 · ${s.inicio_br}` : "Esta semana"}${s.foco ? `: ${esc(s.foco)}` : ""}</h3>
-    <ul class="ov-plano-l">${s.acoes.map((a) => itemAcao({ ...a, prova: "" }, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul>
+    <ul class="ov-plano-l curto">${s.acoes.map((a) => itemCurto(a, { marcavel: true })).join("")}</ul>
     ${foco ? `<div class="ar-noplano"><span class="kick">O foco da semana</span><b>${esc(foco.titulo)}</b>${focoAcoes?.length ? `<ul class="ov-plano-l">${focoAcoes.map((a) => itemAcao(a, { marcavel: true, ovelhaTag: tagOvelha(a.ovelha) })).join("")}</ul>` : acoesDoFoco(foco)}</div>` : ""}</div>`;
 };
 
@@ -2149,17 +2149,16 @@ function rodadaAberta(R, focoIdx = null) {
   const pendentes = ps.filter((p) => !p.resposta && p.sugestao).length;
   casca(`<section class="heroi rd-heroi"><div class="kick">Rodada da semana · semana de ${R.semana_br}${R.atrasada ? " · atrasada" : ""}</div>
     <h1>${doPlano.length ? `A semana ${doPlano[0].acao.semana} do plano:<br><span>o que foi feito?</span>` : "Algumas perguntas<br><span>sobre a semana.</span>"}</h1>
-    <p>${R.ia ? "Onde dá, a ovelha já traz a resposta sugerida com o que sabe da empresa: é só confirmar, ajustar ou recusar. " : ""}No que só você sabe, responda do jeito que vier. Se não souber, toque em “Não sei”.</p>
+    <p>${R.ia ? "A ovelha já traz uma sugestão: confirme, ajuste ou toque em “Não sei”." : "Responda do jeito que vier. Se não souber, toque em “Não sei”."}</p>
     <div class="rd-passos">${passos}<span class="tempo">${ps.length - R.faltam} de ${ps.length} respondidas</span></div>
     ${pendentes > 1 ? `<div class="rd-todas"><button class="btn" id="todas">✓ Aceitar as ${pendentes} sugestões</button><span>Você pode mudar qualquer uma depois.</span></div>` : ""}</section>
     <div class="rd-grade">
       <div class="rd-chat"><div class="rd-msgs" id="msgs">${abertura}${bolhas}</div><div class="rd-resp" id="resp"></div></div>
       <div class="rd-lado">
         ${cartaoPlanoDaSemana(R.plano)}
-        <div class="cartao"><span class="kick">Perguntas para quem sabe</span>
-          ${naoSei.length ? `<ul class="rd-res">${naoSei.map((p) => `<li><div class="txt">${esc(p.quem_sabe)}</div><div class="bt"><button class="btn sec peq" data-copia="${esc(p.quem_sabe)}">${I.copiar} Copiar</button><a class="btn sec peq" href="${zap(p.quem_sabe)}" target="_blank" rel="noopener">${I.zap} WhatsApp</a></div></li>`).join("")}</ul>`
-            : `<p class="rd-vazio">Quando você tocar em “Não sei”, a pergunta aparece aqui pronta para mandar a quem sabe. Depois, é só voltar e responder.</p>`}</div>
-        <div class="cartao"><span class="kick">Como marcar</span><p class="rd-vazio" style="margin-top:6px">Em algumas perguntas, a ovelha quer saber como você sabe: <b>Eu vi</b>, <b>Me contaram</b> ou <b>Tenho prova</b> (uma foto, um registro, uma planilha). Só o que tem prova conta para liberar a próxima ovelha.</p></div>
+        ${naoSei.length ? `<div class="cartao"><span class="kick">Perguntas para quem sabe</span>
+          <ul class="rd-res">${naoSei.map((p) => `<li><div class="txt">${esc(p.quem_sabe)}</div><div class="bt"><button class="btn sec peq" data-copia="${esc(p.quem_sabe)}">${I.copiar} Copiar</button><a class="btn sec peq" href="${zap(p.quem_sabe)}" target="_blank" rel="noopener">${I.zap} WhatsApp</a></div></li>`).join("")}</ul></div>` : ""}
+        ${ps.some((p) => p.prova) ? `<details class="cartao ov-det rd-como"><summary>Eu vi · Me contaram · Tenho prova?</summary><p class="rd-vazio" style="margin-top:8px">Só o que tem prova (foto, registro, planilha) conta para liberar a próxima ovelha.</p></details>` : ""}
       </div>
     </div>`, "rodada");
   $$("[data-muda]").forEach((b) => (b.onclick = () => rodadaAberta(R, Number(b.dataset.muda))));

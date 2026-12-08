@@ -1475,7 +1475,7 @@ button.pl-bola:hover svg{color:var(--lilas)}
 .ac-linha:focus-visible{outline:2px solid var(--c);outline-offset:3px;border-radius:6px}
 .ac-linha p{flex:1;min-width:0;margin:0!important;font-weight:600;color:var(--marinho);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ac-quem,.ac-dia{flex:none;font-size:12.5px;border-radius:999px;padding:2px 10px;white-space:nowrap}
-.ac-quem{background:var(--t);color:var(--marinho)}
+.ac-quem{background:var(--t,#f1effa);color:var(--marinho)}
 .ac-dia{background:#f4f3f8;color:var(--suave)}
 .ac-seta{font-style:normal;color:var(--suave);font-size:18px;line-height:1;transition:transform .15s}
 li.aberto .ac-seta{transform:rotate(90deg)}
@@ -1537,3 +1537,7 @@ li.aberto .ac-seta{transform:rotate(90deg)}
 .vira-v{background:#fff;border:2px solid var(--c);transform:rotateY(180deg);font-size:13.5px;line-height:1.45}
 @media (prefers-reduced-motion:reduce){.vira-in{transition:none}}
 @media (max-width:700px){.cx{grid-template-columns:1fr}.cx-eu::before,.cx-eu::after{display:none}.cx-eu img{width:84px;height:84px}}
+.rd-lado .ac-quem{display:none}
+.rd-lado .ov-plano-l.curto li{gap:9px}
+.rd-lado .ac-linha p{white-space:normal;line-height:1.3}
+.ac-ov{background:var(--t,#f1effa)}
