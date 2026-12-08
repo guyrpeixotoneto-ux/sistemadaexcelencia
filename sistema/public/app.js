@@ -2370,17 +2370,17 @@ function ligaEntregas(raiz = document) {
     try { await api(`/api/entregas/${b.dataset.aprova}/aprovar`, { method: "POST", body: { aprovada: sim } }); b.classList.toggle("on", sim); b.innerHTML = sim ? "✓ Aprovada" : "Aprovar"; }
     catch (e) { aviso(e.message); }
   }));
-  $$("[data-abre]", raiz).forEach((b) => (b.onclick = () => { b.closest(".ent").classList.toggle("aberta"); b.textContent = b.closest(".ent").classList.contains("aberta") ? "Ver menos" : "Ver tudo"; }));
+  $$("[data-abre]", raiz).forEach((b) => (b.onclick = () => { b.closest(".ent").classList.toggle("aberta"); const ab = b.closest(".ent").classList.contains("aberta"); b.textContent = ab ? "Fechar" : b.closest(".ent").classList.contains("ent-curta") ? "Ler a entrega inteira" : "Ver tudo"; }));
 }
 const cartaoEntrega = (e, { comNome = true } = {}) => {
   const t = ovelha(e.agente);
   const eng = e.engate;
-  return `<article class="ent" id="ent-${e.id}" style="${corVars(t)}">
+  return `<article class="ent${e.propostas?.length ? " ent-curta" : ""}" id="ent-${e.id}" style="${corVars(t)}">
     <header>${comNome ? `<img src="/img/${t.imagem}" alt="">` : ""}<div>${comNome ? `<b>${esc(t.nome)}</b><small>${esc(t.engrenagem)}</small>` : `<b>Semana de ${esc(e.semana_br)}</b>`}</div>
       <button class="btn sec peq aprova ${e.aprovada_em ? "on" : ""}" data-aprova="${e.id}">${e.aprovada_em ? "✓ Aprovada" : "Aprovar"}</button></header>
-    ${e.propostas?.length ? `<ul class="ent-prop">${e.propostas.map((p) => `<li><b>${esc(p.titulo)}</b>${p.detalhe ? `<small>${esc(p.detalhe)}</small>` : ""}</li>`).join("")}</ul>` : ""}
-    <div class="texto-md">${e.html}</div><button class="btn fantasma peq" data-abre>Ver tudo</button>
-    ${eng && e.agente !== "shepherd" ? `<p class="ent-eng ${eng.pronto ? "ok" : ""}">${eng.pronto ? "✓ Pegou: pode liberar a próxima ovelha." : "Ainda não pegou."} ${esc(eng.motivo || "")}</p>` : ""}
+    ${e.propostas?.length ? `<span class="kick apagado ent-k">O que eu proponho</span><ul class="ent-prop">${e.propostas.map((p) => `<li>${I.check}<div><b>${esc(p.titulo)}</b>${p.detalhe ? `<small>${esc(p.detalhe)}</small>` : ""}</div></li>`).join("")}</ul>` : ""}
+    <div class="texto-md">${e.html}</div><button class="btn fantasma peq" data-abre>${e.propostas?.length ? "Ler a entrega inteira" : "Ver tudo"}</button>
+    ${eng && e.agente !== "shepherd" ? `<p class="ent-eng ${eng.pronto ? "ok" : ""}" title="${esc(eng.motivo || "")}">${eng.pronto ? "✓ Pegou: pode liberar a próxima ovelha." : `Ainda não pegou${eng.motivo ? `: ${esc(eng.motivo.replace(/^Falta /, "falta ").replace(/\.$/, ""))}` : "."}`}</p>` : ""}
     ${botoesEntrega(e.id)}</article>`;
 };
 
@@ -2421,7 +2421,7 @@ function rodadaResumo(R, aberto = {}) {
   const dec = P.decisoes.map((d, i) => ({ ...d, i, r: R.decisoes?.[i]?.resposta || "" }));
   const falta = dec.filter((d) => !d.r).length;
   const cartaoDec = (d) => `<div class="cartao rs-dec ${d.r ? "feito" : ""}" data-dec="${d.i}">
-      <p class="rs-q">${esc(d.pergunta)}</p>${d.porque ? `<p class="rs-porque">${esc(d.porque)}</p>` : ""}
+      <p class="rs-q">${esc(d.pergunta)}</p>${d.porque && !d.r ? `<p class="rs-porque">${esc(d.porque)}</p>` : ""}
       ${d.r ? `<div class="rs-resp">${I.check}<span>${esc(d.r)}</span><button class="rs-muda" data-muda="${d.i}">mudar</button></div>`
         : `<div class="rs-bts">${d.opcoes.map((o, k) => `<button class="btn ${k ? "sec" : ""} peq" data-op="${k}">${esc(o.replace(/…$/, ""))}</button>`).join("")}<button class="btn fantasma peq" data-livre>Escrever ou falar</button></div>
           <form class="rs-livre" hidden><textarea rows="2" maxlength="1000" placeholder="Escreva aqui, ou toque no microfone e fale"></textarea><button class="btn peq">Enviar ${I.enviar}</button></form>`}
@@ -2440,20 +2440,26 @@ function rodadaResumo(R, aberto = {}) {
   const feitas = R.perguntas.filter((p) => p.fase === "plano" && p.acao?.ovelha === daVez?.slug);
   const ok = feitas.filter((p) => /^Feito/.test(p.resposta?.texto || "")).length;
   const pct = daVez?.pronta ? 100 : feitas.length ? Math.round((ok / feitas.length) * 100) : 0;
-  const proxima = daVez ? `<div class="cartao rs-prox"><div class="rs-prox-l"><img src="/img/${daVez.imagem}" alt=""><div><p><b>${esc(daVez.nome)}</b> ${prox ? `libera ${esc(oA(prox))}` : "é a última do time"}${daVez.libera ? ` com: ${esc(daVez.libera.charAt(0).toLowerCase() + daVez.libera.slice(1))}` : "."}</p>
+  const proxima = daVez ? `<div class="cartao rs-prox"><div class="rs-prox-l"><img src="/img/${daVez.imagem}" alt=""><div><p><b>${esc(daVez.nome)}</b> ${prox ? `libera ${esc(oA(prox))} quando:` : "é a última do time."}</p>
+      ${prox && PEGA[daVez.slug] ? `<ul class="tr-chips prox-chips" title="${esc(daVez.libera || "")}">${PEGA[daVez.slug].map((c) => `<li>${daVez.pronta ? I.check : ""}${esc(c)}</li>`).join("")}</ul>` : ""}
       <div class="rs-barra"><i style="width:${pct}%"></i></div><small>${daVez.pronta ? "Pegou: pode liberar a próxima." : feitas.length ? `${ok} de ${feitas.length} ações ${deX(daVez)} feitas na semana que passou` : "Ainda sem ação do plano conferida"}</small></div></div>
       <div class="rs-fila">${time.map((t) => (t.ativa ? `<img src="/img/${t.imagem}" alt="" title="${esc(t.nome)}">` : t.slug === m.proxima ? `<img class="vem" src="/img/${t.imagem}" alt="" title="${esc(t.nome)}">` : `<span class="rs-cad" title="${esc(t.nome)}">${CAD}</span>`)).join('<span class="rs-seta"></span>')}</div></div>` : "";
   const outras = R.entregas.filter((e) => e.agente !== "shepherd");
   casca(`<div class="rs">
     <div class="kick">Rodada de ${R.semana_br}${R.plano ? (R.plano.semana < 1 ? ` · o plano começa em ${R.plano.agora?.inicio_br || "seguida"}` : ` · plano, semana ${R.plano.semana} de ${R.plano.total}`) : ""}</div>
     <div class="rs-topo" style="--c:${sh.cor};--t:${sh.tom}">${avatarDe("shepherd")}<h1>${esc(P.manchete)}</h1></div>
+    ${(() => { const temFoco = !!R.arvore?.escolha?.foco, p1 = !falta, p2 = !R.ia || temFoco;
+      const passo = (n, txt, feito, agora, alvo) => `<a href="#${alvo}" class="rs-pp ${feito ? "feito" : agora ? "agora" : ""}"><span>${feito ? I.check : n}</span><b>${txt}</b></a>`;
+      return `<nav class="rs-passos" aria-label="O que falta nesta rodada">${passo(1, falta ? `Decidir ${falta === 1 ? "1 coisa" : `${falta} coisas`}` : "Decidido", p1, !p1, "rs-p1")}<i></i>
+        ${R.ia ? `${passo(2, temFoco ? "Foco escolhido" : "Escolher o foco", temFoco, p1 && !temFoco, "rs-p2")}<i></i>` : ""}
+        ${passo(R.ia ? 3 : 2, p1 && p2 ? "Semana pronta!" : "Semana pronta", p1 && p2, false, "rs-p1")}</nav>`; })()}
     ${R.erro ? `<div class="alerta-rd"><div><b>Atenção</b><p>${esc(R.erro)}</p></div>${R.ia ? `<button class="btn peq" id="refaz">Tentar de novo</button>` : ""}</div>` : ""}
     <div class="rs-grade">
       <div class="rs-col">
-        ${cartaoDoFoco(R)}
-        ${dec.length ? `<h2>Precisa de você <span class="rs-n">${falta}</span></h2>${dec.map(cartaoDec).join("")}
-          ${!falta ? `<div class="cartao rs-pronto">${I.check}<div><b>Tudo decidido.</b><span>O Shepherd leva as suas respostas para as ovelhas na próxima rodada.</span></div></div>` : ""}`
-          : `<h2>Precisa de você <span class="rs-n">0</span></h2><div class="cartao rs-pronto">${I.check}<div><b>Nada para decidir esta semana.</b><span>As ovelhas seguem o plano.</span></div></div>`}
+        ${dec.length ? `<h2 id="rs-p1"><span class="rs-passo">1</span>Precisa de você ${falta ? `<span class="rs-n">${falta}</span>` : ""}</h2>${dec.map(cartaoDec).join("")}
+          ${!falta ? `<div class="cartao rs-pronto">${I.check}<div><b>Tudo decidido.</b><span>As ovelhas recebem as suas respostas.</span></div></div>` : ""}`
+          : `<h2 id="rs-p1"><span class="rs-passo">1</span>Precisa de você</h2><div class="cartao rs-pronto">${I.check}<div><b>Nada para decidir.</b><span>As ovelhas seguem o plano.</span></div></div>`}
+        ${R.ia ? `<h2 id="rs-p2"><span class="rs-passo">2</span>O foco da semana</h2>${cartaoDoFoco(R)}` : ""}
         ${cartaoPlanoDaSemana(R.plano, R.arvore?.escolha?.foco, R.foco_acoes)}
       </div>
       <div class="rs-col">
@@ -2500,6 +2506,7 @@ function rodadaResumo(R, aberto = {}) {
   if ($("#rs-foco")) $("#rs-foco").onclick = () => { window.scrollTo(0, 0); telaArvore(R); };
   $("#rs-tudo").onclick = () => { aberto.completo = !aberto.completo; $("#rs-completo").hidden = !aberto.completo; if (aberto.completo) $("#rs-completo").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
   if ($("#rs-ent")) $("#rs-ent").onclick = () => $("#rs-entregas").scrollIntoView({ behavior: "smooth", block: "start" });
+  $$(".rs-pp").forEach((a) => (a.onclick = (e) => { e.preventDefault(); $(a.getAttribute("href"))?.scrollIntoView({ behavior: "smooth", block: "start" }); }));
   if ($("#refaz")) $("#refaz").onclick = async () => {
     try { await api("/api/rodada/refazer", { method: "POST", body: {} }); telaRodada(); }
     catch (e) { aviso(e.message); telaRodada(); }
@@ -2539,8 +2546,8 @@ function cartaoDoFoco(R) {
   if (f) return `<div class="cartao rs-dec feito ar-cartao"><span class="kick">O foco da semana</span><p class="rs-q">${esc(f.titulo)}</p>${numeroDoFoco(f)}
     <div class="rs-bts"><button class="btn sec peq" id="rs-foco">Ver ou trocar o foco</button></div></div>`;
   const ctx = R.arvore?.estado === "pronta" && R.arvore.contexto;
-  return `<div class="cartao rs-dec ar-cartao ar-pede"><span class="kick">Antes de fechar · uns 2 minutos</span><p class="rs-q">Qual vai ser o foco desta semana?</p>
-    <p class="rs-porque">${ctx ? esc(ctx) + " " : ""}O Shepherd faz 2 ou 3 perguntas com o que já sabe da empresa e fecha o foco com você.</p>
+  return `<div class="cartao rs-dec ar-cartao ar-pede"><span class="kick">Uns 2 minutos</span><p class="rs-q">Qual vai ser o foco desta semana?</p>
+    <p class="rs-porque">${ctx ? esc(ctx) + " " : ""}2 ou 3 toques e o foco fica pronto.</p>
     <div class="rs-bts"><button class="btn peq" id="rs-foco">Escolher o foco ${I.seta}</button></div></div>`;
 }
 

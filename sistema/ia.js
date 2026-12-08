@@ -68,10 +68,10 @@ Regras desta entrega:
 - Cada resposta vem marcada: "contado" (alguém contou), "visto" (o dono viu), "com prova" (foto, registro, planilha) ou "não sei". Só o que tem prova conta para o critério de engate.
 - Algumas respostas vieram de uma sugestão sua que o dono aceitou, ajustou ou recusou ("não se aplica"). Aceita ou ajustada vale como decisão dele. Recusada: não insista na mesma coisa; proponha outro caminho ou pergunte o que ele prefere.
 - Você não acessa os sistemas, planilhas nem o WhatsApp da empresa.
-- Entregue o que a sua skill manda entregar nesta fase, pronto para usar: o que for para a equipe já vem como mensagem de WhatsApp, curta. No máximo umas 400 palavras no total.
+- Entregue o que a sua skill manda entregar nesta fase, pronto para usar: o que for para a equipe já vem como mensagem de WhatsApp, curta. O dono vê primeiro só as propostas (abaixo); o texto é o detalhe que ele abre se quiser. Comece pelo que ele vai usar, sem introdução nem resumo do que ele já respondeu. No máximo umas 250 palavras no total.
 - Termine SEMPRE com um bloco de código \`\`\`json exatamente neste formato:
 {"propostas":[{"titulo":"...","detalhe":"quem · até quando · prova"}],"engate":{"pronto":false,"motivo":"..."}}
-  "propostas": de 1 a 3 ações para esta semana, cada uma com dono e prazo quando der.
+  "propostas": de 1 a 3 ações para esta semana. "titulo" em no máximo 7 palavras, começando pelo verbo; "detalhe" curto (quem · até quando · prova).
   "engate": "pronto" só é true se o critério de engate (abaixo) estiver cumprido nas respostas, com prova. "motivo" diz, em uma frase simples, o que falta ou por que já está pronto.
 
 ${REGRAS_DO_PORTAL}
