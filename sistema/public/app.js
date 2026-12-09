@@ -469,6 +469,27 @@ function ligaMateriais() {
   }));
 }
 
+// O vídeo da Loja (vídeo 03): abre sozinho na primeira vez que a pessoa entra na Loja (neste aparelho),
+// na mesma janela do vídeo de boas-vindas. Depois, fica no bloco da oferta, no topo da Loja.
+function videoDaLoja(of, botao) {
+  const chave = `videoloja:${estado.eu?.email || ""}`;
+  if (localStorage.getItem(chave) || $(".modal") || document.hidden || location.pathname !== "/loja") return;
+  localStorage.setItem(chave, "1");
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal bv" role="dialog" aria-modal="true" aria-labelledby="vl-t">
+    <div class="bv-caixa"><div class="bv-video"><video src="${esc(of.video)}"${of.capa ? ` poster="${esc(of.capa)}"` : ""} controls playsinline preload="metadata"></video></div>
+      <div class="bv-pe"><div><span class="kick">A Loja · 1min</span><h2 id="vl-t">${esc(of.desconto)} no ${esc(of.produto)}, só para quem tem o Rebanho.</h2>
+        <p>Um recado rápido do Guy sobre a Loja.</p></div>
+        <div class="bv-bt">${botao}<button class="btn fantasma" id="vl-fecha">Ver a Loja</button></div></div>
+    </div></div>`);
+  const caixa = $(".bv"), v = $("video", caixa);
+  const fecha = () => { v.pause(); caixa.remove(); document.removeEventListener("keydown", tecla); };
+  const tecla = (e) => { if (e.key === "Escape") fecha(); };
+  document.addEventListener("keydown", tecla);
+  caixa.onclick = (e) => { if (e.target === caixa) fecha(); };
+  $("#vl-fecha").onclick = fecha;
+  v.onended = () => $(".bv-bt .btn:not(.fantasma)", caixa)?.classList.add("pulsa");
+}
+
 // ---------- Loja: os outros produtos do No Ritmo da Excelência ----------
 async function telaLoja() {
   const r = await carregaRebanho();
@@ -558,6 +579,7 @@ async function telaLoja() {
     ${estante}
     ${usadas.length > 1 ? `<div class="lj-filtros"><button class="lj-f ativo" data-f="">Tudo</button>${usadas.map((c) => `<button class="lj-f" data-f="${esc(c.slug)}">${esc(c.nome)}</button>`).join("")}</div>` : ""}
     ${ordem.length ? `<div class="lj-grade">${ordem.map(cartao).join("")}</div>` : `<div class="cartao"><h3>A loja está sendo montada</h3><p>Em breve os produtos aparecem aqui.</p></div>`}`, "loja");
+  if (of?.video) setTimeout(() => videoDaLoja(of, botaoOferta), 500);
   $$(".lj-f").forEach((b) => b.addEventListener("click", () => {
     $$(".lj-f").forEach((x) => x.classList.toggle("ativo", x === b));
     $$(".lj-prod").forEach((p) => { p.hidden = !!b.dataset.f && p.dataset.cat !== b.dataset.f; });
