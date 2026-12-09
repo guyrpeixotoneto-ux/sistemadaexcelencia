@@ -216,17 +216,17 @@ async function carregaRebanho(forcar = false) {
 }
 
 // ---------- Boas-vindas: o vídeo do Guy na primeira entrada ----------
-// Aparece uma vez (neste aparelho), enquanto o Começar não está feito. Depois, o link no Começar abre de novo.
+// Aparece uma vez (neste aparelho) para todo cliente, novo ou não. Depois, o link no Começar e Materiais abrem de novo.
 const chaveBoasVindas = () => `boasvindas:${estado.eu?.email || ""}`;
 function boasVindas(forcar = false) {
-  if (!forcar && (estado.motor?.marco?.feito || localStorage.getItem(chaveBoasVindas()) || $(".modal") || document.hidden)) return false;
+  if (!forcar && (localStorage.getItem(chaveBoasVindas()) || $(".modal") || document.hidden)) return false;
   localStorage.setItem(chaveBoasVindas(), "1");
   const nome = String(estado.eu?.nome || "").trim().split(/\s+/)[0];
   const feito = !!estado.motor?.marco?.feito;
   document.body.insertAdjacentHTML("beforeend", `<div class="modal bv" role="dialog" aria-modal="true" aria-labelledby="bv-t">
     <div class="bv-caixa"><div class="bv-video"><video src="/videos/boas-vindas.mp4" poster="/videos/boas-vindas.jpg" controls playsinline preload="metadata"></video></div>
       <div class="bv-pe"><div><span class="kick">Boas-vindas · 1min20</span><h2 id="bv-t">${nome ? `${esc(nome)}, que bom ter você aqui.` : "Que bom ter você aqui."}</h2>
-        <p>Um recado rápido do Guy antes de começar.</p></div>
+        <p>${feito ? "Um recado rápido do Guy." : "Um recado rápido do Guy antes de começar."}</p></div>
         <div class="bv-bt">${feito ? `<button class="btn" id="bv-fecha">Fechar</button>`
           : `<button class="btn" id="bv-vai">Começar ${I.seta}</button><button class="btn fantasma" id="bv-fecha">Ver depois</button>`}</div></div>
     </div></div>`);
