@@ -508,10 +508,11 @@ async function telaLoja() {
     if (pagina) return a("peq", pagina, `${esc(p.botao || "Quero conhecer")} ${I.seta}`);
     return l.contato ? a("sec peq", falarComVendas(p), `Falar com vendas ${I.seta}`) : `<span class="selo">Em breve</span>`;
   };
+  const ofertaDe = (p) => (of && of.produto === p.titulo ? of.por : "");
   const cartao = (p) => `<article class="lj-prod${p.destaque ? " destaque" : ""}" data-cat="${esc(p.categoria || "")}">
     <div class="lj-capa${p.video ? " lj-video" : p.foto ? " lj-foto" : ""}">${p.video ? `<video src="${esc(p.video)}"${p.imagem ? ` poster="${esc(p.imagem)}"` : ""} controls preload="none" playsinline title="${esc(p.titulo)}"></video>` : p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy">` : `<span class="lj-capa-ico">${I.loja}</span><b>${esc(p.titulo)}</b>`}</div>
     <div class="lj-info"><span class="kick">${esc(nomeCat(p.categoria))}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.descricao || "")}</p>
-      <div class="lj-pe">${jaTem(p) ? `<span class="selo verde">Já é seu</span>` : p.preco ? `<span class="lj-preco">${esc(p.preco)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
+      <div class="lj-pe">${jaTem(p) ? `<span class="selo verde">Já é seu</span>` : p.preco ? `<span class="lj-preco">${esc(p.preco)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}${ofertaDe(p) ? `<em class="lj-preco-of">Para você: ${esc(ofertaDe(p))}</em>` : ""}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
         ${botao(p)}</div></div></article>`;
   // A capa de cada título da estante: a que vem do cloone.app ou, sem ela, a do produto da loja.
   const capaDe = (i) => i.capa || prods.find((p) => p.estante?.length === 1 && temItem(p.estante[0]) === i)?.imagem;
@@ -522,10 +523,38 @@ async function telaLoja() {
       <span class="lj-est-capa">${capaDe(i) ? `<img src="${esc(capaDe(i))}" alt="" loading="lazy">` : I.loja}</span>
       <span class="lj-est-txt"><small>${tipoDe[i.tipo] || ""}</small><b>${esc(i.titulo)}</b><em>Abrir ${I.seta}</em></span></a>`).join("")}</div></section>`
     : est?.falhou ? `<div class="lj-estante lj-est-aviso"><b>Minha estante</b> não carregou agora. Tente de novo em instantes; o que você comprou continua no <a href="https://cloone.app/no-ritmo-da-excelencia/biblioteca" target="_blank" rel="noopener">cloone.app</a>.</div>` : "";
+  // A oferta de quem tem o Rebanho (loja.json → oferta): o vídeo do Guy, o preço de cliente e um botão.
+  // Antes do lançamento (sem link): "Entrar na lista", pelo contato de vendas já dizendo que a pessoa é do Rebanho.
+  // No lançamento (com link e ate): "Quero os 30%", com o prazo; passado o dia, o bloco some.
+  const hojeISO = new Date().toLocaleDateString("sv-SE");
+  const of = l.oferta?.produto && !(l.oferta.link && l.oferta.ate && l.oferta.ate < hojeISO) ? l.oferta : null;
+  const pOf = of && prods.find((p) => p.titulo === of.produto);
+  const contatoOferta = () => {
+    if (!l.contato) return pOf?.pagina || pOf?.link || "";
+    const msg = `Olá! Sou cliente do Rebanho e quero entrar na lista do ${of.produto} com ${of.desconto} de desconto (${of.por}).`;
+    try {
+      const u = new URL(l.contato);
+      if (/(^|\.)wa\.me$|whatsapp\.com$/.test(u.hostname)) { u.searchParams.set("text", msg); u.search = u.search.replace(/\+/g, "%20"); return u.href; }
+      if (u.protocol === "mailto:") return `${l.contato}${l.contato.includes("?") ? "&" : "?"}subject=${encodeURIComponent("Lista: " + of.produto)}&body=${encodeURIComponent(msg)}`;
+      return u.href;
+    } catch { return l.contato; }
+  };
+  const ateBR = of?.ate ? of.ate.split("-").reverse().slice(0, 2).join("/") : "";
+  const botaoOferta = !of ? "" : of.link ? `<a class="btn" href="${esc(of.link)}" target="_blank" rel="noopener">Quero os ${esc(of.desconto)} ${I.seta}</a>`
+    : contatoOferta() ? `<a class="btn" href="${esc(contatoOferta())}" target="_blank" rel="noopener">Entrar na lista ${I.seta}</a>` : "";
+  const oferta = of ? `<section class="lj-of${of.video ? "" : " sem-video"}">
+    ${of.video ? `<div class="lj-of-video"><video src="${esc(of.video)}"${of.capa ? ` poster="${esc(of.capa)}"` : ""} controls playsinline preload="metadata"></video></div>` : ""}
+    <div class="lj-of-txt"><span class="lj-of-selo">Só para quem tem o Rebanho</span>
+      <h2>${esc(of.desconto)} no ${esc(of.produto)}</h2>
+      ${pOf?.descricao ? `<p>${esc(pOf.descricao.replace(/\s*Lista de espera aberta\.?/, ""))}</p>` : ""}
+      <div class="lj-of-preco">${of.de ? `<s>${esc(of.de)}</s>` : ""}<b>${esc(of.por)}</b></div>
+      <small>${of.link && ateBR ? `Até ${ateBR}.` : esc(of.nota || "")}</small>
+      ${botaoOferta}</div></section>` : "";
   const usadas = cats.filter((c) => prods.some((p) => p.categoria === c.slug));
   const ordem = [...prods.filter((p) => p.destaque), ...prods.filter((p) => !p.destaque)];
   casca(`<section class="heroi"><div class="kick">Loja · No Ritmo da Excelência</div><h1>Conheça mais<br><span>produtos do Método.</span></h1>
     <p>Livros, e-books, baralhos, cursos e tudo o que ajuda a sua empresa a funcionar no ritmo da excelência, com você e com a sua equipe.</p></section>
+    ${oferta}
     ${estante}
     ${usadas.length > 1 ? `<div class="lj-filtros"><button class="lj-f ativo" data-f="">Tudo</button>${usadas.map((c) => `<button class="lj-f" data-f="${esc(c.slug)}">${esc(c.nome)}</button>`).join("")}</div>` : ""}
     ${ordem.length ? `<div class="lj-grade">${ordem.map(cartao).join("")}</div>` : `<div class="cartao"><h3>A loja está sendo montada</h3><p>Em breve os produtos aparecem aqui.</p></div>`}`, "loja");
