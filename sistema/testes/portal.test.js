@@ -504,7 +504,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS passagens, usos, extras, ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS lista_espera, passagens, usos, extras, ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -1689,6 +1689,25 @@ comBanco("API", () => {
       for (const k of ["RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE"]) delete process.env[k];
       fake.close();
     }
+  });
+
+  test("lista de espera da oferta: um toque, WhatsApp opcional, e o admin vê", async () => {
+    // A Eduarda (já entrou) pede para entrar na lista; o dono (admin) vê.
+    const loja = await chama("e", "GET", "/api/loja");
+    const produto = loja.corpo.oferta?.produto;
+    assert.ok(produto, "o loja.json tem uma oferta");
+    assert.deepEqual(loja.corpo.naLista, []);
+    assert.equal((await chama("e", "POST", "/api/loja/lista", { produto: "Outro produto" })).status, 400);
+    assert.equal((await chama("e", "POST", "/api/loja/lista", { produto, whatsapp: "123" })).status, 400);
+    assert.equal((await chama("e", "POST", "/api/loja/lista", { produto })).status, 200);
+    // Entrar de novo não duplica; o WhatsApp dado depois completa o pedido.
+    assert.equal((await chama("e", "POST", "/api/loja/lista", { produto, whatsapp: "(11) 98765-4321" })).status, 200);
+    assert.deepEqual((await chama("e", "GET", "/api/loja")).corpo.naLista, [produto]);
+    assert.equal((await chama("e", "GET", "/api/admin/lista")).status, 403);
+    const adm = await chama("d", "GET", "/api/admin/lista");
+    const meus = adm.corpo.lista.filter((x) => x.email === "entrevista@teste.com");
+    assert.equal(meus.length, 1);
+    assert.equal(meus[0].whatsapp, "11987654321");
   });
 
   test("pedido de outra origem é recusado", async () => {
