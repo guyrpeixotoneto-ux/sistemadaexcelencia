@@ -469,6 +469,27 @@ function ligaMateriais() {
   }));
 }
 
+// O vídeo da Loja (vídeo 03): abre sozinho na primeira vez que a pessoa entra na Loja (neste aparelho),
+// na mesma janela do vídeo de boas-vindas. Depois, fica no bloco da oferta, no topo da Loja.
+function videoDaLoja(of, botao) {
+  const chave = `videoloja:${estado.eu?.email || ""}`;
+  if (localStorage.getItem(chave) || $(".modal") || document.hidden || location.pathname !== "/loja") return;
+  localStorage.setItem(chave, "1");
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal bv" role="dialog" aria-modal="true" aria-labelledby="vl-t">
+    <div class="bv-caixa"><div class="bv-video"><video src="${esc(of.video)}"${of.capa ? ` poster="${esc(of.capa)}"` : ""} controls playsinline preload="metadata"></video></div>
+      <div class="bv-pe"><div><span class="kick">A Loja · 40s</span><h2 id="vl-t">${esc(of.desconto)} no ${esc(of.produto)}, só para quem tem o Rebanho.</h2>
+        <p>Um recado rápido do Guy sobre a Loja.</p></div>
+        <div class="bv-bt">${botao}<button class="btn fantasma" id="vl-fecha">Ver a Loja</button></div></div>
+    </div></div>`);
+  const caixa = $(".bv"), v = $("video", caixa);
+  const fecha = () => { v.pause(); caixa.remove(); document.removeEventListener("keydown", tecla); };
+  const tecla = (e) => { if (e.key === "Escape") fecha(); };
+  document.addEventListener("keydown", tecla);
+  caixa.onclick = (e) => { if (e.target === caixa) fecha(); };
+  $("#vl-fecha").onclick = fecha;
+  v.onended = () => $(".bv-bt .btn:not(.fantasma)", caixa)?.classList.add("pulsa");
+}
+
 // ---------- Loja: os outros produtos do No Ritmo da Excelência ----------
 async function telaLoja() {
   const r = await carregaRebanho();
@@ -508,10 +529,11 @@ async function telaLoja() {
     if (pagina) return a("peq", pagina, `${esc(p.botao || "Quero conhecer")} ${I.seta}`);
     return l.contato ? a("sec peq", falarComVendas(p), `Falar com vendas ${I.seta}`) : `<span class="selo">Em breve</span>`;
   };
+  const ofertaDe = (p) => (of && of.produto === p.titulo ? of.por : "");
   const cartao = (p) => `<article class="lj-prod${p.destaque ? " destaque" : ""}" data-cat="${esc(p.categoria || "")}">
     <div class="lj-capa${p.video ? " lj-video" : p.foto ? " lj-foto" : ""}">${p.video ? `<video src="${esc(p.video)}"${p.imagem ? ` poster="${esc(p.imagem)}"` : ""} controls preload="none" playsinline title="${esc(p.titulo)}"></video>` : p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy">` : `<span class="lj-capa-ico">${I.loja}</span><b>${esc(p.titulo)}</b>`}</div>
     <div class="lj-info"><span class="kick">${esc(nomeCat(p.categoria))}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.descricao || "")}</p>
-      <div class="lj-pe">${jaTem(p) ? `<span class="selo verde">Já é seu</span>` : p.preco ? `<span class="lj-preco">${esc(p.preco)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
+      <div class="lj-pe">${jaTem(p) ? `<span class="selo verde">Já é seu</span>` : p.preco ? `<span class="lj-preco">${esc(p.preco)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}${ofertaDe(p) ? `<em class="lj-preco-of">Para você: ${esc(ofertaDe(p))}</em>` : ""}</span>` : p.selo ? `<span class="selo verde">${esc(p.selo)}</span>` : ""}
         ${botao(p)}</div></div></article>`;
   // A capa de cada título da estante: a que vem do cloone.app ou, sem ela, a do produto da loja.
   const capaDe = (i) => i.capa || prods.find((p) => p.estante?.length === 1 && temItem(p.estante[0]) === i)?.imagem;
@@ -522,13 +544,42 @@ async function telaLoja() {
       <span class="lj-est-capa">${capaDe(i) ? `<img src="${esc(capaDe(i))}" alt="" loading="lazy">` : I.loja}</span>
       <span class="lj-est-txt"><small>${tipoDe[i.tipo] || ""}</small><b>${esc(i.titulo)}</b><em>Abrir ${I.seta}</em></span></a>`).join("")}</div></section>`
     : est?.falhou ? `<div class="lj-estante lj-est-aviso"><b>Minha estante</b> não carregou agora. Tente de novo em instantes; o que você comprou continua no <a href="https://cloone.app/no-ritmo-da-excelencia/biblioteca" target="_blank" rel="noopener">cloone.app</a>.</div>` : "";
+  // A oferta de quem tem o Rebanho (loja.json → oferta): o vídeo do Guy, o preço de cliente e um botão.
+  // Antes do lançamento (sem link): "Entrar na lista", pelo contato de vendas já dizendo que a pessoa é do Rebanho.
+  // No lançamento (com link e ate): "Quero os 30%", com o prazo; passado o dia, o bloco some.
+  const hojeISO = new Date().toLocaleDateString("sv-SE");
+  const of = l.oferta?.produto && !(l.oferta.link && l.oferta.ate && l.oferta.ate < hojeISO) ? l.oferta : null;
+  const pOf = of && prods.find((p) => p.titulo === of.produto);
+  const contatoOferta = () => {
+    if (!l.contato) return pOf?.pagina || pOf?.link || "";
+    const msg = `Olá! Sou cliente do Rebanho e quero entrar na lista do ${of.produto} com ${of.desconto} de desconto (${of.por}).`;
+    try {
+      const u = new URL(l.contato);
+      if (/(^|\.)wa\.me$|whatsapp\.com$/.test(u.hostname)) { u.searchParams.set("text", msg); u.search = u.search.replace(/\+/g, "%20"); return u.href; }
+      if (u.protocol === "mailto:") return `${l.contato}${l.contato.includes("?") ? "&" : "?"}subject=${encodeURIComponent("Lista: " + of.produto)}&body=${encodeURIComponent(msg)}`;
+      return u.href;
+    } catch { return l.contato; }
+  };
+  const ateBR = of?.ate ? of.ate.split("-").reverse().slice(0, 2).join("/") : "";
+  const botaoOferta = !of ? "" : of.link ? `<a class="btn" href="${esc(of.link)}" target="_blank" rel="noopener">Quero os ${esc(of.desconto)} ${I.seta}</a>`
+    : contatoOferta() ? `<a class="btn" href="${esc(contatoOferta())}" target="_blank" rel="noopener">Entrar na lista ${I.seta}</a>` : "";
+  const oferta = of ? `<section class="lj-of${of.video ? "" : " sem-video"}">
+    ${of.video ? `<div class="lj-of-video"><video src="${esc(of.video)}"${of.capa ? ` poster="${esc(of.capa)}"` : ""} controls playsinline preload="metadata"></video></div>` : ""}
+    <div class="lj-of-txt"><span class="lj-of-selo">Só para quem tem o Rebanho</span>
+      <h2>${esc(of.desconto)} no ${esc(of.produto)}</h2>
+      ${pOf?.descricao ? `<p>${esc(pOf.descricao.replace(/\s*Lista de espera aberta\.?/, ""))}</p>` : ""}
+      <div class="lj-of-preco">${of.de ? `<s>${esc(of.de)}</s>` : ""}<b>${esc(of.por)}</b></div>
+      <small>${of.link && ateBR ? `Até ${ateBR}.` : esc(of.nota || "")}</small>
+      ${botaoOferta}</div></section>` : "";
   const usadas = cats.filter((c) => prods.some((p) => p.categoria === c.slug));
   const ordem = [...prods.filter((p) => p.destaque), ...prods.filter((p) => !p.destaque)];
   casca(`<section class="heroi"><div class="kick">Loja · No Ritmo da Excelência</div><h1>Conheça mais<br><span>produtos do Método.</span></h1>
     <p>Livros, e-books, baralhos, cursos e tudo o que ajuda a sua empresa a funcionar no ritmo da excelência, com você e com a sua equipe.</p></section>
+    ${oferta}
     ${estante}
     ${usadas.length > 1 ? `<div class="lj-filtros"><button class="lj-f ativo" data-f="">Tudo</button>${usadas.map((c) => `<button class="lj-f" data-f="${esc(c.slug)}">${esc(c.nome)}</button>`).join("")}</div>` : ""}
     ${ordem.length ? `<div class="lj-grade">${ordem.map(cartao).join("")}</div>` : `<div class="cartao"><h3>A loja está sendo montada</h3><p>Em breve os produtos aparecem aqui.</p></div>`}`, "loja");
+  if (of?.video) setTimeout(() => videoDaLoja(of, botaoOferta), 500);
   $$(".lj-f").forEach((b) => b.addEventListener("click", () => {
     $$(".lj-f").forEach((x) => x.classList.toggle("ativo", x === b));
     $$(".lj-prod").forEach((p) => { p.hidden = !!b.dataset.f && p.dataset.cat !== b.dataset.f; });
@@ -567,11 +618,11 @@ async function telaConta() {
     <div class="ct-planos">${planos}</div>`, "conta");
 }
 
-// Os vídeos do Guy: o primeiro já pronto; os outros entram aqui quando forem gravados (com src).
+// Os vídeos do Guy: 01 boas-vindas, 02 na prática, 03 a Loja (com a oferta do curso).
 const VIDEOS = [
   { n: "01", titulo: "Boas-vindas", texto: "A história do Método e por que o Rebanho existe.", dur: "1min20", src: "/videos/boas-vindas.mp4", capa: "/videos/boas-vindas.jpg" },
   { n: "02", titulo: "Como fazer na prática", texto: "O plano, a rodada da semana e as ovelhas entrando uma a uma.", dur: "1min", src: "/videos/na-pratica.mp4", capa: "/videos/na-pratica.jpg" },
-  { n: "03", titulo: "Tudo pronto para começar", texto: "O primeiro passo da semana e o que vem depois.", img: "estrela-meta" },
+  { n: "03", titulo: "A Loja do Método", texto: "O que tem na Loja e 30% no Curso do Método para quem tem o Rebanho.", dur: "40s", src: "/videos/loja.mp4", capa: "/videos/loja.jpg" },
 ];
 // O vídeo 02 aparece também enquanto o plano é montado: no fim da conversa e na tela do Plano.
 const videoPratica = () => `<div class="vp"><div class="vp-txt"><span class="kick">Vídeo 02 · 1min</span><b>Enquanto o Shepherd monta o seu plano, veja como vai funcionar.</b></div>
