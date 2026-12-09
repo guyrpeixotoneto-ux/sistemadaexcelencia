@@ -264,5 +264,12 @@ export async function criaSchema() {
       enviado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (licenca_id, tipo, semana)
     );
+    CREATE TABLE IF NOT EXISTS lista_espera (
+      licenca_id  INTEGER NOT NULL REFERENCES licencas(id) ON DELETE CASCADE,
+      produto     TEXT NOT NULL,
+      whatsapp    TEXT NOT NULL DEFAULT '',
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (licenca_id, produto)
+    );
   `);
 }

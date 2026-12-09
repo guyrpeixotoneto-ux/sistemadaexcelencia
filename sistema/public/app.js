@@ -490,6 +490,36 @@ function videoDaLoja(of, botao) {
   v.onended = () => $(".bv-bt .btn:not(.fantasma)", caixa)?.classList.add("pulsa");
 }
 
+// A lista de espera da oferta: o portal já sabe quem é; o WhatsApp é opcional, para o aviso do lançamento.
+const naListaHtml = `<span class="lj-of-ok">${I.check} Você está na lista</span>`;
+function entraNaLista(of) {
+  if (!of || $(".lista-modal")) return;
+  const eu = estado.eu || {};
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal lista-modal" role="dialog" aria-modal="true" aria-labelledby="ls-t"><form class="modal-caixa ls-caixa">
+    <span class="kick">Lista de espera · só para quem tem o Rebanho</span>
+    <h2 id="ls-t">Entrar na lista do ${esc(of.produto)}</h2>
+    <p>Quando o curso abrir, a gente te avisa com o seu preço de cliente: <b>${esc(of.por)}</b>. Você tem 30 dias para garantir.</p>
+    <div class="ls-quem">${I.check}<span><b>${esc(eu.nome || eu.email || "")}</b>${[eu.email && eu.nome ? eu.email : "", eu.empresa].filter(Boolean).map((x) => ` · ${esc(x)}`).join("")}</span></div>
+    <label class="campo"><span>WhatsApp <small>(opcional, para o aviso do lançamento)</small></span><input name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 98765-4321"></label>
+    <div class="ls-bt"><button class="btn" type="submit">Confirmar</button><button class="btn fantasma" type="button" data-fecha>Cancelar</button></div>
+  </form></div>`);
+  const caixa = $(".lista-modal"), form = $("form", caixa);
+  const fecha = () => caixa.remove();
+  caixa.onclick = (e) => { if (e.target === caixa || e.target.closest("[data-fecha]")) fecha(); };
+  $("input", caixa).focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const bt = $("button[type=submit]", form); bt.disabled = true;
+    try {
+      await api("/api/loja/lista", { method: "POST", body: { produto: of.produto, whatsapp: form.whatsapp.value } });
+      fecha();
+      $$("[data-lista]").forEach((b) => (b.outerHTML = naListaHtml));
+      aviso("Pronto! Você está na lista. Quando o curso abrir, a gente te avisa.");
+    } catch (err) { aviso(err.message); bt.disabled = false; }
+  };
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-lista]")) { e.preventDefault(); entraNaLista(estado.oferta); } });
+
 // ---------- Loja: os outros produtos do No Ritmo da Excelência ----------
 async function telaLoja() {
   const r = await carregaRebanho();
@@ -545,24 +575,15 @@ async function telaLoja() {
       <span class="lj-est-txt"><small>${tipoDe[i.tipo] || ""}</small><b>${esc(i.titulo)}</b><em>Abrir ${I.seta}</em></span></a>`).join("")}</div></section>`
     : est?.falhou ? `<div class="lj-estante lj-est-aviso"><b>Minha estante</b> não carregou agora. Tente de novo em instantes; o que você comprou continua no <a href="https://cloone.app/no-ritmo-da-excelencia/biblioteca" target="_blank" rel="noopener">cloone.app</a>.</div>` : "";
   // A oferta de quem tem o Rebanho (loja.json → oferta): o vídeo do Guy, o preço de cliente e um botão.
-  // Antes do lançamento (sem link): "Entrar na lista", pelo contato de vendas já dizendo que a pessoa é do Rebanho.
+  // Antes do lançamento (sem link): "Entrar na lista", que abre uma janelinha (o WhatsApp é opcional) e guarda no portal.
   // No lançamento (com link e ate): "Quero os 30%", com o prazo; passado o dia, o bloco some.
   const hojeISO = new Date().toLocaleDateString("sv-SE");
   const of = l.oferta?.produto && !(l.oferta.link && l.oferta.ate && l.oferta.ate < hojeISO) ? l.oferta : null;
   const pOf = of && prods.find((p) => p.titulo === of.produto);
-  const contatoOferta = () => {
-    if (!l.contato) return pOf?.pagina || pOf?.link || "";
-    const msg = `Olá! Sou cliente do Rebanho e quero entrar na lista do ${of.produto} com ${of.desconto} de desconto (${of.por}).`;
-    try {
-      const u = new URL(l.contato);
-      if (/(^|\.)wa\.me$|whatsapp\.com$/.test(u.hostname)) { u.searchParams.set("text", msg); u.search = u.search.replace(/\+/g, "%20"); return u.href; }
-      if (u.protocol === "mailto:") return `${l.contato}${l.contato.includes("?") ? "&" : "?"}subject=${encodeURIComponent("Lista: " + of.produto)}&body=${encodeURIComponent(msg)}`;
-      return u.href;
-    } catch { return l.contato; }
-  };
   const ateBR = of?.ate ? of.ate.split("-").reverse().slice(0, 2).join("/") : "";
+  estado.oferta = of;
   const botaoOferta = !of ? "" : of.link ? `<a class="btn" href="${esc(of.link)}" target="_blank" rel="noopener">Quero os ${esc(of.desconto)} ${I.seta}</a>`
-    : contatoOferta() ? `<a class="btn" href="${esc(contatoOferta())}" target="_blank" rel="noopener">Entrar na lista ${I.seta}</a>` : "";
+    : (l.naLista || []).includes(of.produto) ? naListaHtml : `<button type="button" class="btn" data-lista>Entrar na lista ${I.seta}</button>`;
   const oferta = of ? `<section class="lj-of${of.video ? "" : " sem-video"}">
     ${of.video ? `<div class="lj-of-video"><video src="${esc(of.video)}"${of.capa ? ` poster="${esc(of.capa)}"` : ""} controls playsinline preload="metadata"></video></div>` : ""}
     <div class="lj-of-txt"><span class="lj-of-selo">Só para quem tem o Rebanho</span>
@@ -1276,8 +1297,15 @@ function funilHtml(d) {
 
 async function telaAdmin() {
   await carregaRebanho();
-  const d = await api("/api/admin/licencas");
+  const [d, ls] = await Promise.all([api("/api/admin/licencas"), api("/api/admin/lista").catch(() => ({ lista: [] }))]);
   const data = (x) => (x ? new Date(x).toLocaleDateString("pt-BR") : "—");
+  const zapFmt = (z) => (z ? z.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3") : "—");
+  // A lista de espera da oferta da Loja: quem pediu, para mandar o link no lançamento.
+  const listaHtml = ls.lista.length ? `<div class="cartao" style="margin-bottom:18px;overflow-x:auto"><div class="adm-lista-topo"><span class="kick">Lista de espera · ${esc([...new Set(ls.lista.map((x) => x.produto))].join(", "))} · ${ls.lista.length} ${ls.lista.length === 1 ? "pessoa" : "pessoas"}</span>
+      <button class="btn sec peq" id="baixa-lista">${I.baixar} Baixar planilha</button></div>
+      <table class="tabela" style="margin-top:10px"><thead><tr><th>Cliente</th><th>Empresa</th><th>WhatsApp</th><th>Produto</th><th>Quando</th></tr></thead><tbody>
+      ${ls.lista.map((x) => `<tr><td><b>${esc(x.nome || "—")}</b><br><small>${esc(x.email)}</small></td><td>${esc(x.empresa || "—")}</td><td>${x.whatsapp ? `<a href="https://wa.me/55${esc(x.whatsapp.replace(/^55(?=\d{10,11}$)/, ""))}" target="_blank" rel="noopener">${esc(zapFmt(x.whatsapp))}</a>` : "—"}</td><td>${esc(x.produto)}</td><td>${data(x.criado_em)}</td></tr>`).join("")}
+      </tbody></table></div>` : "";
   casca(`<section class="heroi"><div class="kick">Administração</div><h1>Licenças<br><span>do rebanho.</span></h1>
     <p>${d.vendas.asaas ? "Quem compra pelo Asaas recebe a licença e o código por e-mail, sem você fazer nada. " : ""}${d.vendas.email ? "Ao criar uma licença ou gerar um código novo aqui, o código também vai por e-mail ao cliente." : "Crie a licença com o e-mail da compra e mande o código de ativação ao cliente junto com o link do portal."} O código vale 14 dias.</p>
     <div class="lista-ovelhas" style="margin-top:14px"><span class="selo ${d.vendas.asaas ? "verde" : "cinza"}">Venda pelo Asaas ${d.vendas.asaas ? "ligada" : "desligada"}</span><span class="selo ${d.vendas.email ? "verde" : "cinza"}">E-mail pelo Resend ${d.vendas.email ? "ligado" : "desligado"}</span></div>
@@ -1292,6 +1320,7 @@ async function telaAdmin() {
         <button class="btn" type="submit">Criar</button>
       </div><div id="codigo-novo"></div></form>
     ${funilHtml(d)}
+    ${listaHtml}
     <div class="cartao" style="overflow-x:auto"><table class="tabela"><thead><tr><th>Cliente</th><th>Empresa</th><th>Situação</th><th>Onde está</th><th>Plano e uso no mês</th><th>Custo de IA no mês</th><th>Validade</th><th>Último acesso</th><th></th></tr></thead><tbody>
     ${d.licencas.map((l) => `<tr><td><b>${esc(l.nome || "—")}</b><br><small>${esc(l.email)}</small></td><td>${esc(l.empresa || "—")}</td>
       <td>${l.asaas ? '<small>Asaas</small><br>' : ""}${!l.ativa ? '<span class="selo cinza">Suspensa</span>' : l.ativada ? '<span class="selo verde">Ativa</span>' : '<span class="selo ambar">Aguardando ativação</span>'}${l.codigo_pendente ? '<br><small>código pendente</small>' : ""}</td>
@@ -1309,6 +1338,13 @@ async function telaAdmin() {
   const mostra = (r) => {
     const foi = r.envio === "e-mail enviado";
     $("#codigo-novo").innerHTML = `<div class="ok" style="margin:14px 0 0">${foi ? `Enviamos o código por e-mail para <b>${esc(r.email)}</b>. Se precisar, ele está aqui` : `Código de ativação de <b>${esc(r.email)}</b>`}:<br><span class="codigo-gerado">${esc(r.codigo)}</span><br>${foi ? "Ele aparece só agora." : `Ele aparece só agora. Mande ao cliente com o link ${esc(location.origin)}/ativar`}${r.envio && r.envio.startsWith("e-mail falhou") ? `<br><b>O e-mail não saiu:</b> ${esc(r.envio.slice(15))}` : ""}</div>`;
+  };
+  if ($("#baixa-lista")) $("#baixa-lista").onclick = () => {
+    const cel = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`;
+    const csv = ["Nome;E-mail;Empresa;WhatsApp;Produto;Quando", ...ls.lista.map((x) => [x.nome, x.email, x.empresa, x.whatsapp, x.produto, data(x.criado_em)].map(cel).join(";"))].join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+    a.download = "lista-de-espera.csv"; a.click();
   };
   $("#nova-lic").addEventListener("submit", async (e) => {
     e.preventDefault();

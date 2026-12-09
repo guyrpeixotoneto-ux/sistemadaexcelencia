@@ -236,11 +236,39 @@ const resumo = (a, p, j) => ({
 });
 
 // A vitrine da Loja: lida de loja.json a cada pedido, para trocar produtos sem reiniciar.
-app.get("/api/loja", exige, (_req, res) => {
+const leLoja = () => { try { return JSON.parse(readFileSync(join(AQUI, "loja.json"), "utf8")); } catch { return { categorias: [], produtos: [] }; } };
+app.get("/api/loja", exige, assincrono(async (req, res) => {
   const contato = (process.env.SITE_CONTATO || process.env.SUPORTE || "").trim() || null;
-  try { res.json({ ...JSON.parse(readFileSync(join(AQUI, "loja.json"), "utf8")), contato }); }
-  catch { res.json({ categorias: [], produtos: [], contato }); }
-});
+  const { rows } = await q("SELECT produto FROM lista_espera WHERE licenca_id = $1", [req.licenca.id]);
+  res.json({ ...leLoja(), contato, naLista: rows.map((r) => r.produto) });
+}));
+
+// A lista de espera da oferta (loja.json → oferta): o cliente entra com um toque, e o WhatsApp é opcional.
+// O dono vê a lista em Administração e recebe um aviso por e-mail (SUPORTE) a cada pedido novo.
+app.post("/api/loja/lista", exige, assincrono(async (req, res) => {
+  const of = leLoja().oferta;
+  const produto = String(req.body?.produto || "");
+  if (!of?.produto || produto !== of.produto) return res.status(400).json({ erro: "Essa oferta não está mais na Loja." });
+  const zap = String(req.body?.whatsapp || "").replace(/\D/g, "");
+  if (zap && (zap.length < 10 || zap.length > 13)) return res.status(400).json({ erro: "Confira o WhatsApp: DDD e número, só os dígitos." });
+  const { rows } = await q(`INSERT INTO lista_espera (licenca_id, produto, whatsapp) VALUES ($1, $2, $3)
+    ON CONFLICT (licenca_id, produto) DO UPDATE SET whatsapp = COALESCE(NULLIF($3, ''), lista_espera.whatsapp)
+    RETURNING (xmax = 0) AS novo`, [req.licenca.id, produto, zap]);
+  const para = (process.env.SUPORTE || "").trim();
+  if (rows[0].novo && emailLigado() && /@/.test(para)) {
+    const l = req.licenca, quem = [l.nome, l.empresa].filter(Boolean).join(" · ") || l.email;
+    enviaEmail({ para, assunto: `Lista de espera: ${produto}`,
+      texto: `${quem} entrou na lista do ${produto} (oferta de cliente do Rebanho: ${of.por || ""}).\n\nE-mail: ${l.email}${zap ? `\nWhatsApp: ${zap}` : ""}\n\nA lista inteira está em Administração, no portal.` })
+      .catch((e) => console.error("aviso da lista:", e?.message));
+  }
+  res.json({ ok: true });
+}));
+
+app.get("/api/admin/lista", exige, exigeAdmin, assincrono(async (_req, res) => {
+  const { rows } = await q(`SELECT s.produto, s.whatsapp, s.criado_em, l.nome, l.email, l.empresa FROM lista_espera s
+    JOIN licencas l ON l.id = s.licenca_id ORDER BY s.criado_em DESC`);
+  res.json({ lista: rows });
+}));
 
 // Minha estante: o que o e-mail da licença já comprou no cloone.app (ver estante.js).
 app.get("/api/estante", exige, assincrono(async (req, res) => {
