@@ -567,12 +567,28 @@ async function telaConta() {
     <div class="ct-planos">${planos}</div>`, "conta");
 }
 
+// Os vídeos do Guy: o primeiro já pronto; os outros entram aqui quando forem gravados (com src).
+const VIDEOS = [
+  { n: "01", titulo: "Boas-vindas", texto: "A história do Método e por que o Rebanho existe.", dur: "1min20", src: "/videos/boas-vindas.mp4", capa: "/videos/boas-vindas.jpg" },
+  { n: "02", titulo: "Como fazer na prática", texto: "O plano, a rodada da semana e as ovelhas entrando uma a uma.", dur: "1min", src: "/videos/na-pratica.mp4", capa: "/videos/na-pratica.jpg" },
+  { n: "03", titulo: "Tudo pronto para começar", texto: "O primeiro passo da semana e o que vem depois.", img: "estrela-meta" },
+];
+// O vídeo 02 aparece também enquanto o plano é montado: no fim da conversa e na tela do Plano.
+const videoPratica = () => `<div class="vp"><div class="vp-txt"><span class="kick">Vídeo 02 · 1min</span><b>Enquanto o Shepherd monta o seu plano, veja como vai funcionar.</b></div>
+  <div class="vp-tela"><video src="/videos/na-pratica.mp4" poster="/videos/na-pratica.jpg" controls playsinline preload="metadata"></video></div></div>`;
+const secaoVideos = () => `<div class="titulo-sec"><div><span class="kick">Comece por aqui · ${VIDEOS.length} vídeos curtos</span><h2>Os vídeos do Guy</h2></div></div>
+  <div class="vd-grade">${VIDEOS.map((v) => `<article class="vd${v.src ? "" : " breve"}">
+    <div class="vd-tela">${v.src ? `<video src="${v.src}" poster="${v.capa}" controls playsinline preload="none"></video>`
+      : `<img src="/img/${v.img}.webp" alt=""><span class="vd-selo">Em breve</span>`}</div>
+    <div class="vd-txt"><span class="kick">Vídeo ${v.n}${v.dur ? ` · ${v.dur}` : ""}</span><h3>${esc(v.titulo)}</h3><p>${esc(v.texto)}</p></div></article>`).join("")}</div>`;
+
 async function telaMateriais() {
   const r = await carregaRebanho();
   const porAgente = (slug) => r.agentes.find((a) => a.slug === slug);
   casca(`<section class="heroi"><div class="kick">Biblioteca do Método</div><h1>Materiais<br><span>e modelos em branco.</span></h1>
     <p>O método inteiro, para ler aqui ou baixar para a equipe.</p>
     <div class="acoes"><a class="btn" href="/baixar/pacote">${I.baixar} Pacote completo (.zip)</a></div></section>
+    ${secaoVideos()}
     <div class="titulo-sec"><div><span class="kick">${r.materiais.length} PDFs</span><h2>Materiais</h2></div></div>
     <div class="mat-filtro" role="group" aria-label="Materiais de qual ovelha">
       <button type="button" class="on" data-mf="">Todos</button>
@@ -1572,7 +1588,7 @@ function planoPreparando(P) {
   else casca(`<section class="heroi rd-heroi es-heroi"><div class="kick">Plano da Excelência · 90 dias</div>
     <h1>O Shepherd está montando<br><span>o seu plano.</span></h1>
     <p>As sete ovelhas estão trabalhando ao mesmo tempo, cada uma escrevendo as suas semanas: Aurora, Mimosa, Clara, Firmina, Dolly, Lupita e Estrela, nessa ordem. Depois o Shepherd junta tudo em 13 semanas, e cada ação fica com a ovelha que vai acompanhá-la. Costuma levar uns dois minutos. Pode fechar a página: fica tudo guardado${P.avisa ? ", e avisamos por e-mail quando ficar pronto" : ""}.</p>
-    <div id="espera" class="es pl-espera">${html}</div></section>`, "plano");
+    <div id="espera" class="es pl-espera">${html}</div>${videoPratica()}</section>`, "plano");
   clearTimeout(planoPreparando.t);
   planoPreparando.t = setTimeout(async () => {
     if (location.pathname !== "/plano") { planoPreparando.desde = null; return; }
@@ -1903,7 +1919,7 @@ function entrevista(E, { esperando = false, escreve = false } = {}) {
   msgs.querySelectorAll("img").forEach((i) => i.complete || i.addEventListener("load", () => (msgs.scrollTop = msgs.scrollHeight), { once: true }));
   if (E.feito) {
     resp.innerHTML = `<div class="rd-fecha en-fim"><span class="en-duo"><img src="/img/${sh.imagem}" alt=""><img src="/img/${ovelha("aurora-rotina")?.imagem || ""}" alt=""></span><div><b>O Shepherd e a Aurora entraram no seu time.</b><p>O seu plano de 90 dias já está sendo montado.</p></div>
-      <a class="btn" href="/plano" data-ir>Ver o meu plano ${I.seta}</a></div>`;
+      <a class="btn" href="/plano" data-ir>Ver o meu plano ${I.seta}</a></div>${videoPratica()}`;
     fim();
     return;
   }

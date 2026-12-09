@@ -1662,3 +1662,22 @@ li.aberto .ac-seta{transform:rotate(90deg)}
 .bv-play{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--indigo);color:#fff;font-size:11px}
 @media (max-width:700px){.bv{padding:12px}.bv-pe{padding:14px 16px 16px}.bv-bt{width:100%}.bv-bt .btn{flex:1;justify-content:center}}
 @media (prefers-reduced-motion:reduce){.bv,.bv-caixa,.bv-bt .pulsa{animation:none}}
+
+/* Materiais: os vídeos do Guy */
+.vd-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:34px}
+.vd{background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);overflow:hidden;display:flex;flex-direction:column}
+.vd-tela{aspect-ratio:16/9;background:linear-gradient(160deg,#3b1fd9,#211c63 60%,#14112e);position:relative;display:grid;place-items:center}
+.vd-tela video{width:100%;height:100%;display:block;background:#14112e}
+.vd-tela{overflow:hidden}.vd-tela img{position:absolute;top:12%;left:50%;height:80%;width:auto;transform:translateX(-50%);opacity:.5;filter:grayscale(.3)}
+.vd-selo{position:absolute;top:12px;left:12px;background:rgba(255,255,255,.92);color:var(--marinho);font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;padding:5px 10px;border-radius:999px}
+.vd-txt{padding:14px 16px 16px}.vd-txt h3{margin:4px 0 4px;font-size:1.08rem;color:var(--marinho)}.vd-txt p{margin:0;color:var(--suave);font-size:14px}
+.vd.breve .vd-txt h3{color:var(--suave)}
+@media (max-width:900px){.vd-grade{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){.vd-grade{grid-template-columns:1fr}}
+/* Vídeo 02 enquanto o plano é montado (fim da conversa e Plano preparando) */
+.vp{margin-top:18px;background:#fff;border:1px solid var(--linha,#e6e3f3);border-radius:20px;padding:16px;display:grid;gap:12px;text-align:left;max-width:720px}
+.es-heroi .vp{margin:26px 0 0}
+.vp-txt b{display:block;font-size:1.05rem;line-height:1.3;margin-top:4px;color:#14112e}
+.vp-tela{aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#14112e}
+.vp-tela video{width:100%;height:100%;display:block}
+@media(max-width:700px){.vp{padding:12px;border-radius:16px}}
