@@ -477,7 +477,7 @@ function videoDaLoja(of, botao) {
   localStorage.setItem(chave, "1");
   document.body.insertAdjacentHTML("beforeend", `<div class="modal bv" role="dialog" aria-modal="true" aria-labelledby="vl-t">
     <div class="bv-caixa"><div class="bv-video"><video src="${esc(of.video)}"${of.capa ? ` poster="${esc(of.capa)}"` : ""} controls playsinline preload="metadata"></video></div>
-      <div class="bv-pe"><div><span class="kick">A Loja · 1min</span><h2 id="vl-t">${esc(of.desconto)} no ${esc(of.produto)}, só para quem tem o Rebanho.</h2>
+      <div class="bv-pe"><div><span class="kick">A Loja · 40s</span><h2 id="vl-t">${esc(of.desconto)} no ${esc(of.produto)}, só para quem tem o Rebanho.</h2>
         <p>Um recado rápido do Guy sobre a Loja.</p></div>
         <div class="bv-bt">${botao}<button class="btn fantasma" id="vl-fecha">Ver a Loja</button></div></div>
     </div></div>`);
@@ -618,11 +618,11 @@ async function telaConta() {
     <div class="ct-planos">${planos}</div>`, "conta");
 }
 
-// Os vídeos do Guy: o primeiro já pronto; os outros entram aqui quando forem gravados (com src).
+// Os vídeos do Guy: 01 boas-vindas, 02 na prática, 03 a Loja (com a oferta do curso).
 const VIDEOS = [
   { n: "01", titulo: "Boas-vindas", texto: "A história do Método e por que o Rebanho existe.", dur: "1min20", src: "/videos/boas-vindas.mp4", capa: "/videos/boas-vindas.jpg" },
   { n: "02", titulo: "Como fazer na prática", texto: "O plano, a rodada da semana e as ovelhas entrando uma a uma.", dur: "1min", src: "/videos/na-pratica.mp4", capa: "/videos/na-pratica.jpg" },
-  { n: "03", titulo: "Tudo pronto para começar", texto: "O primeiro passo da semana e o que vem depois.", img: "estrela-meta" },
+  { n: "03", titulo: "A Loja do Método", texto: "O que tem na Loja e 30% no Curso do Método para quem tem o Rebanho.", dur: "40s", src: "/videos/loja.mp4", capa: "/videos/loja.jpg" },
 ];
 // O vídeo 02 aparece também enquanto o plano é montado: no fim da conversa e na tela do Plano.
 const videoPratica = () => `<div class="vp"><div class="vp-txt"><span class="kick">Vídeo 02 · 1min</span><b>Enquanto o Shepherd monta o seu plano, veja como vai funcionar.</b></div>
