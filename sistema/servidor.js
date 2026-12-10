@@ -765,8 +765,9 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
 // Reembolso e chargeback: tira o que foi pago. Cancelada e atrasada: só registra (o acesso vai até a validade).
 // O "Testar" da Cakto manda um produto de exemplo, que não é do Rebanho: é registrado e ignorado.
 async function registraEventoCakto(evento, d, resultado, licencaId = null) {
-  await q(`INSERT INTO cakto_eventos (id, evento, pedido, licenca_id, resultado) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
-    [`${evento}:${d.id}`, evento, String(d.id), licencaId, String(resultado).slice(0, 300)]);
+  const assinatura = d.subscription && typeof d.subscription === "object" ? String(d.subscription.id || "") || null : null;
+  await q(`INSERT INTO cakto_eventos (id, evento, pedido, licenca_id, resultado, assinatura) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
+    [`${evento}:${d.id}`, evento, String(d.id), licencaId, String(resultado).slice(0, 300), assinatura]);
 }
 
 app.post("/api/cakto/webhook", assincrono(async (req, res) => {
@@ -792,6 +793,25 @@ app.post("/api/cakto/webhook", assincrono(async (req, res) => {
     const { rows: [l] } = await q("SELECT id FROM licencas WHERE email = $1", [email]);
     return l || null;
   };
+
+  // A assinatura antiga. Trocar de plano na Cakto abre uma assinatura nova e não cancela a anterior: a licença
+  // segue só a assinatura atual (cakto_assinatura). Os eventos da antiga são registrados e não mudam nada; a
+  // renovação dela avisa na Administração que o cliente está pagando duas, para cancelar a antiga na Cakto.
+  // Uma compra aprovada só é da antiga se essa assinatura já passou por aqui (a primeira compra é o próprio upgrade).
+  if (assinaturaId && MENSAIS[oQue]) {
+    const { rows: [dona] } = await q("SELECT id, cakto_assinatura FROM licencas WHERE email = $1", [email]);
+    const outra = dona?.cakto_assinatura && dona.cakto_assinatura !== assinaturaId;
+    const jaVista = outra && evento === "purchase_approved"
+      ? !!(await q("SELECT 1 FROM cakto_eventos WHERE assinatura = $1 LIMIT 1", [assinaturaId])).rows[0] : true;
+    if (outra && jaVista) {
+      const nome = PLANOS[oQue].nome;
+      const resultado = CAKTO_PAGO.includes(evento) ? `ATENÇÃO: pagando duas assinaturas. Cancele a antiga (${nome}, ${assinaturaId}) na Cakto; a licença segue a atual`
+        : CAKTO_ESTORNO.includes(evento) ? `estorno da assinatura antiga (${nome}): nada a mudar na licença`
+        : `assinatura antiga (${nome}) ${evento === "subscription_late" ? "atrasada" : "cancelada"}: nada a mudar na licença`;
+      await registraEventoCakto(evento, d, resultado, dona.id);
+      return res.json({ ok: true });
+    }
+  }
 
   if (CAKTO_PAGO.includes(evento)) {
     // O mesmo pedido pode chegar como compra aprovada e como renovação: vale o primeiro.

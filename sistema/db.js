@@ -86,6 +86,9 @@ export async function criaSchema() {
       criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS cakto_eventos_pedido ON cakto_eventos(pedido);
+    -- A assinatura de cada evento: diz se uma compra aprovada é de uma assinatura que já passou por aqui (a antiga, depois de trocar de plano).
+    ALTER TABLE cakto_eventos ADD COLUMN IF NOT EXISTS assinatura TEXT;
+    CREATE INDEX IF NOT EXISTS cakto_eventos_assinatura ON cakto_eventos(assinatura);
 
     -- O Motor no portal: o Marco Zero, as ovelhas ativas, a rodada da semana, as entregas e as pesquisas.
     CREATE TABLE IF NOT EXISTS marco_zero (
