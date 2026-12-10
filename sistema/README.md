@@ -261,6 +261,9 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `ASAAS_API_KEY` | chave da API do Asaas (o portal lê o e-mail e o nome do cliente) |
 | `ASAAS_API_URL` | padrão `https://api.asaas.com/v3`; no teste, `https://api-sandbox.asaas.com/v3` |
 | `ASAAS_LINKS` | ids dos links de pagamento do rebanho, separados por vírgula. Vazio: toda venda da conta vira licença |
+| `CAKTO_WEBHOOK_SECRET` | liga a venda pela Cakto (rota `/api/cakto/webhook`): a chave secreta do webhook, copiada em Integrações › Webhooks › Portal Rebanho (engrenagem) na Cakto. Sem ela, a rota responde 404 |
+| `CAKTO_PRODUTOS` | qual produto da Cakto é qual coisa do portal, pelo id do produto: `uuid:claude,uuid:essencial,uuid:crescimento,uuid:rede,uuid:pacote`. Vazio: os 5 produtos do Rebanho na conta Cakto do Guy (em `vendas.js`) |
+| `CAKTO_CUPOM_PONTE` | o cupom do 1º mês do Essencial com desconto (padrão `4323ME94MD7G`). A compra do Essencial com esse cupom marca a ponte e, se o comprador não tinha o download, fica avisada nos eventos |
 | `MESES_AVULSO` | pagamento único: meses de acesso. Vazio: acesso sem prazo |
 | `DIAS_TOLERANCIA` | assinatura: dias além do ciclo antes de travar quem atrasou (padrão 7) |
 | `RESEND_API_KEY` | liga o e-mail pelo Resend |

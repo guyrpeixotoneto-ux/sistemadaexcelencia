@@ -156,3 +156,55 @@ export function emailDoCodigo({ nome, email, codigo, portal, motivo = "compra", 
   const html = molduraEmail({ portal, previa: `${compra ? "Seu código de ativação" : "Seu código"}: ${codigo}. Vale ${validade}.`, titulo, corpo });
   return { para: email, assunto, texto, html };
 }
+
+// ---------- Venda pela Cakto ----------
+// A Cakto só cobra: o portal libera o acesso pelo webhook (POST /api/cakto/webhook, em servidor.js).
+// A chave secreta chega no campo "secret" do corpo de cada evento e tem que ser igual a CAKTO_WEBHOOK_SECRET.
+// Sem esse segredo, a rota responde 404 (a venda pela Cakto fica desligada).
+export const caktoLigado = () => !!env("CAKTO_WEBHOOK_SECRET");
+
+// Qual produto da Cakto é qual coisa do portal, pelo id do produto (UUID, igual em todas as ofertas dele).
+// "claude" é o download (plano No seu Claude, para sempre); "pacote" é o +10 conversas; os outros são as assinaturas.
+// CAKTO_PRODUTOS troca a lista inteira: "uuid:essencial,uuid:crescimento,...".
+const PRODUTOS_DA_CAKTO = {
+  "2cbffa1c-a057-44a9-85b9-6315e43f48c3": "claude",
+  "863206bc-1d87-47b2-8ab1-e77dd4502b77": "essencial",
+  "d4a6bd02-0bbb-46c3-9e2f-8628e0774d66": "crescimento",
+  "217b6ff7-c881-4f6c-9b77-03ffe9f5af48": "rede",
+  "240cf370-6752-46cd-9468-63fa89d96b5e": "pacote",
+};
+export function produtosDaCakto() {
+  const txt = env("CAKTO_PRODUTOS");
+  if (!txt) return PRODUTOS_DA_CAKTO;
+  const m = {};
+  for (const par of txt.split(",")) {
+    const [id, slug] = par.split(":").map((s) => (s || "").trim());
+    if (id && slug) m[id] = slug;
+  }
+  return m;
+}
+// O cupom do 1º mês do Essencial com desconto (a ponte). Vazio: nenhuma compra é tratada como ponte.
+export const cupomDaPonte = () => env("CAKTO_CUPOM_PONTE", "4323ME94MD7G").toUpperCase();
+
+// Eventos da Cakto que o portal trata. Os outros são registrados e ignorados.
+export const CAKTO_PAGO = ["purchase_approved", "subscription_renewed"];
+export const CAKTO_ESTORNO = ["refund", "chargeback"];
+// Cancelada e atrasada não cortam na hora: o acesso vai até a validade (mais a tolerância), como no Asaas.
+export const CAKTO_SO_REGISTRA = ["subscription_canceled", "subscription_late"];
+
+// Até quando um pagamento da Cakto dá acesso: o próximo pagamento da assinatura (ou a data paga mais o
+// período), mais a tolerância. Pagamento único: MESES_AVULSO, como no Asaas; vazio = sem validade.
+export function validadeDaCakto(d) {
+  const tolerancia = `${Number(env("DIAS_TOLERANCIA", "7")) || 0} days`;
+  const dia = (s) => (/^\d{4}-\d{2}-\d{2}/.exec(String(s || "")) || [""])[0];
+  const pago = dia(d.paidAt) || dia(d.createdAt) || new Date().toISOString().slice(0, 10);
+  const s = d.subscription;
+  if (s && typeof s === "object") {
+    const proximo = dia(s.next_payment_date);
+    if (proximo && proximo > pago) return { base: proximo, mais: "0 days", tolerancia };
+    return { base: pago, mais: `${Number(s.recurrence_period) || 30} days`, tolerancia };
+  }
+  const meses = Number(env("MESES_AVULSO"));
+  if (!meses) return null;
+  return { base: pago, mais: `${meses} months`, tolerancia: "0 days" };
+}

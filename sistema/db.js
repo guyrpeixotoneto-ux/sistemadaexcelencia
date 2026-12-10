@@ -75,6 +75,17 @@ export async function criaSchema() {
       criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS asaas_eventos_pagamento ON asaas_eventos(pagamento);
+    -- A venda pela Cakto: o id da assinatura na licença e cada evento recebido (id = evento:pedido, para não tratar duas vezes).
+    ALTER TABLE licencas ADD COLUMN IF NOT EXISTS cakto_assinatura TEXT;
+    CREATE TABLE IF NOT EXISTS cakto_eventos (
+      id          TEXT PRIMARY KEY,
+      evento      TEXT NOT NULL,
+      pedido      TEXT,
+      licenca_id  INTEGER REFERENCES licencas(id) ON DELETE SET NULL,
+      resultado   TEXT NOT NULL DEFAULT '',
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS cakto_eventos_pedido ON cakto_eventos(pedido);
 
     -- O Motor no portal: o Marco Zero, as ovelhas ativas, a rodada da semana, as entregas e as pesquisas.
     CREATE TABLE IF NOT EXISTS marco_zero (
