@@ -514,17 +514,17 @@ const VALIDADE_TROCA = "24 hours";
 app.get("/api/admin/lancamento", exige, exigeAdmin, (_req, res) => res.json({ ...lancamento(), modo_atual: modoAtual() }));
 app.put("/api/admin/lancamento", exige, exigeAdmin, assincrono(async (req, res) => {
   const b = req.body || {}, antes = lancamento();
-  const n = { ...antes.normal, ...(b.normal || {}) }, l = { ...antes.lancamento, ...(b.lancamento || {}) };
+  const n = { ...antes.normal, ...(b.normal || {}) }, l = { ...antes.lancamento, ...(b.lancamento || {}) }, pt = { ...antes.ponte, ...(b.ponte || {}) };
   const modo = b.modo === undefined ? antes.modo : b.modo;
   if (!MODOS.includes(modo)) return res.status(400).json({ erro: "Modo inválido." });
-  const urls = [n.url, l.url, l.ponte_url].map((u) => String(u || "").trim());
+  const urls = [n.url, l.url, pt.url].map((u) => String(u || "").trim());
   if (urls.some((u) => u && !/^https:\/\/\S+$/i.test(u))) return res.status(400).json({ erro: "Cole o endereço completo do link de pagamento do Asaas (começa com https://)." });
   const ids = urls.filter(Boolean).map(idDoLink);
   if (new Set(ids).size !== ids.length) return res.status(400).json({ erro: "Cada link precisa ser um link diferente no Asaas." });
   if (modo === "normal" && !urls[0]) return res.status(400).json({ erro: "Para ativar o normal, cole o link do download pelo preço normal." });
-  if (modo === "lancamento" && (!urls[1] || !urls[2])) return res.status(400).json({ erro: "Para ativar o lançamento, cole o link do download de lançamento e o link do 1º mês do Essencial." });
+  if (modo === "lancamento" && !urls[1]) return res.status(400).json({ erro: "Para ativar o lançamento, cole o link do download de lançamento." });
   const ativado_em = modo !== antes.modo ? new Date().toISOString() : antes.ativado_em;
-  await salvaLancamento({ modo, ativado_em, normal: n, lancamento: l });
+  await salvaLancamento({ modo, ativado_em, normal: n, lancamento: l, ponte: pt });
   res.json({ ...lancamento(), modo_atual: modoAtual() });
 }));
 

@@ -45,9 +45,9 @@ export const soNoClaude = (licenca) => !!licenca && !licenca.admin && licenca.pl
 
 // ---------- A venda do download (Administração → Download e lançamento, tabela config) ----------
 // Nada vale até o admin apertar um botão: "desligado" (padrão), "normal" ou "lancamento".
-// Normal: o download pelo link e preço normais. Lançamento: o download pelo link e preço de lançamento e,
-// para quem tem o download, o convite do 1º mês do Essencial com desconto (a ponte), uma vez, até o dia "ate".
-// Depois desse dia, vale o normal sozinho. Os pagamentos dos links configurados valem em qualquer modo
+// Normal: o download pelo link e preço normais. Lançamento: o download pelo link e preço de lançamento,
+// até o dia "ate"; depois desse dia, vale o normal sozinho. A ponte (o convite do 1º mês do Essencial com
+// desconto, uma vez, para quem tem o download) vale nos dois modos, enquanto tiver link. Os pagamentos dos links configurados valem em qualquer modo
 // (quem estava no checkout quando o modo mudou não fica sem a licença).
 export const PONTE_PLANO = "essencial";
 export const MODOS = ["desligado", "normal", "lancamento"];
@@ -62,11 +62,12 @@ const url = (u) => String(u || "").trim();
 const hoje = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 function aplica(v = {}) {
   const n = v.normal || {}, l = v.lancamento || {};
+  const p = v.ponte || { url: l.ponte_url, preco: l.ponte_preco }; // a ponte já ficou dentro do lançamento
   lanc = {
     modo: MODOS.includes(v.modo) ? v.modo : "desligado", ativado_em: v.ativado_em || null,
     normal: { url: url(n.url), preco: precoTxt(n.preco, "97,00") },
-    lancamento: { url: url(l.url), preco: precoTxt(l.preco, "37,90"), ponte_url: url(l.ponte_url), ponte_preco: precoTxt(l.ponte_preco, "37,90"),
-      ate: /^\d{4}-\d{2}-\d{2}$/.test(l.ate || "") ? l.ate : "" },
+    lancamento: { url: url(l.url), preco: precoTxt(l.preco, "37,90"), ate: /^\d{4}-\d{2}-\d{2}$/.test(l.ate || "") ? l.ate : "" },
+    ponte: { url: url(p.url), preco: precoTxt(p.preco, "37,90") },
   };
   return lanc;
 }
@@ -88,15 +89,14 @@ export function modoAtual() {
 }
 // O preço do plano No seu Claude que o cliente vê: o do modo que vale.
 export const precoDoDownload = () => (modoAtual() === "lancamento" ? lancamento().lancamento.preco : lancamento().normal.preco);
-export const ponteNoAr = () => modoAtual() === "lancamento" && !!lancamento().lancamento.ponte_url;
+export const ponteNoAr = () => modoAtual() !== "desligado" && !!lancamento().ponte.url;
 // Os ids dos links que o webhook reconhece (os dois do download e o da ponte).
 export const linksDoDownload = () => [lancamento().normal.url, lancamento().lancamento.url].map(idDoLink).filter(Boolean);
-export const linkDaPonte = () => idDoLink(lancamento().lancamento.ponte_url);
+export const linkDaPonte = () => idDoLink(lancamento().ponte.url);
 // Os links de assinatura do site, para "Assinar o Essencial" depois da ponte (ou direto).
 export const urlDoPlano = (slug) => env(`SITE_LINK_${String(slug).toUpperCase()}`);
 export const ponteDe = (licenca) => (soNoClaude(licenca) && !licenca.ponte_em && ponteNoAr()
-  ? { plano: PONTE_PLANO, preco: lancamento().lancamento.ponte_preco, nome: PLANOS[PONTE_PLANO].nome, cheio: PLANOS[PONTE_PLANO].preco,
-    url: lancamento().lancamento.ponte_url, ate: lancamento().lancamento.ate || null } : null);
+  ? { plano: PONTE_PLANO, preco: lancamento().ponte.preco, nome: PLANOS[PONTE_PLANO].nome, cheio: PLANOS[PONTE_PLANO].preco, url: lancamento().ponte.url } : null);
 // O plano No seu Claude com o preço do modo que vale (para a conta do cliente e a Administração).
 export const planosComPreco = (lista = PLANOS) => Object.fromEntries(Object.entries(lista).map(([k, p]) =>
   [k, k === "claude" ? { ...p, preco_txt: precoDoDownload(), preco: Number(precoDoDownload().replace(",", ".")) || 0 } : p]));

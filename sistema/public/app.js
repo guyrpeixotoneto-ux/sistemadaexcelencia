@@ -1339,8 +1339,9 @@ function cartaoLancamento(lc, d) {
   const fim = lc.lancamento.ate ? lc.lancamento.ate.split("-").reverse().join("/") : "";
   const estado = { desligado: ["cinza", "Desligado"], normal: ["verde", "Normal ativo"], lancamento: ["verde", `Lançamento ativo${fim ? " até " + fim : ""}`] }[lc.modo_atual];
   const venceu = lc.modo === "lancamento" && lc.modo_atual === "normal";
-  const regra = { desligado: "Nenhuma oferta do download vale agora.", normal: `O download por R$ ${esc(lc.normal.preco)}, sem o convite do 1º mês.`,
-    lancamento: `O download por R$ ${esc(lc.lancamento.preco)} e, para quem tem o download, o 1º mês do Essencial por R$ ${esc(lc.lancamento.ponte_preco)}, uma vez.` }[lc.modo_atual];
+  const ponte = lc.ponte.url ? ` Quem tem o download vê o convite do 1º mês do Essencial por R$ ${esc(lc.ponte.preco)}, uma vez.` : " Sem o link do 1º mês, o convite não aparece.";
+  const regra = { desligado: "Nenhuma oferta do download vale agora.", normal: `O download por R$ ${esc(lc.normal.preco)}.${ponte}`,
+    lancamento: `O download por R$ ${esc(lc.lancamento.preco)}${fim ? ` até ${fim}` : ""}.${ponte}` }[lc.modo_atual];
   const botao = (modo, txt, cls = "") => `<button type="submit" class="btn ${cls}" data-modo="${modo}" ${lc.modo === modo ? "disabled" : ""}>${lc.modo === modo ? "✓ " : ""}${txt}</button>`;
   return `<form class="cartao lanc" id="lancamento" style="margin-bottom:18px"><div class="lanc-topo"><span class="kick">Venda do download · No seu Claude</span>
       <span class="selo ${estado[0]}">${estado[1]}</span>${venceu ? `<span class="selo cinza">O lançamento acabou em ${fim}</span>` : ""}
@@ -1352,13 +1353,16 @@ function cartaoLancamento(lc, d) {
         <label class="campo"><span>Preço</span><input name="normal_preco" placeholder="97,00" value="${esc(lc.normal.preco)}"></label>
       </div></div>
     <div class="lanc-bloco"><b>Lançamento</b>
-      <div class="lanc-linha">
+      <div class="lanc-linha n3">
         <label class="campo"><span>Link do download (Asaas)</span><input name="lanc_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.lancamento.url)}"></label>
         <label class="campo"><span>Preço</span><input name="lanc_preco" placeholder="37,90" value="${esc(lc.lancamento.preco)}"></label>
-        <label class="campo"><span>Link do 1º mês do Essencial (Asaas)</span><input name="ponte_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.lancamento.ponte_url)}"></label>
-        <label class="campo"><span>Preço do 1º mês</span><input name="ponte_preco" placeholder="37,90" value="${esc(lc.lancamento.ponte_preco)}"></label>
         <label class="campo"><span>Último dia</span><input name="ate" type="date" value="${esc(lc.lancamento.ate)}"></label>
-      </div><small class="lanc-dica">Depois do último dia, vale o normal sozinho. Vazio: até você trocar. Depois do 1º mês, o Essencial segue por R$ ${esc(String(d.planos.essencial?.preco ?? ""))}/mês.</small></div>
+      </div><small class="lanc-dica">Depois do último dia, vale o normal sozinho. Vazio: até você trocar.</small></div>
+    <div class="lanc-bloco"><b>1º mês do Essencial · para quem tem o download, no normal e no lançamento</b>
+      <div class="lanc-linha n2">
+        <label class="campo"><span>Link do 1º mês (Asaas)</span><input name="ponte_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.ponte.url)}"></label>
+        <label class="campo"><span>Preço do 1º mês</span><input name="ponte_preco" placeholder="37,90" value="${esc(lc.ponte.preco)}"></label>
+      </div><small class="lanc-dica">Uma vez por cliente. Depois do 1º mês, o Essencial segue por R$ ${esc(String(d.planos.essencial?.preco ?? ""))}/mês, ou o cliente volta para o seu Claude. Apague o link para tirar o convite.</small></div>
     <div class="lanc-acoes">${botao("lancamento", "Ativar lançamento")}${botao("normal", "Ativar normal", "sec")}${botao("desligado", "Desligar", "fantasma")}<button type="submit" class="btn fantasma" data-modo="">Só salvar os links</button></div></form>`;
 }
 
@@ -1427,10 +1431,10 @@ async function telaAdmin() {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target)), modo = e.submitter?.dataset.modo || undefined;
     const msg = { lancamento: "Lançamento ativo.", normal: "Venda normal ativa.", desligado: "Venda do download desligada." }[modo] || "Links salvos.";
-    if (modo && !confirm({ lancamento: "Ativar o lançamento agora? Vale na hora para todos os clientes.", normal: "Ativar a regra normal agora? O convite do 1º mês sai do ar.", desligado: "Desligar a venda do download?" }[modo])) return;
+    if (modo && !confirm({ lancamento: "Ativar o lançamento agora? Vale na hora para todos os clientes.", normal: "Ativar a regra normal agora? O download volta para o preço normal.", desligado: "Desligar a venda do download?" }[modo])) return;
     try {
       await api("/api/admin/lancamento", { method: "PUT", body: { modo, normal: { url: f.normal_url, preco: f.normal_preco },
-        lancamento: { url: f.lanc_url, preco: f.lanc_preco, ponte_url: f.ponte_url, ponte_preco: f.ponte_preco, ate: f.ate } } });
+        lancamento: { url: f.lanc_url, preco: f.lanc_preco, ate: f.ate }, ponte: { url: f.ponte_url, preco: f.ponte_preco } } });
       estado.eu = await api("/api/eu");
       await telaAdmin(); aviso(msg);
     } catch (err) { aviso(err.message); }

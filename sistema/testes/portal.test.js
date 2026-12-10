@@ -801,13 +801,13 @@ comBanco("API", () => {
       assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { lancamento: { url: "lnk_dl" } })).status, 400);
       // Nada vale antes do botão: começa desligado. Ativar pede os links do modo.
       assert.equal((await chama("d", "GET", "/api/admin/lancamento")).corpo.modo_atual, "desligado");
-      assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { modo: "lancamento", lancamento: { url: "https://www.asaas.com/c/lnk_dl" } })).status, 400);
+      assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { modo: "lancamento" })).status, 400);
       assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { normal: { url: "https://www.asaas.com/c/lnk_x" }, lancamento: { url: "https://www.asaas.com/c/lnk_x" } })).status, 400);
       let lc = (await chama("d", "PUT", "/api/admin/lancamento", { normal: { url: "https://www.asaas.com/c/lnk_n", preco: "97,00" },
-        lancamento: { url: "https://www.asaas.com/c/lnk_dl", preco: "R$ 37,90", ponte_url: "https://www.asaas.com/c/lnk_ponte/", ponte_preco: "37,90", ate: "" } })).corpo;
+        lancamento: { url: "https://www.asaas.com/c/lnk_dl", preco: "R$ 37,90", ate: "" }, ponte: { url: "https://www.asaas.com/c/lnk_ponte/", preco: "37,90" } })).corpo;
       assert.deepEqual([lc.modo_atual, lc.lancamento.preco], ["desligado", "37,90"]);
       lc = (await chama("d", "PUT", "/api/admin/lancamento", { modo: "lancamento" })).corpo;
-      assert.deepEqual([lc.modo_atual, lc.lancamento.ponte_url], ["lancamento", "https://www.asaas.com/c/lnk_ponte/"]);
+      assert.deepEqual([lc.modo_atual, lc.ponte.url], ["lancamento", "https://www.asaas.com/c/lnk_ponte/"]);
       // A venda do download: licença sem validade, no plano No seu Claude, marcada para sempre.
       await aviso("evt_dl1", { id: "pay_dl1", customer: "cus_dl", paymentLink: "lnk_dl", dueDate: "2026-12-10" });
       let l = await davi();
@@ -857,19 +857,24 @@ comBanco("API", () => {
       await aviso("evt_dl4", { id: "pay_dl4", customer: "cus_dl", paymentLink: "lnk_dl", dueDate: "2027-02-02" });
       l = await davi();
       assert.deepEqual([l.assinatura, l.validade.slice(0, 10)], ["essencial", "2027-03-08"]);
-      // Passado o último dia, vale o normal sozinho: o convite some e o preço é o normal.
+      // Passado o último dia, vale o normal sozinho: o preço é o normal, e o convite do 1º mês continua.
       await pool.query("UPDATE licencas SET plano = 'claude', ponte_em = NULL, validade = NULL WHERE id = $1", [id]);
       assert.ok((await chama("dl", "GET", "/api/eu")).corpo.ponte);
       assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { lancamento: { ate: "2020-01-01" } })).corpo.modo_atual, "normal");
-      assert.equal((await chama("dl", "GET", "/api/eu")).corpo.ponte, null);
+      assert.equal((await chama("dl", "GET", "/api/eu")).corpo.ponte.preco, "37,90");
       assert.equal((await chama("dl", "GET", "/api/conta")).corpo.plano.preco_txt, "97,00");
-      // Ativar normal: sem convite; o pagamento do link de lançamento que chegar atrasado ainda vale.
+      // Ativar normal: o convite continua; sem o link do 1º mês, some. Desligado, também some.
       assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { modo: "normal", lancamento: { ate: "" } })).corpo.modo_atual, "normal");
+      assert.ok((await chama("dl", "GET", "/api/eu")).corpo.ponte);
+      await chama("d", "PUT", "/api/admin/lancamento", { ponte: { url: "" } });
       assert.equal((await chama("dl", "GET", "/api/eu")).corpo.ponte, null);
+      await chama("d", "PUT", "/api/admin/lancamento", { modo: "desligado", ponte: { url: "https://www.asaas.com/c/lnk_ponte" } });
+      assert.equal((await chama("dl", "GET", "/api/eu")).corpo.ponte, null);
+      // O pagamento do link de lançamento que chegar atrasado ainda vale.
       await pool.query("UPDATE licencas SET vitalicio = FALSE, plano = NULL WHERE id = $1", [id]);
       await aviso("evt_dl5", { id: "pay_dl5", customer: "cus_dl", paymentLink: "lnk_dl", dueDate: "2027-02-03" });
       assert.equal((await davi()).vitalicio, true);
-      await chama("d", "PUT", "/api/admin/lancamento", { modo: "desligado", normal: { url: "" }, lancamento: { url: "", ponte_url: "" } });
+      await chama("d", "PUT", "/api/admin/lancamento", { modo: "desligado", normal: { url: "" }, lancamento: { url: "" }, ponte: { url: "" } });
     } finally {
       for (const k of ["ASAAS_WEBHOOK_TOKEN", "ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_PLANOS", "SITE_LINK_ESSENCIAL"]) delete process.env[k];
       fake.close();

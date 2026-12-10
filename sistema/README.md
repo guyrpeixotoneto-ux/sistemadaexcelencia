@@ -297,8 +297,8 @@ pagos uma vez e para sempre. Os links e preços ficam em **Administração → V
 download**, não nas variáveis: um link de pagamento único do Asaas para o preço
 normal, outro para o de lançamento e outro para o 1º mês do Essencial com desconto
 (a ponte). Nada vale até o admin apertar **Ativar normal** ou **Ativar lançamento**.
-No lançamento, quem tem o download vê o convite do 1º mês uma vez; passado o último
-dia, vale o normal sozinho. Os pagamentos dos links configurados valem em qualquer
+Passado o último dia do lançamento, vale o normal sozinho. Nos dois modos, quem tem o
+download vê o convite do 1º mês uma vez (apague o link do 1º mês para tirar o convite). Os pagamentos dos links configurados valem em qualquer
 modo. A licença do download (`licencas.vitalicio`) entra no portal só para baixar,
 instalar, preencher Minha empresa e ler os Materiais: o que usa a IA do portal
 responde 402 e mostra os planos mensais. Quando o mês da ponte ou uma assinatura
