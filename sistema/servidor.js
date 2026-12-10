@@ -185,7 +185,7 @@ app.get("/api/eu", (req, res) => {
   if (!req.licenca) return res.status(401).json({ erro: "Sem sessão." });
   const { email, nome, empresa, admin } = req.licenca;
   res.json({ email, nome, empresa, admin, ia: iaLigada(), versao: VERSAO, suporte: process.env.SUPORTE || "",
-    so_claude: soNoClaude(req.licenca), ponte: ponteDe(req.licenca) });
+    so_claude: soNoClaude(req.licenca), ponte: ponteDe(req.licenca), aulas: lancamento().aulas.url || null });
 });
 
 // A assinatura do próprio cliente: o plano, o uso do mês e para onde ir para mudar ou comprar mais.
@@ -516,6 +516,8 @@ app.get("/api/admin/lancamento", exige, exigeAdmin, (_req, res) => res.json({ ..
 app.put("/api/admin/lancamento", exige, exigeAdmin, assincrono(async (req, res) => {
   const b = req.body || {}, antes = lancamento();
   const n = { ...antes.normal, ...(b.normal || {}) }, l = { ...antes.lancamento, ...(b.lancamento || {}) }, pt = { ...antes.ponte, ...(b.ponte || {}) };
+  const aulas = { ...antes.aulas, ...(b.aulas || {}) };
+  if (aulas.url && !/^https:\/\/\S+$/i.test(String(aulas.url).trim())) return res.status(400).json({ erro: "O link das aulas precisa começar com https://." });
   const modo = b.modo === undefined ? antes.modo : b.modo;
   if (!MODOS.includes(modo)) return res.status(400).json({ erro: "Modo inválido." });
   const urls = [n.url, l.url, pt.url].map((u) => String(u || "").trim());
@@ -525,7 +527,7 @@ app.put("/api/admin/lancamento", exige, exigeAdmin, assincrono(async (req, res) 
   if (modo === "normal" && !urls[0]) return res.status(400).json({ erro: "Para ativar o normal, cole o link do download pelo preço normal." });
   if (modo === "lancamento" && !urls[1]) return res.status(400).json({ erro: "Para ativar o lançamento, cole o link do download de lançamento." });
   const ativado_em = modo !== antes.modo ? new Date().toISOString() : antes.ativado_em;
-  await salvaLancamento({ modo, ativado_em, normal: n, lancamento: l, ponte: pt });
+  await salvaLancamento({ modo, ativado_em, normal: n, lancamento: l, ponte: pt, aulas });
   res.json({ ...lancamento(), modo_atual: modoAtual() });
 }));
 

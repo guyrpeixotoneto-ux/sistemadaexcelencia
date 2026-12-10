@@ -429,6 +429,7 @@ async function telaPainel() {
     ${pastoTimeHtml(m, r, eu.empresa, cartaoMotor(m, { balao: true }))}
     ${m.proxima && ovelha(m.proxima)?.recomendada ? cartaoProxima(m) : ""}
     ${cartaoSemana(m)}
+    ${!m.marco.feito ? cartaoAulas() : ""}
     ${cartaoPlanoOvelhas(m)}
     ${cartaoDiagnostico(m)}
     ${cartaoCloone(m)}
@@ -448,6 +449,16 @@ const gradeAgentes = (lista) => `<div class="ag-grade">${lista.map((a) => `
     <div class="barra clara"><i style="width:${a.progresso.pct}%"></i></div></div>
   </a>`).join("")}</div>`;
 
+// As aulas de implementação: para todos os clientes (download e assinatura). Sem link (Administração), "em breve".
+const AULAS = [["01", "Instalar", "Os oito agentes no Claude, o guia e o cérebro da empresa, do zero."],
+  ["02", "Começar", "Preencher Minha empresa e fazer o Marco Zero com o Shepherd."],
+  ["03", "Pôr para rodar", "O plano, a rodada da semana e as ovelhas entrando uma a uma."]];
+const cartaoAulas = () => { const u = estado.eu?.aulas; return `<section class="aulas-cartao"><div class="aulas-txt">
+  <span class="kick">Incluídas para você ${u ? "" : "· em breve aqui no portal"}</span><h2>Aulas para fazer a implementação</h2>
+  <p>Você não fica sozinho com os arquivos. As aulas ensinam, passo a passo, a colocar o Rebanho para funcionar na sua empresa.</p>
+  ${u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${I.olho} Assistir às aulas</a>` : `<span class="aulas-breve">As aulas chegam nesta página.</span>`}</div>
+  <div class="aulas-passos">${AULAS.map(([n, t, x]) => `<div><b>${n}</b><h4>${t}</h4><p>${x}</p></div>`).join("")}</div></section>`; };
+
 // A ponte: o 1º mês do Essencial com desconto, para quem tem o download (uma vez).
 const cartaoPonte = (pt) => `<div class="cartao ponte"><span class="kick">Para você, que tem o download · uma vez só</span>
   <h3>O 1º mês do ${esc(pt.nome)} por R$ ${esc(pt.preco)}</h3>
@@ -459,10 +470,12 @@ async function telaRebanho() {
   if (estado.eu.so_claude) return casca(`<section class="heroi"><div class="kick">No seu Claude · para sempre</div><h1>Os oito agentes<br><span>são seus.</span></h1>
     <p>O Shepherd e as sete ovelhas trabalham no seu Claude. Instale cada um em 3 a 5 minutos, ou baixe tudo de uma vez. Antes, preencha Minha empresa: é o cérebro que os agentes leem.</p>
     <div class="acoes"><a class="btn" href="/baixar/pacote">${I.baixar} Baixar tudo (.zip)</a><a class="btn sec" href="/baixar/guia?ver=1" target="_blank" rel="noopener">${I.olho} Guia de instalação</a><a class="btn fantasma" href="/cerebro" data-ir>Minha empresa ${I.seta}</a></div></section>
+    ${cartaoAulas()}
     ${estado.eu.ponte ? cartaoPonte(estado.eu.ponte) : ""}
     ${gradeAgentes(r.agentes)}`, "rebanho");
   casca(`<section class="heroi"><div class="kick">Opcional · usar no seu Claude</div><h1>As ovelhas também<br><span>no seu Claude.</span></h1>
     <p>Tudo funciona aqui no portal, sem instalar nada. Se você já usa o Claude no dia a dia e quiser conversar com as ovelhas por lá também, instale cada uma em 3 a 5 minutos. É opcional.</p></section>
+    ${cartaoAulas()}
     ${gradeAgentes(r.agentes)}`, "rebanho");
 }
 
@@ -649,15 +662,15 @@ async function telaConta() {
     <div class="acoes"><a class="btn" href="/rebanho" data-ir>Seus agentes no Claude ${I.seta}</a></div></section>
     ${c.ponte ? cartaoPonte(c.ponte) : ""}
     <div class="cartao ct-cartao" style="margin-bottom:18px"><span class="kick">A sua licença</span>
-      <dl class="ct-dados"><dt>Plano</dt><dd>No seu Claude · pagamento único</dd><dt>E-mail</dt><dd>${esc(c.email)}</dd>${c.empresa ? `<dt>Empresa</dt><dd>${esc(c.empresa)}</dd>` : ""}<dt>Válida até</dt><dd>Para sempre</dd></dl></div>
+      <dl class="ct-dados"><dt>Plano</dt><dd>No seu Claude · pagamento único, com as aulas de implementação</dd><dt>E-mail</dt><dd>${esc(c.email)}</dd>${c.empresa ? `<dt>Empresa</dt><dd>${esc(c.empresa)}</dd>` : ""}<dt>Válida até</dt><dd>Para sempre</dd></dl></div>
     <div class="titulo-sec"><div><span class="kick">Os planos mensais</span><h2>O Shepherd e as sete ovelhas aqui no portal</h2></div></div>
     <div class="ct-planos">${Object.entries(c.planos).map(([k, p]) => `<div class="ct-pl"><b>${esc(p.nome)}</b><span class="ct-preco">${preco(p)}<small>/mês</small></span>
-      <ul><li>${I.check}${p.conversas} conversas por mês</li><li>${I.check}Plano remontado até ${p.refazer} vezes no mês</li>${k === "rede" ? `<li>${I.check}Implantação guiada e um encontro por mês com um especialista</li>` : ""}</ul>${assinar(k)}</div>`).join("")}</div>`, "conta");
+      <ul><li>${I.check}${p.conversas} conversas por mês</li><li>${I.check}Plano remontado até ${p.refazer} vezes no mês</li><li>${I.check}Aulas de implementação</li>${k === "rede" ? `<li>${I.check}Implantação guiada e um encontro por mês com um especialista</li>` : ""}</ul>${assinar(k)}</div>`).join("")}</div>`, "conta");
   const mudar = c.admin ? `<a class="btn sec" href="/admin" data-ir>Abrir a Administração ${I.seta}</a>` : c.contato ? `<a class="btn sec" href="${esc(c.contato)}" target="_blank" rel="noopener">${c.plano ? "Mudar de plano" : "Escolher um plano"} ${I.seta}</a>` : "";
   const pacote = f.pacote?.url && f.limite !== null ? `<a class="btn" href="${esc(f.pacote.url)}" target="_blank" rel="noopener">Comprar +${f.pacote.conversas} conversas por R$ ${f.pacote.preco}</a>` : "";
   const planos = Object.entries(c.planos).map(([k, p]) => `<div class="ct-pl${c.plano?.slug === k ? " atual" : ""}">
       ${c.plano?.slug === k ? '<span class="ct-selo">Seu plano</span>' : ""}<b>${esc(p.nome)}</b><span class="ct-preco">${preco(p)}<small>/mês</small></span>
-      <ul><li>${I.check}${p.conversas} conversas por mês</li><li>${I.check}Plano remontado até ${p.refazer} vezes no mês</li>${k === "rede" ? `<li>${I.check}Implantação guiada e um encontro por mês com um especialista</li>` : ""}</ul>${assinar(k)}</div>`).join("");
+      <ul><li>${I.check}${p.conversas} conversas por mês</li><li>${I.check}Plano remontado até ${p.refazer} vezes no mês</li><li>${I.check}Aulas de implementação</li>${k === "rede" ? `<li>${I.check}Implantação guiada e um encontro por mês com um especialista</li>` : ""}</ul>${assinar(k)}</div>`).join("");
   casca(`<section class="heroi"><div class="kick">Minha assinatura</div><h1>${c.plano ? `Plano ${esc(c.plano.nome)}` : c.admin ? "Conta de administração" : "Sem plano escolhido"}<br><span>${c.admin ? "sem limite de uso." : "e o uso deste mês."}</span></h1>
     <p>${c.admin ? "Como administrador, você não tem limite de conversas nem de remontagens. O plano e o uso de cada cliente estão na Administração." : `O Começar, a primeira montagem do plano e a rodada da semana não contam. As conversas e as remontagens voltam no dia ${volta}.`}</p></section>
     <div class="ct-grade">
@@ -1363,6 +1376,9 @@ function cartaoLancamento(lc, d) {
         <label class="campo"><span>Link do 1º mês (Asaas)</span><input name="ponte_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.ponte.url)}"></label>
         <label class="campo"><span>Preço do 1º mês</span><input name="ponte_preco" placeholder="37,90" value="${esc(lc.ponte.preco)}"></label>
       </div><small class="lanc-dica">Uma vez por cliente. Depois do 1º mês, o Essencial segue por R$ ${esc(String(d.planos.essencial?.preco ?? ""))}/mês, ou o cliente volta para o seu Claude. Apague o link para tirar o convite.</small></div>
+    <div class="lanc-bloco"><b>Aulas de implementação · para todos os clientes</b>
+      <div class="lanc-linha n2"><label class="campo"><span>Link das aulas</span><input name="aulas_url" type="url" placeholder="https://..." value="${esc(lc.aulas?.url || "")}"></label><span></span></div>
+      <small class="lanc-dica">O portal mostra as aulas em destaque em Seus agentes, no Painel e em Usar no seu Claude. Sem link, aparece “em breve”. Vale também com a venda desligada.</small></div>
     <div class="lanc-acoes">${botao("lancamento", "Ativar lançamento")}${botao("normal", "Ativar normal", "sec")}${botao("desligado", "Desligar", "fantasma")}<button type="submit" class="btn fantasma" data-modo="">Só salvar os links</button></div></form>`;
 }
 
@@ -1434,7 +1450,7 @@ async function telaAdmin() {
     if (modo && !confirm({ lancamento: "Ativar o lançamento agora? Vale na hora para todos os clientes.", normal: "Ativar a regra normal agora? O download volta para o preço normal.", desligado: "Desligar a venda do download?" }[modo])) return;
     try {
       await api("/api/admin/lancamento", { method: "PUT", body: { modo, normal: { url: f.normal_url, preco: f.normal_preco },
-        lancamento: { url: f.lanc_url, preco: f.lanc_preco, ate: f.ate }, ponte: { url: f.ponte_url, preco: f.ponte_preco } } });
+        lancamento: { url: f.lanc_url, preco: f.lanc_preco, ate: f.ate }, ponte: { url: f.ponte_url, preco: f.ponte_preco }, aulas: { url: f.aulas_url } } });
       estado.eu = await api("/api/eu");
       await telaAdmin(); aviso(msg);
     } catch (err) { aviso(err.message); }

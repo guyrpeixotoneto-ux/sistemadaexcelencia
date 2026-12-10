@@ -68,6 +68,8 @@ function aplica(v = {}) {
     normal: { url: url(n.url), preco: precoTxt(n.preco, "97,00") },
     lancamento: { url: url(l.url), preco: precoTxt(l.preco, "37,90"), ate: /^\d{4}-\d{2}-\d{2}$/.test(l.ate || "") ? l.ate : "" },
     ponte: { url: url(p.url), preco: precoTxt(p.preco, "37,90") },
+    // As aulas de implementação (para todos os clientes). Sem link, o portal mostra "em breve".
+    aulas: { url: url(v.aulas?.url) },
   };
   return lanc;
 }

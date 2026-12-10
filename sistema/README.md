@@ -308,6 +308,12 @@ com o botão de assinar o Essencial (`SITE_LINK_ESSENCIAL`). O estorno do 1º m�
 só o mês; o do download suspende a licença de quem não assina (quem assina perde só o
 "para sempre").
 
+**As aulas de implementação:** incluídas para todos os clientes (download e
+assinatura). O cartão em destaque aparece em Seus agentes no Claude, em Usar no seu
+Claude e no Painel antes do Começar; os planos em Minha assinatura também as listam.
+O link fica em Administração → Venda do download → Aulas de implementação; sem link,
+o cartão diz "em breve".
+
 ## Hospedar no Replit
 
 O repositório já traz o `.replit` na raiz: o Replit instala e roda o portal de
