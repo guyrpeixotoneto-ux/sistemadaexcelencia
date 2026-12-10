@@ -831,7 +831,7 @@ comBanco("API", () => {
       await chama("d", "PUT", "/api/admin/lancamento", { aulas: { url: "https://aulas.exemplo.com/rebanho" } });
       assert.equal((await chama("dl", "GET", "/api/eu")).corpo.aulas, "https://aulas.exemplo.com/rebanho");
       assert.equal((await chama("d", "GET", "/api/eu")).corpo.aulas, "https://aulas.exemplo.com/rebanho");
-      assert.deepEqual([eu.ponte.preco, eu.ponte.url, eu.ponte.cheio], ["37,90", "https://www.asaas.com/c/lnk_ponte/", 97]);
+      assert.deepEqual([eu.ponte.preco, eu.ponte.url, eu.ponte.cheio], ["37,90", "https://www.asaas.com/c/lnk_ponte/", "97"]);
       const bloq = await chama("dl", "POST", "/api/agentes/aurora-rotina/conversar", { texto: "oi" });
       assert.equal(bloq.status, 402);
       assert.equal(bloq.corpo.so_claude, true);
@@ -904,7 +904,18 @@ comBanco("API", () => {
       l = await davi();
       assert.deepEqual([l.ativa, l.vitalicio], [false, false]);
       assert.equal((await chama("dl", "GET", "/api/eu")).status, 401);
-      await chama("d", "PUT", "/api/admin/lancamento", { modo: "desligado", normal: { url: "" }, lancamento: { url: "" }, ponte: { url: "" } });
+      // Vendas: as assinaturas e o pacote também têm link e preço na Administração (sem mexer nos Segredos).
+      const A = await import("../assinatura.js");
+      assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { planos: { crescimento: { url: "https://www.asaas.com/c/lnk_dl" } } })).status, 400); // link repetido
+      await chama("d", "PUT", "/api/admin/lancamento", { planos: { crescimento: { url: "https://www.asaas.com/c/lnk_cre", preco: "247" } }, pacote: { url: "https://www.asaas.com/c/lnk_pac2", preco: "24,90" } });
+      assert.equal(A.planosDosLinks().lnk_cre, "crescimento");
+      assert.equal(A.linkDoPacote(), "lnk_pac2");
+      const c2 = (await chama("d", "GET", "/api/conta")).corpo;
+      assert.deepEqual([c2.planos.crescimento.preco_txt, c2.planos.crescimento.preco, c2.assinar.crescimento, c2.franquia.pacote.preco, c2.franquia.pacote.url],
+        ["247", 247, "https://www.asaas.com/c/lnk_cre", "24,90", "https://www.asaas.com/c/lnk_pac2"]);
+      assert.equal(c2.assinar.essencial, "https://www.asaas.com/c/lnk_ess"); // sem link aqui, vale o SITE_LINK_ESSENCIAL
+      await chama("d", "PUT", "/api/admin/lancamento", { modo: "desligado", normal: { url: "" }, lancamento: { url: "" }, ponte: { url: "" },
+        planos: { crescimento: { url: "", preco: "197" } }, pacote: { url: "", preco: "19" } });
     } finally {
       for (const k of ["ASAAS_WEBHOOK_TOKEN", "ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_PLANOS", "SITE_LINK_ESSENCIAL", "RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE"]) delete process.env[k];
       fake.close();

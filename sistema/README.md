@@ -293,8 +293,8 @@ confira também o console da Anthropic. Sem a chave, o
 portal funciona, mas as ovelhas não fazem as entregas da rodada.
 
 **O download (plano No seu Claude):** os oito agentes no Claude do próprio cliente,
-pagos uma vez e para sempre. Os links e preços ficam em **Administração → Venda do
-download**, não nas variáveis: um link de pagamento único do Asaas para o preço
+pagos uma vez e para sempre. Os links e preços ficam em **Administração → Vendas**,
+não nas variáveis: um link de pagamento único do Asaas para o preço
 normal, outro para o de lançamento e outro para o 1º mês do Essencial com desconto
 (a ponte). Nada vale até o admin apertar **Ativar normal** ou **Ativar lançamento**.
 Passado o último dia do lançamento, vale o normal sozinho. Nos dois modos, quem tem o
@@ -308,10 +308,17 @@ com o botão de assinar o Essencial (`SITE_LINK_ESSENCIAL`). O estorno do 1º m�
 só o mês; o do download suspende a licença de quem não assina (quem assina perde só o
 "para sempre").
 
+**Administração → Vendas:** todos os links de pagamento e preços num lugar só: o
+download (normal e lançamento), o 1º mês do Essencial, as assinaturas Essencial,
+Crescimento e Rede, o pacote de +10 conversas e o link das aulas. O preço é o que o
+cliente vê no portal. Um link de assinatura posto aqui vale no lugar de
+`SITE_LINK_*` e de `ASAAS_PLANOS`, e o do pacote no lugar de `PACOTE_URL` e
+`ASAAS_PACOTE`; sem link aqui, as variáveis antigas continuam valendo.
+
 **As aulas de implementação:** incluídas para todos os clientes (download e
 assinatura). O cartão em destaque aparece em Seus agentes no Claude, em Usar no seu
 Claude e no Painel antes do Começar; os planos em Minha assinatura também as listam.
-O link fica em Administração → Venda do download → Aulas de implementação; sem link,
+O link fica em Administração → Vendas → Aulas de implementação; sem link,
 o cartão diz "em breve".
 
 ## Hospedar no Replit
