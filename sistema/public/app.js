@@ -1385,7 +1385,7 @@ function cartaoLancamento(lc, d) {
       <small class="lanc-dica">O link da assinatura é o botão “Assinar o…” em Minha assinatura e no e-mail do fim do 1º mês; quem paga por ele entra no plano.</small></div>
 
     <div class="lanc-secao"><h3>Pacote de +10 conversas <small>pagamento único, vale no mês</small></h3>
-      <div class="lanc-linha n2">${campoLink("pacote_url", lc.pacote.url)}${campoPreco("pacote_preco", lc.pacote.preco, "19")}</div>
+      <div class="lanc-linha n2">${campoLink("pacote_url", lc.pacote.url)}${campoPreco("pacote_preco", lc.pacote.preco, "39")}</div>
       <small class="lanc-dica">Aparece para o assinante quando as conversas do mês acabam.</small></div>
 
     <div class="lanc-secao"><h3>Aulas de implementação <small>para todos os clientes</small></h3>

@@ -250,7 +250,7 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `CLAUDE_MODEL` | modelo da conversa (padrão `claude-opus-5-5`) |
 | `MENSAGENS_POR_CONVERSA` | mensagens do dono que cabem numa conversa com a ovelha (padrão 10). No limite, o portal oferece abrir uma nova conversa que continua de onde parou |
 | `ASAAS_PLANOS` | qual link de pagamento é qual plano: `lnk_a:essencial,lnk_b:crescimento,lnk_c:rede`. A venda por esses links já cria a licença com o plano |
-| `ASAAS_PACOTE` | id do link de pagamento do pacote de +10 conversas (R$ 19). O pagamento soma 10 conversas no mês da licença com o mesmo cliente ou e-mail |
+| `ASAAS_PACOTE` | id do link de pagamento do pacote de +10 conversas (R$ 39). O pagamento soma 10 conversas no mês da licença com o mesmo cliente ou e-mail |
 | `PACOTE_URL` | o endereço desse mesmo link, para o botão "Comprar +10 conversas" que o cliente vê quando a franquia acaba |
 | `DOLAR` | cotação usada na coluna "Custo de IA no mês" do admin (padrão 5.5) |
 | `SITE_LINK_ESSENCIAL`, `SITE_LINK_CRESCIMENTO` | links de pagamento do Asaas dos botões "Começar no…" do site (mensal). Também são os botões "Assinar o…" em Minha assinatura |
