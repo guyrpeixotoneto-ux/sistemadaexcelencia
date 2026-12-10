@@ -504,7 +504,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS config, lista_espera, passagens, usos, extras, ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS config, lista_espera, passagens, usos, extras, ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, cakto_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -739,6 +739,84 @@ comBanco("API", () => {
     }
     assert.equal((await chama("anon", "POST", "/api/esqueci", { email: "comprador@teste.com" })).status, 503);
     assert.equal((await aviso("tok-secreto", { id: "evt_99", event: "PAYMENT_CONFIRMED" })).status, 404);
+  });
+
+  test("venda pela Cakto: chave no corpo, produto pelo id, renovação, pacote, 1º mês com cupom e estorno", async () => {
+    const http = await import("node:http");
+    const emails = [];
+    const fake = http.createServer((req, res) => {
+      let corpo = "";
+      req.on("data", (c) => (corpo += c));
+      req.on("end", () => { if (req.url === "/emails") emails.push(JSON.parse(corpo)); res.setHeader("Content-Type", "application/json"); res.end('{"id":"em_1"}'); });
+    });
+    await new Promise((ok) => fake.listen(0, ok));
+    const PROD = { claude: "2cbffa1c-a057-44a9-85b9-6315e43f48c3", essencial: "863206bc-1d87-47b2-8ab1-e77dd4502b77", pacote: "240cf370-6752-46cd-9468-63fa89d96b5e", rede: "217b6ff7-c881-4f6c-9b77-03ffe9f5af48" };
+    const aviso = (secret, event, data) => fetch(base + "/api/cakto/webhook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ secret, event, data }) });
+    const pedido = (id, email, produto, extra = {}) => ({ id, refId: id.slice(0, 7), customer: { name: "Gil Souza", email }, offer: { id: "kr4gq93", name: "Oferta", price: 97 },
+      product: { id: produto, name: "Rebanho", short_id: "AckhQ75" }, subscription: null, status: "paid", couponCode: null, paidAt: "2026-12-10T12:00:00.000000+00:00", ...extra });
+    const assina = (id, next) => ({ id, status: "active", recurrence_period: 30, next_payment_date: next });
+    const lista = async () => (await chama("d", "GET", "/api/admin/licencas")).corpo;
+    const de = async (email) => (await lista()).licencas.find((x) => x.email === email);
+    // Sem o segredo nos Segredos, a venda pela Cakto fica desligada.
+    assert.equal((await aviso("x", "purchase_approved", pedido("o0", "a@teste.com", PROD.essencial))).status, 404);
+    Object.assign(process.env, { CAKTO_WEBHOOK_SECRET: "segredo-da-cakto", RESEND_API_KEY: "re_teste", RESEND_API_URL: `http://localhost:${fake.address().port}`, EMAIL_DE: "Rebanho <rebanho@exemplo.com>", PORTAL_URL: "https://portal.exemplo.com" });
+    try {
+      assert.equal((await aviso("errado", "purchase_approved", pedido("o1", "gil@teste.com", PROD.essencial))).status, 401);
+      assert.equal((await aviso(undefined, "purchase_approved", pedido("o1", "gil@teste.com", PROD.essencial))).status, 401);
+      assert.equal((await aviso("segredo-da-cakto", "purchase_approved", null)).status, 400);
+      // O "Testar" da Cakto manda um produto de exemplo: registrado e ignorado.
+      assert.equal((await aviso("segredo-da-cakto", "refund", pedido("t1", "john.doe@example.com", "ff3fdf61-e88f-43b5-982a-32d50f112414"))).status, 200);
+      assert.equal(await de("john.doe@example.com"), undefined);
+      // Assinatura do Essencial: validade = próximo pagamento + 7 dias; o código vai por e-mail; o evento repetido não muda nada.
+      const ess = pedido("o1", "Gil@Teste.com", PROD.essencial, { subscription: assina("s1", "2027-01-09T12:00:00+00:00") });
+      assert.equal((await aviso("segredo-da-cakto", "purchase_approved", ess)).status, 200);
+      let gil = await de("gil@teste.com");
+      assert.deepEqual([gil.assinatura, gil.validade.slice(0, 10), gil.ativa], ["essencial", "2027-01-16", true]);
+      assert.equal(emails.length, 1);
+      assert.deepEqual(emails[0].to, ["gil@teste.com"]);
+      assert.equal((await (await aviso("segredo-da-cakto", "purchase_approved", ess)).json()).repetido, true);
+      assert.equal(emails.length, 1);
+      // A renovação acha a licença pela assinatura e estende a validade.
+      await aviso("segredo-da-cakto", "subscription_renewed", pedido("o2", "outro-email@teste.com", PROD.essencial, { subscription: assina("s1", "2027-02-08T12:00:00+00:00"), paidAt: "2027-01-09T12:00:00+00:00" }));
+      assert.equal((await de("gil@teste.com")).validade.slice(0, 10), "2027-02-15");
+      assert.equal(await de("outro-email@teste.com"), undefined);
+      // Cancelada: só registra; o acesso vai até a validade.
+      await aviso("segredo-da-cakto", "subscription_canceled", pedido("o2", "gil@teste.com", PROD.essencial, { subscription: assina("s1", null) }));
+      assert.equal((await de("gil@teste.com")).ativa, true);
+      // O pacote soma +10 conversas no mês de quem comprou.
+      await aviso("segredo-da-cakto", "purchase_approved", pedido("o3", "gil@teste.com", PROD.pacote));
+      assert.equal((await de("gil@teste.com")).franquia.extras, 10);
+      // O chargeback da assinatura suspende quem não tem o download.
+      await aviso("segredo-da-cakto", "chargeback", pedido("o1", "gil@teste.com", PROD.essencial, { subscription: assina("s1", null) }));
+      assert.equal((await de("gil@teste.com")).ativa, false);
+      // O download: para sempre, sem validade.
+      await aviso("segredo-da-cakto", "purchase_approved", pedido("o4", "dl@teste.com", PROD.claude));
+      let dl = await de("dl@teste.com");
+      assert.deepEqual([dl.assinatura, dl.vitalicio, dl.validade, dl.ponte_em], ["claude", true, null, null]);
+      // O 1º mês do Essencial com o cupom, para quem tem o download: vira Essencial e marca a ponte.
+      await aviso("segredo-da-cakto", "purchase_approved", pedido("o5", "dl@teste.com", PROD.essencial, { couponCode: "4323me94md7g", subscription: assina("s5", "2027-01-09T12:00:00+00:00") }));
+      dl = await de("dl@teste.com");
+      assert.deepEqual([dl.assinatura, dl.vitalicio, dl.validade.slice(0, 10), !!dl.ponte_em], ["essencial", true, "2027-01-16", true]);
+      // O cupom usado por quem não tinha o download fica avisado nos eventos.
+      await aviso("segredo-da-cakto", "purchase_approved", pedido("o6", "sem-dl@teste.com", PROD.essencial, { couponCode: "4323ME94MD7G", subscription: assina("s6", "2027-01-09T12:00:00+00:00") }));
+      const evs = (await lista()).vendas.eventos;
+      assert.match(evs.find((e) => e.email === "sem-dl@teste.com").resultado, /cupom do 1º mês usado por quem não tinha o download/);
+      assert.match(evs.find((e) => e.email === "dl@teste.com" && e.evento === "cakto: purchase_approved").resultado, /1º mês com o cupom/);
+      // O reembolso da assinatura de quem tem o download: volta para o No seu Claude e continua ativa.
+      await aviso("segredo-da-cakto", "refund", pedido("o5", "dl@teste.com", PROD.essencial, { subscription: assina("s5", null) }));
+      dl = await de("dl@teste.com");
+      assert.deepEqual([dl.assinatura, dl.ativa, dl.validade], ["claude", true, null]);
+      // O reembolso do download de quem não assina suspende.
+      await aviso("segredo-da-cakto", "refund", pedido("o4", "dl@teste.com", PROD.claude));
+      assert.equal((await de("dl@teste.com")).ativa, false);
+      // Rede: plano certo.
+      await aviso("segredo-da-cakto", "purchase_approved", pedido("o7", "rede@teste.com", PROD.rede, { subscription: assina("s7", "2027-01-09T12:00:00+00:00") }));
+      assert.equal((await de("rede@teste.com")).assinatura, "rede");
+      assert.equal((await lista()).vendas.cakto, true);
+    } finally {
+      for (const k of ["CAKTO_WEBHOOK_SECRET", "RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE", "PORTAL_URL"]) delete process.env[k];
+      fake.close();
+    }
   });
 
   test("planos: a franquia do mês, o plano pelo admin, os extras e o custo da IA", async () => {

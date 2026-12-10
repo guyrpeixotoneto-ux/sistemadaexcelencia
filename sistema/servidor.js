@@ -21,6 +21,7 @@ import {
 import {
   molduraEmail, emailP, emailBotao, emailDestaque,
   asaasLigado, emailLigado, asaas, enviaEmail, emailDoCodigo, validadeDoPagamento, linksDoRebanho, RECEBIDO, ESTORNO, ESTORNO_DESFEITO,
+  caktoLigado, produtosDaCakto, cupomDaPonte, validadeDaCakto, CAKTO_PAGO, CAKTO_ESTORNO, CAKTO_SO_REGISTRA,
 } from "./vendas.js";
 import { timingSafeEqual } from "node:crypto";
 import { rotasDoMotor, ovelhaAtiva, mandaLembretes, marcoMd, contextoDaConversa } from "./motor.js";
@@ -554,10 +555,11 @@ app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) =
     const preco = planoDe({ plano: l.plano_efetivo }).preco;
     l.custo_pct = preco ? Math.round((l.custo_mes / preco) * 100) : null;
   }
-  const { rows: eventos } = await q(`SELECT e.evento, e.resultado, e.criado_em, l.email FROM asaas_eventos e
+  const { rows: eventos } = await q(`SELECT e.evento, e.resultado, e.criado_em, l.email FROM
+    (SELECT evento, resultado, criado_em, licenca_id FROM asaas_eventos UNION ALL SELECT 'cakto: ' || evento, resultado, criado_em, licenca_id FROM cakto_eventos) e
     LEFT JOIN licencas l ON l.id = e.licenca_id ORDER BY e.criado_em DESC LIMIT 15`);
   res.json({ licencas: rows, funil: funil(rows.filter((l) => l.ativa && !ehAdmin(l.email)).map((l) => l.jornada)), total_etapas: C.agentes.reduce((s, a) => s + etapas(a).length, 0),
-    vendas: { asaas: asaasLigado(), email: emailLigado(), eventos }, planos: planosComPreco(), pacote: PACOTE_CONVERSAS });
+    vendas: { asaas: asaasLigado(), cakto: caktoLigado(), email: emailLigado(), eventos }, planos: planosComPreco(), pacote: PACOTE_CONVERSAS });
 }));
 
 export async function criaLicenca({ email, nome = "", empresa = "", validade = null, plano = null }) {
@@ -640,7 +642,7 @@ export async function liberaPelaVenda({ email, nome = "", empresa = "", cliente,
   const { rows: [antes] } = await q("SELECT id, validade::text AS validade, vitalicio, senha_hash IS NOT NULL AS ativada FROM licencas WHERE email = $1", [email]);
   if (!antes) {
     const l = await criaLicenca({ email, nome, empresa, validade: vitalicio ? null : validade });
-    await q("UPDATE licencas SET asaas_cliente=$1, asaas_assinatura=$2, vitalicio=$3 WHERE id=$4", [cliente, assinatura, vitalicio, l.id]);
+    await q("UPDATE licencas SET asaas_cliente=$1, asaas_assinatura=$2, vitalicio=$3 WHERE id=$4", [cliente || null, assinatura, vitalicio, l.id]);
     return { ...l, nome, nova: true };
   }
   // Sem validade é acesso para sempre: uma venda nunca encurta o prazo. Na licença do download, a validade é só
@@ -648,9 +650,9 @@ export async function liberaPelaVenda({ email, nome = "", empresa = "", cliente,
   const nova = vitalicio ? antes.validade
     : antes.vitalicio ? (validade === null ? null : antes.validade && antes.validade > validade ? antes.validade : validade)
     : antes.validade === null || validade === null ? null : (validade > antes.validade ? validade : antes.validade);
-  const { rows: [l] } = await q(`UPDATE licencas SET ativa=TRUE, validade=$1, asaas_cliente=$2, asaas_assinatura=COALESCE($3, asaas_assinatura),
+  const { rows: [l] } = await q(`UPDATE licencas SET ativa=TRUE, validade=$1, asaas_cliente=COALESCE($2, asaas_cliente), asaas_assinatura=COALESCE($3, asaas_assinatura),
       nome=COALESCE(NULLIF(nome,''), $4), empresa=COALESCE(NULLIF(empresa,''), $5), vitalicio = vitalicio OR $7 WHERE id=$6 RETURNING id, email, nome`,
-    [nova, cliente, assinatura, nome, empresa, antes.id, vitalicio]);
+    [nova, cliente || null, assinatura, nome, empresa, antes.id, vitalicio]);
   if (antes.ativada) return { ...l, nova: false };
   const codigo = novoCodigo();
   await q("UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3", [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, l.id]);
@@ -753,6 +755,116 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
   }
 
   await registraEvento(ev, "ignorado");
+  res.json({ ok: true });
+}));
+
+// ---------- Venda pela Cakto ----------
+// A Cakto chama esta rota a cada evento (um por item vendido), com a chave secreta no campo "secret" do corpo.
+// O produto diz o que foi comprado (produtosDaCakto): o download, uma assinatura ou o pacote de +10 conversas.
+// A licença é a do e-mail do comprador. Compra aprovada e renovação: cria ou renova a licença e manda o código.
+// Reembolso e chargeback: tira o que foi pago. Cancelada e atrasada: só registra (o acesso vai até a validade).
+// O "Testar" da Cakto manda um produto de exemplo, que não é do Rebanho: é registrado e ignorado.
+async function registraEventoCakto(evento, d, resultado, licencaId = null) {
+  await q(`INSERT INTO cakto_eventos (id, evento, pedido, licenca_id, resultado) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
+    [`${evento}:${d.id}`, evento, String(d.id), licencaId, String(resultado).slice(0, 300)]);
+}
+
+app.post("/api/cakto/webhook", assincrono(async (req, res) => {
+  if (!caktoLigado()) return res.status(404).json({ erro: "Rota não encontrada." });
+  const ev = req.body || {};
+  if (!iguais(ev.secret, process.env.CAKTO_WEBHOOK_SECRET.trim())) return res.status(401).json({ erro: "Chave inválida." });
+  const evento = String(ev.event || "");
+  const d = ev.data;
+  if (!evento || !d || typeof d !== "object" || !d.id) return res.status(400).json({ erro: "Evento inválido." });
+  if ((await q("SELECT 1 FROM cakto_eventos WHERE id = $1", [`${evento}:${d.id}`])).rows[0]) return res.json({ ok: true, repetido: true });
+
+  const slug = produtosDaCakto()[d.product?.id] || null;
+  const oQue = slug === "pacote" || PLANOS[slug] ? slug : null;
+  if (!oQue) { await registraEventoCakto(evento, d, "ignorado: produto fora do Rebanho"); return res.json({ ok: true }); }
+  let email = normalizaEmail(d.customer?.email);
+  const assinaturaId = d.subscription && typeof d.subscription === "object" ? String(d.subscription.id || "") || null : null;
+  const ponte = oQue === PONTE_PLANO && !!cupomDaPonte() && String(d.couponCode || "").toUpperCase() === cupomDaPonte();
+  const achaLicenca = async () => {
+    if (assinaturaId) {
+      const { rows: [l] } = await q("SELECT id FROM licencas WHERE cakto_assinatura = $1 ORDER BY id DESC LIMIT 1", [assinaturaId]);
+      if (l) return l;
+    }
+    const { rows: [l] } = await q("SELECT id FROM licencas WHERE email = $1", [email]);
+    return l || null;
+  };
+
+  if (CAKTO_PAGO.includes(evento)) {
+    // O mesmo pedido pode chegar como compra aprovada e como renovação: vale o primeiro.
+    if ((await q("SELECT 1 FROM cakto_eventos WHERE pedido = $1 AND evento = ANY($2) AND licenca_id IS NOT NULL", [String(d.id), CAKTO_PAGO])).rows[0]) {
+      await registraEventoCakto(evento, d, "pagamento já tratado");
+      return res.json({ ok: true });
+    }
+    if (oQue === "pacote") {
+      const l = await achaLicenca();
+      if (!l) { await registraEventoCakto(evento, d, "pacote pago, mas não achei a licença deste e-mail: some à mão em Licenças"); return res.json({ ok: true }); }
+      await somaExtras(l.id, PACOTE_CONVERSAS.conversas, `Cakto ${d.id}`);
+      await registraEventoCakto(evento, d, `+${PACOTE_CONVERSAS.conversas} conversas neste mês`, l.id);
+      return res.json({ ok: true });
+    }
+    // A renovação é da licença que já tem esta assinatura, mesmo que o e-mail do comprador tenha mudado na Cakto.
+    if (assinaturaId) {
+      const { rows: [dona] } = await q("SELECT email FROM licencas WHERE cakto_assinatura = $1 ORDER BY id DESC LIMIT 1", [assinaturaId]);
+      if (dona) email = dona.email;
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      await registraEventoCakto(evento, d, "comprador sem e-mail na Cakto: crie a licença à mão");
+      return res.json({ ok: true });
+    }
+    const download = oQue === "claude";
+    let antes = null;
+    if (ponte) ({ rows: [antes] } = await q("SELECT plano, ponte_em FROM licencas WHERE email = $1", [email]));
+    const v = validadeDaCakto(d);
+    const validade = v && !download ? (await q("SELECT ($1::date + $2::interval + $3::interval)::date::text AS d", [v.base, v.mais, v.tolerancia])).rows[0].d : null;
+    const l = await liberaPelaVenda({ email, nome: d.customer?.name, cliente: null, assinatura: null, validade, vitalicio: download });
+    if (assinaturaId) await q("UPDATE licencas SET cakto_assinatura = $1 WHERE id = $2", [assinaturaId, l.id]);
+    // O download não troca o plano de quem já assina: só vale quando a assinatura acabar (planoEfetivo).
+    if (download) await q("UPDATE licencas SET plano = 'claude' WHERE id = $1 AND (plano IS NULL OR (validade IS NOT NULL AND validade < current_date))", [l.id]);
+    else await q("UPDATE licencas SET plano = $1 WHERE id = $2", [oQue, l.id]);
+    // O 1º mês com o cupom é uma assinatura do Essencial: depois dele, a Cakto cobra o preço cheio e a renovação
+    // estende a licença. A Cakto não limita o uso do cupom: o portal marca a ponte e avisa quando não era de direito.
+    let nota = "";
+    if (ponte) {
+      await q("UPDATE licencas SET ponte_em = COALESCE(ponte_em, now()) WHERE id = $1", [l.id]);
+      nota = antes?.ponte_em ? " (cupom do 1º mês usado de novo)" : antes?.plano !== "claude" ? " (cupom do 1º mês usado por quem não tinha o download)" : " (1º mês com o cupom)";
+    }
+    const envio = l.codigo ? await mandaCodigo(l, l.codigo, portalDe(req), "compra") : "acesso renovado";
+    await registraEventoCakto(evento, d, `${l.nova ? "licença criada" : "licença atualizada"} no plano ${PLANOS[oQue]?.nome || oQue}${validade ? " até " + validade.split("-").reverse().join("/") : ""}${download ? ", para sempre" : ""}${nota}; ${envio}`, l.id);
+    return res.json({ ok: true });
+  }
+
+  if (CAKTO_ESTORNO.includes(evento)) {
+    const l = await achaLicenca();
+    if (!l) { await registraEventoCakto(evento, d, "nenhuma licença deste comprador"); return res.json({ ok: true }); }
+    if (oQue === "pacote") { await registraEventoCakto(evento, d, "pacote estornado: tire as conversas à mão, se quiser", l.id); return res.json({ ok: true }); }
+    if (oQue === "claude") {
+      // O estorno do download: quem também assina continua com a assinatura e perde só o "para sempre".
+      const { rows: [r] } = await q(`UPDATE licencas SET vitalicio = FALSE, ativa = CASE
+          WHEN plano IS NULL OR plano = 'claude' OR (validade IS NOT NULL AND validade < current_date) THEN FALSE ELSE ativa END
+        WHERE id = $1 RETURNING id, ativa`, [l.id]);
+      if (!r.ativa) await q("DELETE FROM sessoes WHERE licenca_id = $1", [l.id]);
+      await registraEventoCakto(evento, d, r.ativa ? "download estornado: a assinatura continua, sem o download para sempre" : "download estornado: licença suspensa", l.id);
+      return res.json({ ok: true });
+    }
+    // O estorno da assinatura: quem tem o download volta para o No seu Claude; os outros são suspensos.
+    const { rows: [r] } = await q(`UPDATE licencas SET plano = CASE WHEN vitalicio THEN 'claude' ELSE plano END,
+        validade = CASE WHEN vitalicio THEN NULL ELSE validade END, ativa = vitalicio WHERE id = $1 RETURNING ativa`, [l.id]);
+    if (!r.ativa) await q("DELETE FROM sessoes WHERE licenca_id = $1", [l.id]);
+    await registraEventoCakto(evento, d, r.ativa ? "assinatura estornada: a licença voltou para o No seu Claude, com o download" : "assinatura estornada: licença suspensa", l.id);
+    return res.json({ ok: true });
+  }
+
+  if (CAKTO_SO_REGISTRA.includes(evento)) {
+    const l = await achaLicenca();
+    await registraEventoCakto(evento, d, `${evento === "subscription_late" ? "assinatura atrasada" : "assinatura cancelada"}: o acesso vai até a validade`, l?.id || null);
+    return res.json({ ok: true });
+  }
+
+  await registraEventoCakto(evento, d, "ignorado");
   res.json({ ok: true });
 }));
 
