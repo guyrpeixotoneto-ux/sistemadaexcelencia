@@ -785,14 +785,18 @@ comBanco("API", () => {
 
   test("lançamento: o download para sempre, só no Claude, e o 1º mês do Essencial uma vez", async () => {
     const http = await import("node:http");
+    const emails = [];
     const fake = http.createServer((req, res) => {
       res.setHeader("Content-Type", "application/json");
+      if (req.url === "/emails") { let c = ""; req.on("data", (x) => (c += x)); return req.on("end", () => { emails.push(JSON.parse(c)); res.end('{"id":"em"}'); }); }
       if (req.url === "/v3/customers/cus_dl") return res.end('{"email":"download@teste.com","name":"Davi"}');
       if (req.url === "/v3/subscriptions/sub_dl") return res.end('{"id":"sub_dl","cycle":"MONTHLY"}');
       res.statusCode = 404; res.end("{}");
     });
     await new Promise((ok) => fake.listen(0, ok));
-    Object.assign(process.env, { ASAAS_WEBHOOK_TOKEN: "tok", ASAAS_API_KEY: "k", ASAAS_API_URL: `http://localhost:${fake.address().port}/v3`, ASAAS_PLANOS: "lnk_ess:essencial", SITE_LINK_ESSENCIAL: "https://www.asaas.com/c/lnk_ess" });
+    Object.assign(process.env, { ASAAS_WEBHOOK_TOKEN: "tok", ASAAS_API_KEY: "k", ASAAS_API_URL: `http://localhost:${fake.address().port}/v3`, ASAAS_PLANOS: "lnk_ess:essencial", SITE_LINK_ESSENCIAL: "https://www.asaas.com/c/lnk_ess",
+      RESEND_API_KEY: "re", RESEND_API_URL: `http://localhost:${fake.address().port}`, EMAIL_DE: "Rebanho <r@exemplo.com>" });
+    const estorno = (id, payment) => fetch(base + "/api/asaas/webhook", { method: "POST", headers: { "Content-Type": "application/json", "asaas-access-token": "tok" }, body: JSON.stringify({ id, event: "PAYMENT_REFUNDED", payment }) });
     const aviso = (id, payment) => fetch(base + "/api/asaas/webhook", { method: "POST", headers: { "Content-Type": "application/json", "asaas-access-token": "tok" }, body: JSON.stringify({ id, event: "PAYMENT_CONFIRMED", payment }) });
     const davi = async () => (await chama("d", "GET", "/api/admin/licencas")).corpo.licencas.find((x) => x.email === "download@teste.com");
     try {
@@ -841,6 +845,20 @@ comBanco("API", () => {
       const eu2 = (await chama("dl", "GET", "/api/eu")).corpo;
       assert.deepEqual([eu2.so_claude, eu2.ponte], [false, null]);
       assert.notEqual((await chama("dl", "GET", "/api/rodada")).status, 402);
+      // Faltando 3 dias ou menos para o fim do 1º mês: um e-mail, uma vez, com o botão de assinar.
+      const { avisaFimDaPonte } = await import("../servidor.js");
+      assert.equal(await avisaFimDaPonte("https://portal.exemplo.com"), 0); // ainda falta um mês
+      await pool.query("UPDATE licencas SET validade = current_date + 2, ponte_em = current_date + 2 - interval '1 month' WHERE id = $1", [id]);
+      assert.equal(await avisaFimDaPonte("https://portal.exemplo.com"), 1);
+      assert.equal(await avisaFimDaPonte("https://portal.exemplo.com"), 0);
+      assert.match(emails.at(-1).subject, /Seu 1º mês do Essencial acaba em \d\d\/\d\d/);
+      assert.match(emails.at(-1).text, /https:\/\/www\.asaas\.com\/c\/lnk_ess/);
+      assert.match(emails.at(-1).text, /o download continua seu/);
+      // O estorno do 1º mês tira só o mês: a licença continua, de volta ao No seu Claude.
+      await estorno("evt_dl2r", { id: "pay_dl2", customer: "cus_dl", paymentLink: "lnk_ponte" });
+      l = await davi();
+      assert.deepEqual([l.ativa, l.assinatura, l.validade, l.vitalicio], [true, "claude", null, true]);
+      assert.equal((await chama("dl", "GET", "/api/eu")).corpo.so_claude, true);
       // O mês acaba: a licença não trava, volta para o No seu Claude, e a ponte não volta.
       await pool.query("UPDATE licencas SET validade = current_date - 1 WHERE id = $1", [id]);
       const eu3 = (await chama("dl", "GET", "/api/eu"));
@@ -874,9 +892,15 @@ comBanco("API", () => {
       await pool.query("UPDATE licencas SET vitalicio = FALSE, plano = NULL WHERE id = $1", [id]);
       await aviso("evt_dl5", { id: "pay_dl5", customer: "cus_dl", paymentLink: "lnk_dl", dueDate: "2027-02-03" });
       assert.equal((await davi()).vitalicio, true);
+      // O estorno do download de quem só tem o download suspende a licença.
+      await pool.query("UPDATE licencas SET plano = 'claude', validade = NULL WHERE id = $1", [id]);
+      await estorno("evt_dl5r", { id: "pay_dl5", customer: "cus_dl", paymentLink: "lnk_dl" });
+      l = await davi();
+      assert.deepEqual([l.ativa, l.vitalicio], [false, false]);
+      assert.equal((await chama("dl", "GET", "/api/eu")).status, 401);
       await chama("d", "PUT", "/api/admin/lancamento", { modo: "desligado", normal: { url: "" }, lancamento: { url: "" }, ponte: { url: "" } });
     } finally {
-      for (const k of ["ASAAS_WEBHOOK_TOKEN", "ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_PLANOS", "SITE_LINK_ESSENCIAL"]) delete process.env[k];
+      for (const k of ["ASAAS_WEBHOOK_TOKEN", "ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_PLANOS", "SITE_LINK_ESSENCIAL", "RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE"]) delete process.env[k];
       fake.close();
     }
   });

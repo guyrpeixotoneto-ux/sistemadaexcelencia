@@ -244,6 +244,8 @@ export async function criaSchema() {
     -- ponte_em: quando o cliente do download usou o primeiro mês do Essencial com desconto (uma vez só).
     ALTER TABLE licencas ADD COLUMN IF NOT EXISTS vitalicio BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE licencas ADD COLUMN IF NOT EXISTS ponte_em TIMESTAMPTZ;
+    -- O e-mail "seu 1º mês acaba em 3 dias" já foi (uma vez só).
+    ALTER TABLE licencas ADD COLUMN IF NOT EXISTS aviso_ponte_em TIMESTAMPTZ;
     -- Configurações feitas na Administração (ex.: 'lancamento': os links e preços do download e do 1º mês).
     CREATE TABLE IF NOT EXISTS config (
       chave         TEXT PRIMARY KEY,

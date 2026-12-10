@@ -303,7 +303,10 @@ modo. A licença do download (`licencas.vitalicio`) entra no portal só para bai
 instalar, preencher Minha empresa e ler os Materiais: o que usa a IA do portal
 responde 402 e mostra os planos mensais. Quando o mês da ponte ou uma assinatura
 acabam, a licença não trava: volta para o plano No seu Claude (`planoEfetivo` em
-`assinatura.js`).
+`assinatura.js`). Até 3 dias antes do fim do 1º mês, o portal manda um e-mail (uma vez)
+com o botão de assinar o Essencial (`SITE_LINK_ESSENCIAL`). O estorno do 1º mês tira
+só o mês; o do download suspende a licença de quem não assina (quem assina perde só o
+"para sempre").
 
 ## Hospedar no Replit
 

@@ -16,9 +16,10 @@ import {
 import { iaLigada, responde, MODELO } from "./ia.js";
 import {
   franquia, acabou, registraUso, mensagensPorConversa, somaExtras, custoDoMes, planoDe, planoValido, planoEfetivo, PLANOS, MENSAIS, PACOTE_CONVERSAS,
-  planosDosLinks, linkDoPacote, soNoClaude, ponteDe, linkDaPonte, PONTE_PLANO, urlDoPlano, carregaLancamento, salvaLancamento, lancamento, idDoLink, modoAtual, planosComPreco, MODOS,
+  planosDosLinks, linkDoPacote, soNoClaude, ponteDe, linkDaPonte, PONTE_PLANO, urlDoPlano, carregaLancamento, salvaLancamento, lancamento, idDoLink, modoAtual, planosComPreco, MODOS, linksDoDownload,
 } from "./assinatura.js";
 import {
+  molduraEmail, emailP, emailBotao, emailDestaque,
   asaasLigado, emailLigado, asaas, enviaEmail, emailDoCodigo, validadeDoPagamento, linksDoRebanho, RECEBIDO, ESTORNO, ESTORNO_DESFEITO,
 } from "./vendas.js";
 import { timingSafeEqual } from "node:crypto";
@@ -723,6 +724,25 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
 
   if (ESTORNO.includes(ev.event) || ESTORNO_DESFEITO.includes(ev.event)) {
     const ativa = ESTORNO_DESFEITO.includes(ev.event);
+    // O estorno do 1º mês tira só o mês: a licença volta para o No seu Claude, e o download continua.
+    if (linkDaPonte() && p.paymentLink === linkDaPonte()) {
+      const { rows } = ativa
+        ? await q(`UPDATE licencas SET plano = $1, validade = GREATEST(COALESCE(validade, current_date), (ponte_em::date + interval '1 month')::date)
+            WHERE asaas_cliente = $2 AND ponte_em IS NOT NULL RETURNING id`, [PONTE_PLANO, p.customer])
+        : await q(`UPDATE licencas SET plano = 'claude', validade = NULL
+            WHERE asaas_cliente = $1 AND vitalicio AND ponte_em IS NOT NULL AND plano = $2 AND (validade IS NULL OR validade <= (ponte_em::date + interval '1 month')::date) RETURNING id`, [p.customer, PONTE_PLANO]);
+      await registraEvento(ev, rows[0] ? (ativa ? "1º mês devolvido ao cliente" : "1º mês estornado: a licença voltou para o No seu Claude, com o download") : "estorno do 1º mês: nada a mudar (já assina, ou a licença não foi achada)", rows[0]?.id);
+      return res.json({ ok: true });
+    }
+    // O estorno do download: quem também assina continua com a assinatura e perde só o "para sempre".
+    if (linksDoDownload().includes(p.paymentLink)) {
+      const { rows } = await q(`UPDATE licencas SET vitalicio = $1, ativa = CASE WHEN $1 THEN TRUE
+          WHEN plano IS NULL OR plano = 'claude' OR (validade IS NOT NULL AND validade < current_date) THEN FALSE ELSE ativa END
+        WHERE asaas_cliente = $2 RETURNING id, ativa`, [ativa, p.customer]);
+      for (const l of rows) if (!l.ativa) await q("DELETE FROM sessoes WHERE licenca_id = $1", [l.id]);
+      await registraEvento(ev, rows[0] ? (ativa ? "download devolvido ao cliente" : rows[0].ativa ? "download estornado: a assinatura continua, sem o download para sempre" : "download estornado: licença suspensa") : "nenhuma licença deste cliente", rows[0]?.id);
+      return res.json({ ok: true });
+    }
     const { rows } = await q("UPDATE licencas SET ativa = $1 WHERE asaas_cliente = $2 RETURNING id", [ativa, p.customer]);
     if (!ativa) for (const l of rows) await q("DELETE FROM sessoes WHERE licenca_id = $1", [l.id]);
     await registraEvento(ev, rows[0] ? (ativa ? "licença reativada" : "licença suspensa") : "nenhuma licença deste cliente", rows[0]?.id);
@@ -759,6 +779,41 @@ export { app };
 // rodar o script nesse banco: com CODIGO_ADMIN nos Segredos, cada e-mail de
 // ADMIN_EMAILS que ainda não criou senha ganha esse código para ativar em /ativar.
 // Depois que a senha é criada, o código deixa de valer e pode sair dos Segredos.
+// O 1º mês do Essencial (a ponte) acaba em até 3 dias: um e-mail, uma vez, com o botão de assinar.
+// Só para quem ainda está no mês da ponte (uma assinatura já teria empurrado a validade para depois dele).
+export async function avisaFimDaPonte(portal = "") {
+  if (!emailLigado()) return 0;
+  await carregaLancamento();
+  const { rows } = await q(`SELECT id, email, nome, validade::text AS validade FROM licencas
+    WHERE ativa AND vitalicio AND ponte_em IS NOT NULL AND aviso_ponte_em IS NULL AND plano = $1
+      AND validade BETWEEN current_date AND current_date + 3 AND validade <= (ponte_em::date + interval '1 month')::date`, [PONTE_PLANO]);
+  const essencial = PLANOS[PONTE_PLANO];
+  let n = 0;
+  for (const l of rows) {
+    const { rows: ok } = await q("UPDATE licencas SET aviso_ponte_em = now() WHERE id = $1 AND aviso_ponte_em IS NULL RETURNING 1", [l.id]);
+    if (!ok[0]) continue;
+    const nome = (l.nome || "").split(" ")[0] || "tudo bem";
+    const dia = l.validade.split("-").reverse().slice(0, 2).join("/");
+    const link = urlDoPlano(PONTE_PLANO) || (portal ? `${portal}/conta` : "");
+    const assunto = `Seu 1º mês do ${essencial.nome} acaba em ${dia}`;
+    const frase = `O seu 1º mês do ${essencial.nome} acaba em ${dia}. Para o Shepherd e as ovelhas continuarem trabalhando por você no portal (o plano, a rodada da semana e as conversas), assine o ${essencial.nome} por R$ ${essencial.preco}/mês.`;
+    const fica = "Se preferir não assinar, tudo bem: a conta volta para o plano No seu Claude, e o download continua seu, para sempre.";
+    try {
+      await enviaEmail({
+        para: l.email, assunto,
+        texto: `Oi, ${nome}!\n\n${frase}${link ? `\n\nAssinar o ${essencial.nome}: ${link}` : ""}\n\n${fica}\n\nRebanho do Shepherd`,
+        html: molduraEmail({ portal, previa: frase, titulo: assunto,
+          corpo: emailP(`Oi, ${esc(nome)}!`) + emailP(esc(frase)) + (link ? emailBotao(`Assinar o ${essencial.nome}`, link) : "") + emailDestaque(esc(fica)) }),
+      });
+      n++;
+    } catch (e) {
+      console.error("aviso da ponte:", e.message);
+      await q("UPDATE licencas SET aviso_ponte_em = NULL WHERE id = $1", [l.id]); // tenta de novo na próxima volta
+    }
+  }
+  return n;
+}
+
 export async function primeiroAcessoAdmin() {
   const codigo = normalizaCodigo(process.env.CODIGO_ADMIN);
   if (!codigo) return [];
@@ -795,5 +850,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const portal = (process.env.PORTAL_URL || "").trim().replace(/\/$/, "");
   if (portal) setInterval(() => mandaLembretes(portal).catch((e) => console.error("lembretes:", e.message)), 15 * 60e3).unref();
   else console.warn("Sem PORTAL_URL nos Segredos: os lembretes da rodada por e-mail ficam desligados.");
+  // O aviso do fim do 1º mês do Essencial: confere a cada hora (o botão leva ao link de assinatura).
+  setInterval(() => avisaFimDaPonte(portal).catch((e) => console.error("aviso da ponte:", e.message)), 60 * 60e3).unref();
   process.on("SIGTERM", () => pool.end().then(() => process.exit(0)));
 }
