@@ -253,7 +253,7 @@ Testes: `DATABASE_URL=postgres://.../banco_de_teste npm test` (o banco de teste
 | `ASAAS_PACOTE` | id do link de pagamento do pacote de +10 conversas (R$ 19). O pagamento soma 10 conversas no mês da licença com o mesmo cliente ou e-mail |
 | `PACOTE_URL` | o endereço desse mesmo link, para o botão "Comprar +10 conversas" que o cliente vê quando a franquia acaba |
 | `DOLAR` | cotação usada na coluna "Custo de IA no mês" do admin (padrão 5.5) |
-| `SITE_LINK_ESSENCIAL`, `SITE_LINK_CRESCIMENTO` | links de pagamento do Asaas dos botões "Começar no…" do site (mensal) |
+| `SITE_LINK_ESSENCIAL`, `SITE_LINK_CRESCIMENTO` | links de pagamento do Asaas dos botões "Começar no…" do site (mensal). Também são os botões "Assinar o…" em Minha assinatura |
 | `SITE_LINK_ESSENCIAL_ANUAL`, `SITE_LINK_CRESCIMENTO_ANUAL` | os mesmos botões quando o visitante escolhe "Anual". Vazio: usa o link mensal |
 | `SITE_CONTATO` | "Falar com Vendas" e "Falar sobre a Rede" (ex.: `https://wa.me/55...`). Também é o destino dos botões de plano sem link |
 | `SITE_LIVRO`, `SITE_METODO` | links do topo do site "Ler o livro" e "Conhecer o Método" (padrão: cloone.app) |
@@ -291,6 +291,19 @@ rodada não contam. Na tela de Licenças, a coluna "Custo de IA no mês" mostra 
 de cada cliente (um teto, pelo preço cheio) e fica vermelha acima de 20% do plano;
 confira também o console da Anthropic. Sem a chave, o
 portal funciona, mas as ovelhas não fazem as entregas da rodada.
+
+**O download (plano No seu Claude):** os oito agentes no Claude do próprio cliente,
+pagos uma vez e para sempre. Os links e preços ficam em **Administração → Venda do
+download**, não nas variáveis: um link de pagamento único do Asaas para o preço
+normal, outro para o de lançamento e outro para o 1º mês do Essencial com desconto
+(a ponte). Nada vale até o admin apertar **Ativar normal** ou **Ativar lançamento**.
+No lançamento, quem tem o download vê o convite do 1º mês uma vez; passado o último
+dia, vale o normal sozinho. Os pagamentos dos links configurados valem em qualquer
+modo. A licença do download (`licencas.vitalicio`) entra no portal só para baixar,
+instalar, preencher Minha empresa e ler os Materiais: o que usa a IA do portal
+responde 402 e mostra os planos mensais. Quando o mês da ponte ou uma assinatura
+acabam, a licença não trava: volta para o plano No seu Claude (`planoEfetivo` em
+`assinatura.js`).
 
 ## Hospedar no Replit
 

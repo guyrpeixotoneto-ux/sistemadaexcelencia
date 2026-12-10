@@ -504,7 +504,7 @@ comBanco("API", () => {
     delete process.env.ANTHROPIC_API_KEY;
     const db = await import("../db.js");
     pool = db.pool;
-    await db.q("DROP TABLE IF EXISTS lista_espera, passagens, usos, extras, ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
+    await db.q("DROP TABLE IF EXISTS config, lista_espera, passagens, usos, extras, ciclos, planos, entrevistas, sugestoes, lembretes, pesquisa_respostas, pesquisas, entregas, respostas, rodadas, ativacoes, marco_zero, asaas_eventos, mensagens, conversas, cerebros, etapas, sessoes, licencas CASCADE");
     await db.criaSchema();
     const s = await import("../servidor.js");
     criaLicenca = s.criaLicenca;
@@ -781,6 +781,99 @@ comBanco("API", () => {
     assert.deepEqual(Object.keys(c.planos), ["essencial", "crescimento", "rede"]);
     assert.ok(!("custo_mes" in c) && !JSON.stringify(c).includes("custo"));
     await chama("d", "PATCH", `/api/admin/licencas/${dono.id}`, { plano: null });
+  });
+
+  test("lançamento: o download para sempre, só no Claude, e o 1º mês do Essencial uma vez", async () => {
+    const http = await import("node:http");
+    const fake = http.createServer((req, res) => {
+      res.setHeader("Content-Type", "application/json");
+      if (req.url === "/v3/customers/cus_dl") return res.end('{"email":"download@teste.com","name":"Davi"}');
+      if (req.url === "/v3/subscriptions/sub_dl") return res.end('{"id":"sub_dl","cycle":"MONTHLY"}');
+      res.statusCode = 404; res.end("{}");
+    });
+    await new Promise((ok) => fake.listen(0, ok));
+    Object.assign(process.env, { ASAAS_WEBHOOK_TOKEN: "tok", ASAAS_API_KEY: "k", ASAAS_API_URL: `http://localhost:${fake.address().port}/v3`, ASAAS_PLANOS: "lnk_ess:essencial", SITE_LINK_ESSENCIAL: "https://www.asaas.com/c/lnk_ess" });
+    const aviso = (id, payment) => fetch(base + "/api/asaas/webhook", { method: "POST", headers: { "Content-Type": "application/json", "asaas-access-token": "tok" }, body: JSON.stringify({ id, event: "PAYMENT_CONFIRMED", payment }) });
+    const davi = async () => (await chama("d", "GET", "/api/admin/licencas")).corpo.licencas.find((x) => x.email === "download@teste.com");
+    try {
+      // O admin configura o lançamento: só ele, e o link tem que ser um endereço.
+      assert.equal((await chama("anon", "PUT", "/api/admin/lancamento", {})).status, 401);
+      assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { lancamento: { url: "lnk_dl" } })).status, 400);
+      // Nada vale antes do botão: começa desligado. Ativar pede os links do modo.
+      assert.equal((await chama("d", "GET", "/api/admin/lancamento")).corpo.modo_atual, "desligado");
+      assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { modo: "lancamento", lancamento: { url: "https://www.asaas.com/c/lnk_dl" } })).status, 400);
+      assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { normal: { url: "https://www.asaas.com/c/lnk_x" }, lancamento: { url: "https://www.asaas.com/c/lnk_x" } })).status, 400);
+      let lc = (await chama("d", "PUT", "/api/admin/lancamento", { normal: { url: "https://www.asaas.com/c/lnk_n", preco: "97,00" },
+        lancamento: { url: "https://www.asaas.com/c/lnk_dl", preco: "R$ 37,90", ponte_url: "https://www.asaas.com/c/lnk_ponte/", ponte_preco: "37,90", ate: "" } })).corpo;
+      assert.deepEqual([lc.modo_atual, lc.lancamento.preco], ["desligado", "37,90"]);
+      lc = (await chama("d", "PUT", "/api/admin/lancamento", { modo: "lancamento" })).corpo;
+      assert.deepEqual([lc.modo_atual, lc.lancamento.ponte_url], ["lancamento", "https://www.asaas.com/c/lnk_ponte/"]);
+      // A venda do download: licença sem validade, no plano No seu Claude, marcada para sempre.
+      await aviso("evt_dl1", { id: "pay_dl1", customer: "cus_dl", paymentLink: "lnk_dl", dueDate: "2026-12-10" });
+      let l = await davi();
+      assert.deepEqual([l.assinatura, l.vitalicio, l.validade, l.franquia.limite], ["claude", true, null, 0]);
+      // Entra e só vê o que é do download: nada de IA do portal, e todos os agentes liberados para instalar.
+      const { rows: [{ id }] } = await pool.query("SELECT id FROM licencas WHERE email = 'download@teste.com'");
+      // A senha vai direto no banco: o /api/ativar tem limite por IP, e os testes seguintes precisam dele.
+      const { hashSenha } = await import("../auth.js");
+      await pool.query("UPDATE licencas SET senha_hash = $1 WHERE id = $2", [await hashSenha("senha-do-davi-1"), id]);
+      assert.equal((await chama("dl", "POST", "/api/entrar", { email: "download@teste.com", senha: "senha-do-davi-1" })).status, 200);
+      assert.equal((await chama("dl", "PUT", "/api/admin/lancamento", {})).status, 402); // fora do download: barrado antes de chegar ao admin
+      const eu = (await chama("dl", "GET", "/api/eu")).corpo;
+      assert.equal(eu.so_claude, true);
+      assert.deepEqual([eu.ponte.preco, eu.ponte.url, eu.ponte.cheio], ["37,90", "https://www.asaas.com/c/lnk_ponte/", 97]);
+      const bloq = await chama("dl", "POST", "/api/agentes/aurora-rotina/conversar", { texto: "oi" });
+      assert.equal(bloq.status, 402);
+      assert.equal(bloq.corpo.so_claude, true);
+      for (const [m, u] of [["GET", "/api/rodada"], ["GET", "/api/plano"], ["PUT", "/api/marco-zero"], ["GET", "/api/entrevista"]]) assert.equal((await chama("dl", m, u, m === "PUT" ? {} : undefined)).status, 402, u);
+      assert.equal((await chama("dl", "GET", "/api/agentes/estrela-meta")).corpo.liberado, true);
+      assert.equal((await chama("dl", "POST", "/api/agentes/estrela-meta/etapas/baixar", { feito: true })).status !== 403, true);
+      assert.equal((await chama("dl", "PUT", "/api/cerebro", { dados: { empresa: "Oficina do Davi" } })).status, 200);
+      assert.equal((await chama("dl", "GET", "/baixar/cerebro")).status, 200);
+      const conta = (await chama("dl", "GET", "/api/conta")).corpo;
+      assert.deepEqual([conta.plano.slug, conta.plano.preco_txt, conta.so_claude, conta.vitalicio, Object.keys(conta.planos).includes("claude")], ["claude", "37,90", true, true, false]);
+      assert.equal(conta.assinar.essencial, "https://www.asaas.com/c/lnk_ess");
+      // A ponte: um mês de Essencial a partir do pagamento; o convite some e a IA do portal abre.
+      await aviso("evt_dl2", { id: "pay_dl2", customer: "cus_dl", paymentLink: "lnk_ponte", paymentDate: "2026-12-10" });
+      l = await davi();
+      assert.deepEqual([l.assinatura, l.plano_efetivo, l.validade.slice(0, 10)], ["essencial", "essencial", "2027-01-10"]);
+      assert.ok(l.ponte_em);
+      const eu2 = (await chama("dl", "GET", "/api/eu")).corpo;
+      assert.deepEqual([eu2.so_claude, eu2.ponte], [false, null]);
+      assert.notEqual((await chama("dl", "GET", "/api/rodada")).status, 402);
+      // O mês acaba: a licença não trava, volta para o No seu Claude, e a ponte não volta.
+      await pool.query("UPDATE licencas SET validade = current_date - 1 WHERE id = $1", [id]);
+      const eu3 = (await chama("dl", "GET", "/api/eu"));
+      assert.equal(eu3.status, 200);
+      assert.deepEqual([eu3.corpo.so_claude, eu3.corpo.ponte], [true, null]);
+      assert.equal((await davi()).plano_efetivo, "claude");
+      assert.equal((await chama("dl", "POST", "/api/sair")).status, 200);
+      assert.equal((await chama("dl", "POST", "/api/entrar", { email: "download@teste.com", senha: "senha-do-davi-1" })).status, 200);
+      // Assina o Essencial: o prazo é o da assinatura (não vira para sempre), e o plano volta.
+      await aviso("evt_dl3", { id: "pay_dl3", customer: "cus_dl", paymentLink: "lnk_ess", subscription: "sub_dl", dueDate: "2027-02-01" });
+      l = await davi();
+      assert.deepEqual([l.assinatura, l.plano_efetivo, l.validade.slice(0, 10)], ["essencial", "essencial", "2027-03-08"]);
+      // Comprar o download de novo não mexe no prazo nem no plano de quem assina.
+      await aviso("evt_dl4", { id: "pay_dl4", customer: "cus_dl", paymentLink: "lnk_dl", dueDate: "2027-02-02" });
+      l = await davi();
+      assert.deepEqual([l.assinatura, l.validade.slice(0, 10)], ["essencial", "2027-03-08"]);
+      // Passado o último dia, vale o normal sozinho: o convite some e o preço é o normal.
+      await pool.query("UPDATE licencas SET plano = 'claude', ponte_em = NULL, validade = NULL WHERE id = $1", [id]);
+      assert.ok((await chama("dl", "GET", "/api/eu")).corpo.ponte);
+      assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { lancamento: { ate: "2020-01-01" } })).corpo.modo_atual, "normal");
+      assert.equal((await chama("dl", "GET", "/api/eu")).corpo.ponte, null);
+      assert.equal((await chama("dl", "GET", "/api/conta")).corpo.plano.preco_txt, "97,00");
+      // Ativar normal: sem convite; o pagamento do link de lançamento que chegar atrasado ainda vale.
+      assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { modo: "normal", lancamento: { ate: "" } })).corpo.modo_atual, "normal");
+      assert.equal((await chama("dl", "GET", "/api/eu")).corpo.ponte, null);
+      await pool.query("UPDATE licencas SET vitalicio = FALSE, plano = NULL WHERE id = $1", [id]);
+      await aviso("evt_dl5", { id: "pay_dl5", customer: "cus_dl", paymentLink: "lnk_dl", dueDate: "2027-02-03" });
+      assert.equal((await davi()).vitalicio, true);
+      await chama("d", "PUT", "/api/admin/lancamento", { modo: "desligado", normal: { url: "" }, lancamento: { url: "", ponte_url: "" } });
+    } finally {
+      for (const k of ["ASAAS_WEBHOOK_TOKEN", "ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_PLANOS", "SITE_LINK_ESSENCIAL"]) delete process.env[k];
+      fake.close();
+    }
   });
 
   test("o Motor no portal: Começar, o time, a rodada e o fechamento sem IA", async () => {

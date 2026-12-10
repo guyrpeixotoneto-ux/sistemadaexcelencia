@@ -12,7 +12,12 @@ export const PLANOS = {
   essencial: { nome: "Essencial", preco: 97, conversas: 20, refazer: 3 },
   crescimento: { nome: "Crescimento", preco: 197, conversas: 50, refazer: 5 },
   rede: { nome: "Rede", preco: 497, conversas: 100, refazer: 9 },
+  // O download: os 8 agentes no Claude do próprio cliente, pagos uma vez e para sempre.
+  // Aqui no portal: baixar, instalar, Minha empresa (o CEREBRO.md) e os Materiais. A IA do portal fica para os mensais.
+  claude: { nome: "No seu Claude", preco: 97, preco_txt: "97,00", conversas: 0, refazer: 0, unico: true }, // o preço vem de precoDoDownload
 };
+// Só os mensais: os que aparecem na lista "Os planos" e que a ponte leva.
+export const MENSAIS = Object.fromEntries(Object.entries(PLANOS).filter(([, p]) => !p.unico));
 // Licença sem plano (criada antes dos planos, ou à mão sem escolher): o mesmo do Crescimento.
 const SEM_PLANO = { nome: "Sem plano", preco: 0, conversas: 50, refazer: 5 };
 
@@ -26,6 +31,75 @@ const DOLAR = () => num("DOLAR", 5.5);
 const POR_MILHAO = { entrada: 4, saida: 20 };
 
 export const planoDe = (licenca) => PLANOS[licenca?.plano] || SEM_PLANO;
+
+// O plano que vale hoje. Quem comprou o download ("vitalicio") nunca perde o acesso: quando o mês da ponte
+// ou a assinatura acabam, a licença volta para o plano No seu Claude em vez de travar. Sem plano, também:
+// a licença do download não cai no "Sem plano" (que tem 50 conversas).
+export function planoEfetivo({ plano, vitalicio, vencida }) {
+  if (!vitalicio) return plano || null;
+  if (!plano || !PLANOS[plano] || vencida) return "claude";
+  return plano;
+}
+// Só no Claude: o portal mostra o download e o caminho para a assinatura, e não gasta IA.
+export const soNoClaude = (licenca) => !!licenca && !licenca.admin && licenca.plano === "claude";
+
+// ---------- A venda do download (Administração → Download e lançamento, tabela config) ----------
+// Nada vale até o admin apertar um botão: "desligado" (padrão), "normal" ou "lancamento".
+// Normal: o download pelo link e preço normais. Lançamento: o download pelo link e preço de lançamento e,
+// para quem tem o download, o convite do 1º mês do Essencial com desconto (a ponte), uma vez, até o dia "ate".
+// Depois desse dia, vale o normal sozinho. Os pagamentos dos links configurados valem em qualquer modo
+// (quem estava no checkout quando o modo mudou não fica sem a licença).
+export const PONTE_PLANO = "essencial";
+export const MODOS = ["desligado", "normal", "lancamento"];
+let lanc = null;
+// O id do link vem do endereço: https://www.asaas.com/c/<id> (aceita o id puro também).
+export const idDoLink = (url) => String(url || "").trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() || "";
+const precoTxt = (s, padrao) => {
+  const t = String(s ?? "").replace(/^R\$\s*/i, "").trim();
+  return /^\d{1,5}(,\d{2})?$/.test(t) ? t : padrao;
+};
+const url = (u) => String(u || "").trim();
+const hoje = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+function aplica(v = {}) {
+  const n = v.normal || {}, l = v.lancamento || {};
+  lanc = {
+    modo: MODOS.includes(v.modo) ? v.modo : "desligado", ativado_em: v.ativado_em || null,
+    normal: { url: url(n.url), preco: precoTxt(n.preco, "97,00") },
+    lancamento: { url: url(l.url), preco: precoTxt(l.preco, "37,90"), ponte_url: url(l.ponte_url), ponte_preco: precoTxt(l.ponte_preco, "37,90"),
+      ate: /^\d{4}-\d{2}-\d{2}$/.test(l.ate || "") ? l.ate : "" },
+  };
+  return lanc;
+}
+export async function carregaLancamento(forcar = false) {
+  if (lanc && !forcar) return lanc;
+  const { rows: [r] } = await q("SELECT valor FROM config WHERE chave = 'lancamento'");
+  return aplica(r?.valor);
+}
+export async function salvaLancamento(v) {
+  const novo = aplica(v);
+  await q(`INSERT INTO config (chave, valor) VALUES ('lancamento', $1) ON CONFLICT (chave) DO UPDATE SET valor = $1, atualizado_em = now()`, [novo]);
+  return novo;
+}
+export const lancamento = () => lanc || aplica();
+// O modo que vale hoje: o lançamento vencido vira normal.
+export function modoAtual() {
+  const l = lancamento();
+  return l.modo === "lancamento" && l.lancamento.ate && l.lancamento.ate < hoje() ? "normal" : l.modo;
+}
+// O preço do plano No seu Claude que o cliente vê: o do modo que vale.
+export const precoDoDownload = () => (modoAtual() === "lancamento" ? lancamento().lancamento.preco : lancamento().normal.preco);
+export const ponteNoAr = () => modoAtual() === "lancamento" && !!lancamento().lancamento.ponte_url;
+// Os ids dos links que o webhook reconhece (os dois do download e o da ponte).
+export const linksDoDownload = () => [lancamento().normal.url, lancamento().lancamento.url].map(idDoLink).filter(Boolean);
+export const linkDaPonte = () => idDoLink(lancamento().lancamento.ponte_url);
+// Os links de assinatura do site, para "Assinar o Essencial" depois da ponte (ou direto).
+export const urlDoPlano = (slug) => env(`SITE_LINK_${String(slug).toUpperCase()}`);
+export const ponteDe = (licenca) => (soNoClaude(licenca) && !licenca.ponte_em && ponteNoAr()
+  ? { plano: PONTE_PLANO, preco: lancamento().lancamento.ponte_preco, nome: PLANOS[PONTE_PLANO].nome, cheio: PLANOS[PONTE_PLANO].preco,
+    url: lancamento().lancamento.ponte_url, ate: lancamento().lancamento.ate || null } : null);
+// O plano No seu Claude com o preço do modo que vale (para a conta do cliente e a Administração).
+export const planosComPreco = (lista = PLANOS) => Object.fromEntries(Object.entries(lista).map(([k, p]) =>
+  [k, k === "claude" ? { ...p, preco_txt: precoDoDownload(), preco: Number(precoDoDownload().replace(",", ".")) || 0 } : p]));
 export const planoValido = (slug) => slug === null || slug === "" || Object.hasOwn(PLANOS, slug);
 
 const MES = "date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')";
@@ -88,6 +162,7 @@ export async function custoDoMes(licencaId) {
 // Asaas: o link de pagamento diz o plano ("lnk_a:essencial,lnk_b:crescimento") e qual é o do pacote.
 export function planosDosLinks() {
   const m = {};
+  for (const id of linksDoDownload()) m[id] = "claude"; // os links do download, postos em Administração
   for (const par of env("ASAAS_PLANOS").split(",")) {
     const [link, slug] = par.split(":").map((s) => (s || "").trim());
     if (link && PLANOS[slug]) m[link] = slug;
