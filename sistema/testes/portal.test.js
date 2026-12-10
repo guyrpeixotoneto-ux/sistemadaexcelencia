@@ -819,6 +819,46 @@ comBanco("API", () => {
     }
   });
 
+  test("Cakto: depois de trocar de plano, a assinatura antiga não mexe na licença e avisa da cobrança dupla", async () => {
+    process.env.CAKTO_WEBHOOK_SECRET = "segredo-da-cakto";
+    const PROD = { essencial: "863206bc-1d87-47b2-8ab1-e77dd4502b77", crescimento: "d4a6bd02-0bbb-46c3-9e2f-8628e0774d66" };
+    const aviso = (event, data) => fetch(base + "/api/cakto/webhook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ secret: "segredo-da-cakto", event, data }) });
+    const pedido = (id, produto, sub, next, paidAt = "2026-12-10T12:00:00+00:00") => ({ id, customer: { name: "Rui", email: "upgrade@teste.com" }, product: { id: produto },
+      subscription: { id: sub, status: "active", recurrence_period: 30, next_payment_date: next }, status: "paid", couponCode: null, paidAt });
+    const de = async () => (await chama("d", "GET", "/api/admin/licencas")).corpo.licencas.find((x) => x.email === "upgrade@teste.com");
+    const ultimo = async () => (await chama("d", "GET", "/api/admin/licencas")).corpo.vendas.eventos.find((e) => e.email === "upgrade@teste.com").resultado;
+    try {
+      await aviso("purchase_approved", pedido("u1", PROD.essencial, "sE", "2027-01-09T12:00:00+00:00"));
+      assert.equal((await de()).assinatura, "essencial");
+      // O upgrade: uma assinatura nova do Crescimento (primeira vez que passa por aqui) vale.
+      await aviso("purchase_approved", pedido("u2", PROD.crescimento, "sC", "2027-01-12T12:00:00+00:00", "2026-12-13T12:00:00+00:00"));
+      let l = await de();
+      assert.deepEqual([l.assinatura, l.validade.slice(0, 10)], ["crescimento", "2027-01-19"]);
+      // A antiga renova: o plano e a validade não mudam, e a Administração avisa.
+      await aviso("subscription_renewed", pedido("u3", PROD.essencial, "sE", "2027-02-08T12:00:00+00:00", "2027-01-09T12:00:00+00:00"));
+      l = await de();
+      assert.deepEqual([l.assinatura, l.validade.slice(0, 10), l.ativa], ["crescimento", "2027-01-19", true]);
+      assert.match(await ultimo(), /^ATENÇÃO: pagando duas assinaturas\. Cancele a antiga \(Essencial, sE\) na Cakto/);
+      // A mesma renovação chegando como compra aprovada também não rebaixa.
+      await aviso("purchase_approved", pedido("u4", PROD.essencial, "sE", "2027-03-10T12:00:00+00:00", "2027-02-08T12:00:00+00:00"));
+      assert.equal((await de()).assinatura, "crescimento");
+      // Estorno e cancelamento da antiga: nada muda.
+      await aviso("refund", pedido("u3", PROD.essencial, "sE", null));
+      assert.deepEqual([(await de()).ativa, (await de()).assinatura], [true, "crescimento"]);
+      assert.match(await ultimo(), /estorno da assinatura antiga \(Essencial\): nada a mudar/);
+      await aviso("subscription_canceled", pedido("u5", PROD.essencial, "sE", null));
+      assert.match(await ultimo(), /assinatura antiga \(Essencial\) cancelada: nada a mudar/);
+      // A atual continua renovando normalmente.
+      await aviso("subscription_renewed", pedido("u6", PROD.crescimento, "sC", "2027-02-11T12:00:00+00:00", "2027-01-12T12:00:00+00:00"));
+      assert.equal((await de()).validade.slice(0, 10), "2027-02-18");
+      // O estorno da atual continua suspendendo.
+      await aviso("chargeback", pedido("u6", PROD.crescimento, "sC", null));
+      assert.equal((await de()).ativa, false);
+    } finally {
+      delete process.env.CAKTO_WEBHOOK_SECRET;
+    }
+  });
+
   test("planos: a franquia do mês, o plano pelo admin, os extras e o custo da IA", async () => {
     const A = await import("../assinatura.js");
     const lista = async () => (await chama("d", "GET", "/api/admin/licencas")).corpo;
