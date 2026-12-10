@@ -825,6 +825,12 @@ comBanco("API", () => {
       assert.equal((await chama("dl", "PUT", "/api/admin/lancamento", {})).status, 402); // fora do download: barrado antes de chegar ao admin
       const eu = (await chama("dl", "GET", "/api/eu")).corpo;
       assert.equal(eu.so_claude, true);
+      // As aulas: "em breve" sem link; com o link na Administração, o botão aparece para todos.
+      assert.equal(eu.aulas, null);
+      assert.equal((await chama("d", "PUT", "/api/admin/lancamento", { aulas: { url: "aulas.exemplo.com" } })).status, 400);
+      await chama("d", "PUT", "/api/admin/lancamento", { aulas: { url: "https://aulas.exemplo.com/rebanho" } });
+      assert.equal((await chama("dl", "GET", "/api/eu")).corpo.aulas, "https://aulas.exemplo.com/rebanho");
+      assert.equal((await chama("d", "GET", "/api/eu")).corpo.aulas, "https://aulas.exemplo.com/rebanho");
       assert.deepEqual([eu.ponte.preco, eu.ponte.url, eu.ponte.cheio], ["37,90", "https://www.asaas.com/c/lnk_ponte/", 97]);
       const bloq = await chama("dl", "POST", "/api/agentes/aurora-rotina/conversar", { texto: "oi" });
       assert.equal(bloq.status, 402);
