@@ -915,7 +915,7 @@ comBanco("API", () => {
         ["247", 247, "https://www.asaas.com/c/lnk_cre", "24,90", "https://www.asaas.com/c/lnk_pac2"]);
       assert.equal(c2.assinar.essencial, "https://www.asaas.com/c/lnk_ess"); // sem link aqui, vale o SITE_LINK_ESSENCIAL
       await chama("d", "PUT", "/api/admin/lancamento", { modo: "desligado", normal: { url: "" }, lancamento: { url: "" }, ponte: { url: "" },
-        planos: { crescimento: { url: "", preco: "197" } }, pacote: { url: "", preco: "19" } });
+        planos: { crescimento: { url: "", preco: "197" } }, pacote: { url: "", preco: "39" } });
     } finally {
       for (const k of ["ASAAS_WEBHOOK_TOKEN", "ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_PLANOS", "SITE_LINK_ESSENCIAL", "RESEND_API_KEY", "RESEND_API_URL", "EMAIL_DE"]) delete process.env[k];
       fake.close();

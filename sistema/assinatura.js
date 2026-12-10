@@ -23,7 +23,7 @@ export const MENSAIS = Object.fromEntries(Object.entries(PLANOS).filter(([, p]) 
 const SEM_PLANO = { nome: "Sem plano", preco: 0, conversas: 50, refazer: 5 };
 
 export const mensagensPorConversa = () => num("MENSAGENS_POR_CONVERSA", 10);
-export const PACOTE_CONVERSAS = { conversas: 10, preco: "19" };
+export const PACOTE_CONVERSAS = { conversas: 10, preco: "39" };
 // O link de pagamento do pacote, para o botão do cliente: o de Administração → Vendas, ou o PACOTE_URL antigo.
 export const urlDoPacote = () => lancamento().pacote.url || env("PACOTE_URL");
 // Quanto vale o dólar na conta do custo da IA, e o preço do modelo por milhão de tokens.
@@ -74,7 +74,7 @@ function aplica(v = {}) {
     aulas: { url: url(v.aulas?.url) },
     // As assinaturas mensais e o pacote de +10 conversas: o link de pagamento e o preço que o cliente vê.
     planos: Object.fromEntries(Object.keys(PRECO_PADRAO).map((k) => [k, { url: url(v.planos?.[k]?.url), preco: precoTxt(v.planos?.[k]?.preco, PRECO_PADRAO[k]) }])),
-    pacote: { url: url(v.pacote?.url), preco: precoTxt(v.pacote?.preco, "19") },
+    pacote: { url: url(v.pacote?.url), preco: precoTxt(v.pacote?.preco, "39") },
   };
   // O preço que o portal mostra (e usa na conta do custo da IA) é o daqui.
   for (const [k, p] of Object.entries(lanc.planos)) Object.assign(PLANOS[k], { preco_txt: p.preco, preco: Number(p.preco.replace(",", ".")) || 0 });
