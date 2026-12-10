@@ -14,8 +14,12 @@ import {
   carregaTudo, CEREBRO_BLOCOS, CAMPOS, MINIMO, NAO_SEI, cerebroMd, pendentes, etapas, variavel, MATERIAIS, PACOTE, VERSAO,
 } from "./conteudo.js";
 import { iaLigada, responde, MODELO } from "./ia.js";
-import { franquia, acabou, registraUso, mensagensPorConversa, somaExtras, custoDoMes, planoDe, planoValido, PLANOS, PACOTE_CONVERSAS, planosDosLinks, linkDoPacote } from "./assinatura.js";
 import {
+  franquia, acabou, registraUso, mensagensPorConversa, somaExtras, custoDoMes, planoDe, planoValido, planoEfetivo, PLANOS, MENSAIS, PACOTE_CONVERSAS,
+  planosDosLinks, linkDoPacote, soNoClaude, ponteDe, linkDaPonte, PONTE_PLANO, urlDoPlano, carregaLancamento, salvaLancamento, lancamento, idDoLink, modoAtual, planosComPreco, MODOS, linksDoDownload,
+} from "./assinatura.js";
+import {
+  molduraEmail, emailP, emailBotao, emailDestaque,
   asaasLigado, emailLigado, asaas, enviaEmail, emailDoCodigo, validadeDoPagamento, linksDoRebanho, RECEBIDO, ESTORNO, ESTORNO_DESFEITO,
 } from "./vendas.js";
 import { timingSafeEqual } from "node:crypto";
@@ -77,6 +81,22 @@ app.use((req, res, next) => {
 
 const assincrono = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 app.use(assincrono(sessao));
+// O lançamento (links e preços do download e do 1º mês) vem do banco: lido uma vez, e de novo quando o admin salva.
+app.use(assincrono(async (_req, _res, next) => { await carregaLancamento(); next(); }));
+
+// Só no Claude (o plano do download): o portal serve o download, a instalação, Minha empresa, os Materiais,
+// a Loja e a assinatura. O resto (Começar, plano, rodada, conversas) usa a IA do portal e é dos planos mensais.
+const SO_CLAUDE_LIBERA = [
+  ["GET", /^\/api\/(eu|conta|loja|estante|rebanho|motor|cerebro)$/], ["POST", /^\/api\/(sair|loja\/lista)$/], ["PUT", /^\/api\/cerebro$/],
+  ["GET", /^\/api\/agentes\/[a-z-]+(\/conversas)?$/], ["POST", /^\/api\/agentes\/[a-z-]+\/etapas\/[a-z0-9-]+$/],
+];
+const SO_CLAUDE_AVISO = "Isso é dos planos mensais: aqui no portal, o Shepherd e as ovelhas trabalham por você, sem instalar nada. O seu download continua no seu Claude, para sempre. Veja em Minha assinatura.";
+app.use("/api", (req, res, next) => {
+  if (!soNoClaude(req.licenca)) return next();
+  const caminho = "/api" + req.path.replace(/\/$/, "");
+  if (SO_CLAUDE_LIBERA.some(([m, r]) => m === req.method && r.test(caminho))) return next();
+  res.status(402).json({ erro: SO_CLAUDE_AVISO, so_claude: true, ponte: ponteDe(req.licenca) });
+});
 
 const cookieSessao = (res, token, maxAge) =>
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: PRODUCAO, maxAge, path: "/" });
@@ -102,12 +122,12 @@ app.post("/api/entrar", assincrono(async (req, res) => {
   const email = normalizaEmail(req.body?.email);
   const chave = `entrar:${req.ip}:${email}`;
   if (limita(chave)) return res.status(429).json({ erro: "Muitas tentativas. Espere 15 minutos e tente de novo." });
-  const { rows } = await q("SELECT id, senha_hash, ativa, validade FROM licencas WHERE email = $1", [email]);
+  const { rows } = await q("SELECT id, senha_hash, ativa, validade, vitalicio FROM licencas WHERE email = $1", [email]);
   const l = rows[0];
   const ok = l && (await confereSenha(String(req.body?.senha || ""), l.senha_hash));
   if (!ok) return res.status(401).json({ erro: l && !l.senha_hash ? "Esta licença ainda não foi ativada. Clique em “Primeiro acesso”." : "E-mail ou senha não conferem." });
   if (!l.ativa) return res.status(403).json({ erro: "Esta licença está suspensa. Fale com o suporte." });
-  if (l.validade && new Date(l.validade) < new Date(new Date().toDateString())) return res.status(403).json({ erro: "Esta licença venceu. Fale com o suporte para renovar." });
+  if (!l.vitalicio && l.validade && new Date(l.validade) < new Date(new Date().toDateString())) return res.status(403).json({ erro: "Esta licença venceu. Fale com o suporte para renovar." });
   zeraLimite(chave);
   const s = await criaSessao(l.id);
   cookieSessao(res, s.token, s.maxAge);
@@ -144,7 +164,7 @@ app.post("/api/esqueci", assincrono(async (req, res) => {
   const resposta = { ok: true, mensagem: "Se este e-mail tiver uma licença, o código chega em alguns minutos. Olhe também a caixa de spam." };
   if (limita(`esqueci:${email}`, 3, 60 * 60e3)) return res.json(resposta);
   const { rows } = await q(`SELECT id, email, nome, senha_hash IS NOT NULL AS ativada FROM licencas
-    WHERE email = $1 AND ativa AND (validade IS NULL OR validade >= current_date)`, [email]);
+    WHERE email = $1 AND ativa AND (vitalicio OR validade IS NULL OR validade >= current_date)`, [email]);
   if (rows[0]) {
     const codigo = novoCodigo();
     await q("UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3",
@@ -164,7 +184,8 @@ app.post("/api/sair", assincrono(async (req, res) => {
 app.get("/api/eu", (req, res) => {
   if (!req.licenca) return res.status(401).json({ erro: "Sem sessão." });
   const { email, nome, empresa, admin } = req.licenca;
-  res.json({ email, nome, empresa, admin, ia: iaLigada(), versao: VERSAO, suporte: process.env.SUPORTE || "" });
+  res.json({ email, nome, empresa, admin, ia: iaLigada(), versao: VERSAO, suporte: process.env.SUPORTE || "",
+    so_claude: soNoClaude(req.licenca), ponte: ponteDe(req.licenca) });
 });
 
 // A assinatura do próprio cliente: o plano, o uso do mês e para onde ir para mudar ou comprar mais.
@@ -173,7 +194,10 @@ app.get("/api/conta", exige, assincrono(async (req, res) => {
   const l = req.licenca, f = await franquia(l), p = l.plano && PLANOS[l.plano];
   res.json({
     email: l.email, nome: l.nome, empresa: l.empresa, validade: l.validade, admin: l.admin,
-    plano: p ? { slug: l.plano, ...p } : null, franquia: f, planos: PLANOS,
+    plano: p ? { slug: l.plano, ...planosComPreco()[l.plano] } : null, franquia: f, planos: MENSAIS,
+    // O download: comprado uma vez, fica mesmo quando a assinatura acaba. A ponte: o 1º mês do Essencial com desconto.
+    vitalicio: !!l.vitalicio, so_claude: soNoClaude(l), ponte: ponteDe(l),
+    assinar: Object.fromEntries(Object.keys(MENSAIS).map((k) => [k, urlDoPlano(k) || null])),
     contato: (process.env.SITE_CONTATO || process.env.SUPORTE || "").trim() || null,
   });
 }));
@@ -205,14 +229,14 @@ async function leCerebro(licenca) {
 
 // Liberado = a ovelha está ativa no time (o Motor decide quem entra, uma de cada vez).
 // Quem já tinha começado a instalar pela jornada antiga mantém o acesso àquele agente.
-function jornada(p, dados, ativas) {
+function jornada(p, dados, ativas, todas = false) {
   const minimo = MINIMO.map((id) => ({ id, rotulo: CAMPOS.find((c) => c.id === id).rotulo, feito: !!String(dados?.[id] || "").trim() && String(dados[id]).trim() !== NAO_SEI }));
   const empresaOk = minimo.every((m) => m.feito);
   const lib = {};
   C.agentes.forEach((a, i) => {
     const antes = i ? C.agentes[i - 1] : null;
     lib[a.slug] = {
-      liberado: ativas.has(a.slug) || p[a.slug].n > 0, passo: i + 2,
+      liberado: todas || ativas.has(a.slug) || p[a.slug].n > 0, passo: i + 2,
       depende: antes
         ? { slug: antes.slug, nome: antes.nome, falta: p[antes.slug].total - p[antes.slug].n }
         : { slug: "minha-empresa", nome: "Minha empresa", falta: minimo.filter((m) => !m.feito).length },
@@ -223,6 +247,7 @@ function jornada(p, dados, ativas) {
 const ativasDe = async (licencaId) =>
   new Set((await q("SELECT agente FROM ativacoes WHERE licenca_id = $1", [licencaId])).rows.map((r) => r.agente));
 async function liberado(licenca, slug) {
+  if (soNoClaude(licenca)) return true; // o download é dos oito de uma vez
   if (await ovelhaAtiva(licenca.id, slug)) return true;
   const p = await progresso(licenca.id);
   return p[slug]?.n > 0;
@@ -282,7 +307,7 @@ app.get("/api/rebanho", exige, assincrono(async (req, res) => {
   const p = await progresso(req.licenca.id);
   const cer = await leCerebro(req.licenca);
   const instalados = C.agentes.filter((a) => p[a.slug].status === "Instalado").length;
-  const j = jornada(p, cer.dados, await ativasDe(req.licenca.id));
+  const j = jornada(p, cer.dados, await ativasDe(req.licenca.id), soNoClaude(req.licenca));
   const proximo = j.empresa.ok ? C.agentes.find((a) => p[a.slug].status !== "Instalado") : { slug: "minha-empresa" };
   const { rows: [u] } = await q(
     `SELECT GREATEST((SELECT max(feito_em) FROM etapas WHERE licenca_id = $1),
@@ -303,7 +328,7 @@ app.get("/api/agentes/:slug", exige, assincrono(async (req, res) => {
   const i = C.agentes.indexOf(a);
   const proximo = C.agentes.slice(i + 1).find((x) => p[x.slug].status !== "Instalado") || C.agentes[i + 1] || null;
   const core = cerebroMd(cer.dados, cer.versao);
-  const j = jornada(p, cer.dados, await ativasDe(req.licenca.id));
+  const j = jornada(p, cer.dados, await ativasDe(req.licenca.id), soNoClaude(req.licenca));
   res.json({
     ...resumo(a, p, j), empresa: j.empresa,
     titulo: a.titulo, use_quando: a.use_quando, chame_quando: a.chame_quando, versao: a.versao,
@@ -486,8 +511,27 @@ app.post("/api/agentes/:slug/conversar", exige, assincrono(async (req, res) => {
 // Os textos dos e-mails seguem esses prazos (ver mandaCodigo).
 const VALIDADE_CODIGO = "14 days";
 const VALIDADE_TROCA = "24 hours";
+// A venda do download: os links e preços (normal e lançamento) e o modo, que só muda pelo botão.
+app.get("/api/admin/lancamento", exige, exigeAdmin, (_req, res) => res.json({ ...lancamento(), modo_atual: modoAtual() }));
+app.put("/api/admin/lancamento", exige, exigeAdmin, assincrono(async (req, res) => {
+  const b = req.body || {}, antes = lancamento();
+  const n = { ...antes.normal, ...(b.normal || {}) }, l = { ...antes.lancamento, ...(b.lancamento || {}) }, pt = { ...antes.ponte, ...(b.ponte || {}) };
+  const modo = b.modo === undefined ? antes.modo : b.modo;
+  if (!MODOS.includes(modo)) return res.status(400).json({ erro: "Modo inválido." });
+  const urls = [n.url, l.url, pt.url].map((u) => String(u || "").trim());
+  if (urls.some((u) => u && !/^https:\/\/\S+$/i.test(u))) return res.status(400).json({ erro: "Cole o endereço completo do link de pagamento do Asaas (começa com https://)." });
+  const ids = urls.filter(Boolean).map(idDoLink);
+  if (new Set(ids).size !== ids.length) return res.status(400).json({ erro: "Cada link precisa ser um link diferente no Asaas." });
+  if (modo === "normal" && !urls[0]) return res.status(400).json({ erro: "Para ativar o normal, cole o link do download pelo preço normal." });
+  if (modo === "lancamento" && !urls[1]) return res.status(400).json({ erro: "Para ativar o lançamento, cole o link do download de lançamento." });
+  const ativado_em = modo !== antes.modo ? new Date().toISOString() : antes.ativado_em;
+  await salvaLancamento({ modo, ativado_em, normal: n, lancamento: l, ponte: pt });
+  res.json({ ...lancamento(), modo_atual: modoAtual() });
+}));
+
 app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) => {
-  const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa, l.ativa, l.validade, l.plano AS assinatura, l.criado_em, l.ultimo_acesso, (l.asaas_cliente IS NOT NULL) AS asaas,
+  const { rows } = await q(`SELECT l.id, l.email, l.nome, l.empresa, l.ativa, l.validade, l.plano AS assinatura, l.vitalicio, l.ponte_em,
+      (l.validade IS NOT NULL AND l.validade < current_date) AS vencida, l.criado_em, l.ultimo_acesso, (l.asaas_cliente IS NOT NULL) AS asaas,
       (l.senha_hash IS NOT NULL) AS ativada, (l.codigo_hash IS NOT NULL AND l.codigo_expira > now()) AS codigo_pendente,
       (SELECT count(*)::int FROM etapas e WHERE e.licenca_id = l.id) AS etapas,
       (SELECT feito_em FROM marco_zero m WHERE m.licenca_id = l.id) AS comecar_em,
@@ -501,15 +545,16 @@ app.get("/api/admin/licencas", exige, exigeAdmin, assincrono(async (_req, res) =
     // Parado na troca de ovelha: a conversa com o Shepherd está pendente há uma semana ou mais.
     const pg = l.ativa && l.plano === "aprovado" ? await passagemDevida(l.id) : null;
     if (pg && pg.dias >= 7 && !l.jornada.parado) l.jornada.parado = `Parado na troca para a ${C.agentes.find((a) => a.slug === pg.proxima)?.nome} há ${pg.dias} dias`;
-    l.franquia = await franquia({ id: l.id, plano: l.assinatura, admin: false });
+    l.plano_efetivo = planoEfetivo({ plano: l.assinatura, vitalicio: l.vitalicio, vencida: l.vencida });
+    l.franquia = await franquia({ id: l.id, plano: l.plano_efetivo, admin: false });
     l.custo_mes = await custoDoMes(l.id);
-    const preco = planoDe({ plano: l.assinatura }).preco;
+    const preco = planoDe({ plano: l.plano_efetivo }).preco;
     l.custo_pct = preco ? Math.round((l.custo_mes / preco) * 100) : null;
   }
   const { rows: eventos } = await q(`SELECT e.evento, e.resultado, e.criado_em, l.email FROM asaas_eventos e
     LEFT JOIN licencas l ON l.id = e.licenca_id ORDER BY e.criado_em DESC LIMIT 15`);
   res.json({ licencas: rows, funil: funil(rows.filter((l) => l.ativa && !ehAdmin(l.email)).map((l) => l.jornada)), total_etapas: C.agentes.reduce((s, a) => s + etapas(a).length, 0),
-    vendas: { asaas: asaasLigado(), email: emailLigado(), eventos }, planos: PLANOS, pacote: PACOTE_CONVERSAS });
+    vendas: { asaas: asaasLigado(), email: emailLigado(), eventos }, planos: planosComPreco(), pacote: PACOTE_CONVERSAS });
 }));
 
 export async function criaLicenca({ email, nome = "", empresa = "", validade = null, plano = null }) {
@@ -522,7 +567,7 @@ export async function criaLicenca({ email, nome = "", empresa = "", validade = n
        validade = COALESCE($4, licencas.validade), codigo_hash = $5, codigo_expira = now() + $6::interval, ativa = TRUE
      RETURNING id, email`,
     [email, String(nome).slice(0, 120), String(empresa).slice(0, 120), validade || null, sha(normalizaCodigo(codigo)), VALIDADE_CODIGO]);
-  if (plano && planoValido(plano)) await q("UPDATE licencas SET plano = $1 WHERE id = $2", [plano, rows[0].id]);
+  if (plano && planoValido(plano)) await q("UPDATE licencas SET plano = $1, vitalicio = vitalicio OR $1 = 'claude' WHERE id = $2", [plano, rows[0].id]);
   return { ...rows[0], codigo };
 }
 
@@ -555,7 +600,8 @@ app.patch("/api/admin/licencas/:id", exige, exigeAdmin, assincrono(async (req, r
   if ("validade" in (req.body || {})) await q("UPDATE licencas SET validade=$1 WHERE id=$2", [req.body.validade || null, id]);
   if ("plano" in (req.body || {})) {
     if (!planoValido(req.body.plano)) return res.status(400).json({ erro: "Plano inválido." });
-    await q("UPDATE licencas SET plano=$1 WHERE id=$2", [req.body.plano || null, id]);
+    // Dar o download à mão também o torna para sempre.
+    await q("UPDATE licencas SET plano=$1, vitalicio = vitalicio OR $1 = 'claude' WHERE id=$2", [req.body.plano || null, id]);
   }
   res.json({ ok: true });
 }));
@@ -584,20 +630,24 @@ async function registraEvento(ev, resultado, licencaId = null) {
 
 // Cria a licença da venda ou renova a que já existe (mesmo e-mail).
 // Devolve o código quando o cliente ainda precisa ativar.
-export async function liberaPelaVenda({ email, nome = "", empresa = "", cliente, assinatura = null, validade = null }) {
+// vitalicio: a venda é o download (plano No seu Claude), que vale para sempre e não mexe no prazo de uma assinatura.
+export async function liberaPelaVenda({ email, nome = "", empresa = "", cliente, assinatura = null, validade = null, vitalicio = false }) {
   nome = String(nome || "").slice(0, 120);
   empresa = String(empresa || "").slice(0, 120);
-  const { rows: [antes] } = await q("SELECT id, validade::text AS validade, senha_hash IS NOT NULL AS ativada FROM licencas WHERE email = $1", [email]);
+  const { rows: [antes] } = await q("SELECT id, validade::text AS validade, vitalicio, senha_hash IS NOT NULL AS ativada FROM licencas WHERE email = $1", [email]);
   if (!antes) {
-    const l = await criaLicenca({ email, nome, empresa, validade });
-    await q("UPDATE licencas SET asaas_cliente=$1, asaas_assinatura=$2 WHERE id=$3", [cliente, assinatura, l.id]);
+    const l = await criaLicenca({ email, nome, empresa, validade: vitalicio ? null : validade });
+    await q("UPDATE licencas SET asaas_cliente=$1, asaas_assinatura=$2, vitalicio=$3 WHERE id=$4", [cliente, assinatura, vitalicio, l.id]);
     return { ...l, nome, nova: true };
   }
-  // Sem validade é acesso para sempre: uma venda nunca encurta o prazo.
-  const nova = antes.validade === null || validade === null ? null : (validade > antes.validade ? validade : antes.validade);
+  // Sem validade é acesso para sempre: uma venda nunca encurta o prazo. Na licença do download, a validade é só
+  // a da assinatura (o download já é para sempre): uma assinatura nova põe o prazo dela.
+  const nova = vitalicio ? antes.validade
+    : antes.vitalicio ? (validade === null ? null : antes.validade && antes.validade > validade ? antes.validade : validade)
+    : antes.validade === null || validade === null ? null : (validade > antes.validade ? validade : antes.validade);
   const { rows: [l] } = await q(`UPDATE licencas SET ativa=TRUE, validade=$1, asaas_cliente=$2, asaas_assinatura=COALESCE($3, asaas_assinatura),
-      nome=COALESCE(NULLIF(nome,''), $4), empresa=COALESCE(NULLIF(empresa,''), $5) WHERE id=$6 RETURNING id, email, nome`,
-    [nova, cliente, assinatura, nome, empresa, antes.id]);
+      nome=COALESCE(NULLIF(nome,''), $4), empresa=COALESCE(NULLIF(empresa,''), $5), vitalicio = vitalicio OR $7 WHERE id=$6 RETURNING id, email, nome`,
+    [nova, cliente, assinatura, nome, empresa, antes.id, vitalicio]);
   if (antes.ativada) return { ...l, nova: false };
   const codigo = novoCodigo();
   await q("UPDATE licencas SET codigo_hash=$1, codigo_expira=now() + $2::interval WHERE id=$3", [sha(normalizaCodigo(codigo)), VALIDADE_CODIGO, l.id]);
@@ -631,7 +681,23 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
       await registraEvento(ev, `+${PACOTE_CONVERSAS.conversas} conversas neste mês`, l.id);
       return res.json({ ok: true });
     }
+    // A ponte: o 1º mês do Essencial com desconto, para quem tem o download. Um mês a partir do pagamento, uma vez.
+    // Quando o mês acaba, a licença volta sozinha para o No seu Claude (planoEfetivo); para seguir, o cliente assina.
+    if (linkDaPonte() && p.paymentLink === linkDaPonte()) {
+      let { rows: [l] } = await q("SELECT id FROM licencas WHERE asaas_cliente = $1 ORDER BY id DESC LIMIT 1", [p.customer]);
+      if (!l) {
+        const cli = await asaas(`/customers/${encodeURIComponent(p.customer)}`);
+        ({ rows: [l] } = await q("SELECT id FROM licencas WHERE email = $1", [normalizaEmail(cli.email)]));
+      }
+      if (!l) { await registraEvento(ev, "1º mês pago, mas não achei a licença deste cliente: ponha o plano à mão em Licenças"); return res.json({ ok: true }); }
+      const { rows: [r] } = await q(`UPDATE licencas SET plano = $1, ponte_em = now(), vitalicio = TRUE,
+          validade = GREATEST(COALESCE(validade, current_date), ($2::date + interval '1 month')::date) WHERE id = $3 RETURNING validade::text AS validade`,
+        [PONTE_PLANO, p.paymentDate || p.dueDate || new Date().toISOString().slice(0, 10), l.id]);
+      await registraEvento(ev, `1º mês do ${PLANOS[PONTE_PLANO].nome} até ${r.validade.split("-").reverse().join("/")}`, l.id);
+      return res.json({ ok: true });
+    }
     const planoDoLink = planosDosLinks()[p.paymentLink] || null;
+    const download = planoDoLink === "claude";
     const links = [...linksDoRebanho(), ...Object.keys(planosDosLinks())];
     const renovacao = p.subscription && (await q("SELECT 1 FROM licencas WHERE asaas_assinatura = $1", [p.subscription])).rows[0];
     if (links.length && !links.includes(p.paymentLink) && !renovacao) {
@@ -647,15 +713,36 @@ app.post("/api/asaas/webhook", assincrono(async (req, res) => {
     const assinatura = p.subscription ? await asaas(`/subscriptions/${encodeURIComponent(p.subscription)}`) : null;
     const v = validadeDoPagamento(p, assinatura);
     const validade = v ? (await q("SELECT ($1::date + $2::interval + $3::interval)::date::text AS d", [v.base, v.mais, v.tolerancia])).rows[0].d : null;
-    const l = await liberaPelaVenda({ email, nome: cliente.name, empresa: cliente.company, cliente: p.customer, assinatura: p.subscription || null, validade });
-    if (planoDoLink) await q("UPDATE licencas SET plano = $1 WHERE id = $2", [planoDoLink, l.id]);
+    const l = await liberaPelaVenda({ email, nome: cliente.name, empresa: cliente.company, cliente: p.customer, assinatura: p.subscription || null, validade, vitalicio: download });
+    // O download não troca o plano de quem já assina: só vale quando a assinatura acabar (planoEfetivo).
+    if (download) await q("UPDATE licencas SET plano = 'claude' WHERE id = $1 AND (plano IS NULL OR (validade IS NOT NULL AND validade < current_date))", [l.id]);
+    else if (planoDoLink) await q("UPDATE licencas SET plano = $1 WHERE id = $2", [planoDoLink, l.id]);
     const envio = l.codigo ? await mandaCodigo(l, l.codigo, portalDe(req), "compra") : "acesso renovado";
-    await registraEvento(ev, `${l.nova ? "licença criada" : "licença atualizada"}${planoDoLink ? ` no plano ${PLANOS[planoDoLink].nome}` : ""}${validade ? " até " + validade.split("-").reverse().join("/") : ""}; ${envio}`, l.id);
+    await registraEvento(ev, `${l.nova ? "licença criada" : "licença atualizada"}${planoDoLink ? ` no plano ${PLANOS[planoDoLink].nome}` : ""}${validade && !download ? " até " + validade.split("-").reverse().join("/") : ""}${download ? ", para sempre" : ""}; ${envio}`, l.id);
     return res.json({ ok: true });
   }
 
   if (ESTORNO.includes(ev.event) || ESTORNO_DESFEITO.includes(ev.event)) {
     const ativa = ESTORNO_DESFEITO.includes(ev.event);
+    // O estorno do 1º mês tira só o mês: a licença volta para o No seu Claude, e o download continua.
+    if (linkDaPonte() && p.paymentLink === linkDaPonte()) {
+      const { rows } = ativa
+        ? await q(`UPDATE licencas SET plano = $1, validade = GREATEST(COALESCE(validade, current_date), (ponte_em::date + interval '1 month')::date)
+            WHERE asaas_cliente = $2 AND ponte_em IS NOT NULL RETURNING id`, [PONTE_PLANO, p.customer])
+        : await q(`UPDATE licencas SET plano = 'claude', validade = NULL
+            WHERE asaas_cliente = $1 AND vitalicio AND ponte_em IS NOT NULL AND plano = $2 AND (validade IS NULL OR validade <= (ponte_em::date + interval '1 month')::date) RETURNING id`, [p.customer, PONTE_PLANO]);
+      await registraEvento(ev, rows[0] ? (ativa ? "1º mês devolvido ao cliente" : "1º mês estornado: a licença voltou para o No seu Claude, com o download") : "estorno do 1º mês: nada a mudar (já assina, ou a licença não foi achada)", rows[0]?.id);
+      return res.json({ ok: true });
+    }
+    // O estorno do download: quem também assina continua com a assinatura e perde só o "para sempre".
+    if (linksDoDownload().includes(p.paymentLink)) {
+      const { rows } = await q(`UPDATE licencas SET vitalicio = $1, ativa = CASE WHEN $1 THEN TRUE
+          WHEN plano IS NULL OR plano = 'claude' OR (validade IS NOT NULL AND validade < current_date) THEN FALSE ELSE ativa END
+        WHERE asaas_cliente = $2 RETURNING id, ativa`, [ativa, p.customer]);
+      for (const l of rows) if (!l.ativa) await q("DELETE FROM sessoes WHERE licenca_id = $1", [l.id]);
+      await registraEvento(ev, rows[0] ? (ativa ? "download devolvido ao cliente" : rows[0].ativa ? "download estornado: a assinatura continua, sem o download para sempre" : "download estornado: licença suspensa") : "nenhuma licença deste cliente", rows[0]?.id);
+      return res.json({ ok: true });
+    }
     const { rows } = await q("UPDATE licencas SET ativa = $1 WHERE asaas_cliente = $2 RETURNING id", [ativa, p.customer]);
     if (!ativa) for (const l of rows) await q("DELETE FROM sessoes WHERE licenca_id = $1", [l.id]);
     await registraEvento(ev, rows[0] ? (ativa ? "licença reativada" : "licença suspensa") : "nenhuma licença deste cliente", rows[0]?.id);
@@ -692,6 +779,41 @@ export { app };
 // rodar o script nesse banco: com CODIGO_ADMIN nos Segredos, cada e-mail de
 // ADMIN_EMAILS que ainda não criou senha ganha esse código para ativar em /ativar.
 // Depois que a senha é criada, o código deixa de valer e pode sair dos Segredos.
+// O 1º mês do Essencial (a ponte) acaba em até 3 dias: um e-mail, uma vez, com o botão de assinar.
+// Só para quem ainda está no mês da ponte (uma assinatura já teria empurrado a validade para depois dele).
+export async function avisaFimDaPonte(portal = "") {
+  if (!emailLigado()) return 0;
+  await carregaLancamento();
+  const { rows } = await q(`SELECT id, email, nome, validade::text AS validade FROM licencas
+    WHERE ativa AND vitalicio AND ponte_em IS NOT NULL AND aviso_ponte_em IS NULL AND plano = $1
+      AND validade BETWEEN current_date AND current_date + 3 AND validade <= (ponte_em::date + interval '1 month')::date`, [PONTE_PLANO]);
+  const essencial = PLANOS[PONTE_PLANO];
+  let n = 0;
+  for (const l of rows) {
+    const { rows: ok } = await q("UPDATE licencas SET aviso_ponte_em = now() WHERE id = $1 AND aviso_ponte_em IS NULL RETURNING 1", [l.id]);
+    if (!ok[0]) continue;
+    const nome = (l.nome || "").split(" ")[0] || "tudo bem";
+    const dia = l.validade.split("-").reverse().slice(0, 2).join("/");
+    const link = urlDoPlano(PONTE_PLANO) || (portal ? `${portal}/conta` : "");
+    const assunto = `Seu 1º mês do ${essencial.nome} acaba em ${dia}`;
+    const frase = `O seu 1º mês do ${essencial.nome} acaba em ${dia}. Para o Shepherd e as ovelhas continuarem trabalhando por você no portal (o plano, a rodada da semana e as conversas), assine o ${essencial.nome} por R$ ${essencial.preco}/mês.`;
+    const fica = "Se preferir não assinar, tudo bem: a conta volta para o plano No seu Claude, e o download continua seu, para sempre.";
+    try {
+      await enviaEmail({
+        para: l.email, assunto,
+        texto: `Oi, ${nome}!\n\n${frase}${link ? `\n\nAssinar o ${essencial.nome}: ${link}` : ""}\n\n${fica}\n\nRebanho do Shepherd`,
+        html: molduraEmail({ portal, previa: frase, titulo: assunto,
+          corpo: emailP(`Oi, ${esc(nome)}!`) + emailP(esc(frase)) + (link ? emailBotao(`Assinar o ${essencial.nome}`, link) : "") + emailDestaque(esc(fica)) }),
+      });
+      n++;
+    } catch (e) {
+      console.error("aviso da ponte:", e.message);
+      await q("UPDATE licencas SET aviso_ponte_em = NULL WHERE id = $1", [l.id]); // tenta de novo na próxima volta
+    }
+  }
+  return n;
+}
+
 export async function primeiroAcessoAdmin() {
   const codigo = normalizaCodigo(process.env.CODIGO_ADMIN);
   if (!codigo) return [];
@@ -728,5 +850,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const portal = (process.env.PORTAL_URL || "").trim().replace(/\/$/, "");
   if (portal) setInterval(() => mandaLembretes(portal).catch((e) => console.error("lembretes:", e.message)), 15 * 60e3).unref();
   else console.warn("Sem PORTAL_URL nos Segredos: os lembretes da rodada por e-mail ficam desligados.");
+  // O aviso do fim do 1º mês do Essencial: confere a cada hora (o botão leva ao link de assinatura).
+  setInterval(() => avisaFimDaPonte(portal).catch((e) => console.error("aviso da ponte:", e.message)), 60 * 60e3).unref();
   process.on("SIGTERM", () => pool.end().then(() => process.exit(0)));
 }

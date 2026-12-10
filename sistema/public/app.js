@@ -103,6 +103,12 @@ async function rota() {
   if (publicas.includes(p)) return telaLogin(p);
   document.body.classList.remove("travado");
   try {
+    // Só no Claude (o download): a casa é Seus agentes; o que usa a IA do portal mostra o caminho para a assinatura.
+    if (estado.eu.so_claude) {
+      const ov = p.match(/^\/time\/([a-z-]+)$/);
+      if (ov) return ir(`/agentes/${ov[1]}`, true);
+      if (["/", "/painel", "/comecar", "/rodada", "/plano"].includes(p) || p.startsWith("/ciclos/")) return await telaRebanho();
+    }
     if (p === "/" || p === "/painel") return await telaPainel();
     if (p === "/rebanho") return await telaRebanho();
     // Com a IA ligada e o Começar por fazer, o Shepherd entrevista; "?formulario" abre o formulário.
@@ -303,6 +309,15 @@ const seloRodada = (m) => (!m.rodada ? "" : m.rodada.estado === "aberta" && m.ro
   : m.rodada.estado === "processando" ? `<span class="rd-selo">…</span>` : "");
 const corVars = (a) => `--cor:${a.cor};--tom:${a.tom}`;
 
+// O menu de quem tem só o download: os agentes no Claude, Minha empresa (o CEREBRO.md), os Materiais e a assinatura.
+const navSoClaude = (nav) => `<nav class="nav">
+    ${nav("/rebanho", I.claude, "Seus agentes no Claude", "rebanho")}
+    ${nav("/cerebro", I.cerebro, "Minha empresa", "cerebro")}
+    ${nav("/materiais", I.livro, "Materiais", "materiais")}
+    ${nav("/conta", I.cartao, "Minha assinatura", "conta", estado.eu.ponte ? `<span class="rd-selo">1º mês</span>` : "")}
+    ${nav("/loja", I.loja, "Loja", "loja")}
+  </nav>`;
+
 function casca(html, ativo = "") {
   const m = estado.motor;
   const eu = estado.eu;
@@ -311,7 +326,7 @@ function casca(html, ativo = "") {
   app.innerHTML = `<div class="casca ${estado.recolhida ? "recolhida" : ""}">
     <aside class="lateral">
       <a class="marca" href="/" data-ir><img src="/img/cloone-indigo.svg" alt=""><span><b>Rebanho</b><small>Método da Excelência · ${esc(eu.versao)}</small></span></a>
-      <nav class="nav">
+      ${eu.so_claude ? navSoClaude(nav) : `<nav class="nav">
         ${nav("/", I.painel, "Painel", "painel")}
         ${m?.marco.feito ? "" : nav("/comecar", I.rodada, "Começar", "comecar", `<span class="rd-selo">agora</span>`)}
         ${m && (m.ia || m.plano) ? nav("/plano", I.plano, "Plano da Excelência", "plano", m.marco.feito ? "" : SELO_ANTES_DO_COMECAR) : ""}
@@ -323,7 +338,7 @@ function casca(html, ativo = "") {
       </nav>
       ${m ? `<div class="nav-titulo" id="jor-titulo">${tituloTime(m)}</div><nav class="nav jor" id="jor">${timeNav(m, ativo)}</nav>
       <nav class="nav nav-loja-box"><a href="/loja" data-ir class="nav-loja ${ativo === "loja" ? "ativo" : ""}" title="Conheça mais produtos do No Ritmo da Excelência"><span class="ico">${I.loja}</span><span>Loja<small>No Ritmo da Excelência</small></span></a></nav>
-      <div class="nav-titulo">OPCIONAL</div><nav class="nav">${nav("/rebanho", I.claude, "Usar no seu Claude", "rebanho")}</nav>` : ""}
+      <div class="nav-titulo">OPCIONAL</div><nav class="nav">${nav("/rebanho", I.claude, "Usar no seu Claude", "rebanho")}</nav>` : ""}`}
     </aside>
     <div class="principal">
       <header class="topo">
@@ -433,8 +448,19 @@ const gradeAgentes = (lista) => `<div class="ag-grade">${lista.map((a) => `
     <div class="barra clara"><i style="width:${a.progresso.pct}%"></i></div></div>
   </a>`).join("")}</div>`;
 
+// A ponte: o 1º mês do Essencial com desconto, para quem tem o download (uma vez).
+const cartaoPonte = (pt) => `<div class="cartao ponte"><span class="kick">Para você, que tem o download · uma vez só</span>
+  <h3>O 1º mês do ${esc(pt.nome)} por R$ ${esc(pt.preco)}</h3>
+  <p>Aqui no portal, o Shepherd conduz o Começar, monta o Plano da Excelência com as sete ovelhas e faz a rodada da semana com você. Sem instalar nada. Depois do 1º mês, segue por R$ ${esc(String(pt.cheio))}/mês se quiser; se não, você volta para o seu Claude, e o download continua seu.</p>
+  <div class="acoes"><a class="btn" href="${esc(pt.url)}" target="_blank" rel="noopener">Quero o 1º mês por R$ ${esc(pt.preco)} ${I.seta}</a></div></div>`;
+
 async function telaRebanho() {
   const r = await carregaRebanho(true);
+  if (estado.eu.so_claude) return casca(`<section class="heroi"><div class="kick">No seu Claude · para sempre</div><h1>Os oito agentes<br><span>são seus.</span></h1>
+    <p>O Shepherd e as sete ovelhas trabalham no seu Claude. Instale cada um em 3 a 5 minutos, ou baixe tudo de uma vez. Antes, preencha Minha empresa: é o cérebro que os agentes leem.</p>
+    <div class="acoes"><a class="btn" href="/baixar/pacote">${I.baixar} Baixar tudo (.zip)</a><a class="btn sec" href="/baixar/guia?ver=1" target="_blank" rel="noopener">${I.olho} Guia de instalação</a><a class="btn fantasma" href="/cerebro" data-ir>Minha empresa ${I.seta}</a></div></section>
+    ${estado.eu.ponte ? cartaoPonte(estado.eu.ponte) : ""}
+    ${gradeAgentes(r.agentes)}`, "rebanho");
   casca(`<section class="heroi"><div class="kick">Opcional · usar no seu Claude</div><h1>As ovelhas também<br><span>no seu Claude.</span></h1>
     <p>Tudo funciona aqui no portal, sem instalar nada. Se você já usa o Claude no dia a dia e quiser conversar com as ovelhas por lá também, instale cada uma em 3 a 5 minutos. É opcional.</p></section>
     ${gradeAgentes(r.agentes)}`, "rebanho");
@@ -616,11 +642,22 @@ async function telaConta() {
   const volta = prox.toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
   const barra = (rot, usado, total, extra = "") => `<div class="ct-uso"><div class="ct-uso-t"><b>${rot}</b><span>${total === null ? "sem limite" : `${usado} de ${total}`}</span></div>
     ${total === null ? "" : `<div class="ct-barra${usado >= total ? " fim" : usado >= Math.ceil(total * 0.8) ? " quase" : ""}"><i style="width:${pct(usado, total)}%"></i></div>`}${extra}</div>`;
+  const preco = (p) => `R$ ${esc(p.preco_txt || String(p.preco))}`;
+  const assinar = (k) => c.assinar?.[k] && !c.admin && c.plano?.slug !== k ? `<a class="btn sec peq" href="${esc(c.assinar[k])}" target="_blank" rel="noopener">Assinar o ${esc(c.planos[k].nome)}</a>` : "";
+  if (c.so_claude) return casca(`<section class="heroi"><div class="kick">Minha assinatura</div><h1>Plano No seu Claude<br><span>seu, para sempre.</span></h1>
+    <p>Os oito agentes, o guia e os Materiais são seus, no seu Claude, sem mensalidade. Para o Shepherd e as ovelhas trabalharem aqui no portal (o Começar, o Plano da Excelência, a rodada da semana e as conversas), escolha um plano mensal.</p>
+    <div class="acoes"><a class="btn" href="/rebanho" data-ir>Seus agentes no Claude ${I.seta}</a></div></section>
+    ${c.ponte ? cartaoPonte(c.ponte) : ""}
+    <div class="cartao ct-cartao" style="margin-bottom:18px"><span class="kick">A sua licença</span>
+      <dl class="ct-dados"><dt>Plano</dt><dd>No seu Claude · pagamento único</dd><dt>E-mail</dt><dd>${esc(c.email)}</dd>${c.empresa ? `<dt>Empresa</dt><dd>${esc(c.empresa)}</dd>` : ""}<dt>Válida até</dt><dd>Para sempre</dd></dl></div>
+    <div class="titulo-sec"><div><span class="kick">Os planos mensais</span><h2>O Shepherd e as sete ovelhas aqui no portal</h2></div></div>
+    <div class="ct-planos">${Object.entries(c.planos).map(([k, p]) => `<div class="ct-pl"><b>${esc(p.nome)}</b><span class="ct-preco">${preco(p)}<small>/mês</small></span>
+      <ul><li>${I.check}${p.conversas} conversas por mês</li><li>${I.check}Plano remontado até ${p.refazer} vezes no mês</li>${k === "rede" ? `<li>${I.check}Implantação guiada e um encontro por mês com um especialista</li>` : ""}</ul>${assinar(k)}</div>`).join("")}</div>`, "conta");
   const mudar = c.admin ? `<a class="btn sec" href="/admin" data-ir>Abrir a Administração ${I.seta}</a>` : c.contato ? `<a class="btn sec" href="${esc(c.contato)}" target="_blank" rel="noopener">${c.plano ? "Mudar de plano" : "Escolher um plano"} ${I.seta}</a>` : "";
   const pacote = f.pacote?.url && f.limite !== null ? `<a class="btn" href="${esc(f.pacote.url)}" target="_blank" rel="noopener">Comprar +${f.pacote.conversas} conversas por R$ ${f.pacote.preco}</a>` : "";
   const planos = Object.entries(c.planos).map(([k, p]) => `<div class="ct-pl${c.plano?.slug === k ? " atual" : ""}">
-      ${c.plano?.slug === k ? '<span class="ct-selo">Seu plano</span>' : ""}<b>${esc(p.nome)}</b><span class="ct-preco">R$ ${p.preco}<small>/mês</small></span>
-      <ul><li>${I.check}${p.conversas} conversas por mês</li><li>${I.check}Plano remontado até ${p.refazer} vezes no mês</li>${k === "rede" ? `<li>${I.check}Implantação guiada e um encontro por mês com um especialista</li>` : ""}</ul></div>`).join("");
+      ${c.plano?.slug === k ? '<span class="ct-selo">Seu plano</span>' : ""}<b>${esc(p.nome)}</b><span class="ct-preco">${preco(p)}<small>/mês</small></span>
+      <ul><li>${I.check}${p.conversas} conversas por mês</li><li>${I.check}Plano remontado até ${p.refazer} vezes no mês</li>${k === "rede" ? `<li>${I.check}Implantação guiada e um encontro por mês com um especialista</li>` : ""}</ul>${assinar(k)}</div>`).join("");
   casca(`<section class="heroi"><div class="kick">Minha assinatura</div><h1>${c.plano ? `Plano ${esc(c.plano.nome)}` : c.admin ? "Conta de administração" : "Sem plano escolhido"}<br><span>${c.admin ? "sem limite de uso." : "e o uso deste mês."}</span></h1>
     <p>${c.admin ? "Como administrador, você não tem limite de conversas nem de remontagens. O plano e o uso de cada cliente estão na Administração." : `O Começar, a primeira montagem do plano e a rodada da semana não contam. As conversas e as remontagens voltam no dia ${volta}.`}</p></section>
     <div class="ct-grade">
@@ -630,9 +667,10 @@ async function telaConta() {
         <p class="ct-nota">Cada conversa vale até ${f.por_conversa} mensagens suas. Para conversar sem limite, use as ovelhas no seu Claude.</p>
         <div class="ct-acoes">${pacote}<a class="btn fantasma" href="/rebanho" data-ir>Usar no seu Claude ${I.seta}</a></div></div>
       <div class="cartao ct-cartao"><span class="kick">A sua licença</span>
-        <dl class="ct-dados"><dt>Plano</dt><dd>${c.plano ? `${esc(c.plano.nome)} · R$ ${c.plano.preco}/mês` : c.admin ? "Administração" : "Sem plano (50 conversas e 5 montagens por mês)"}</dd>
+        <dl class="ct-dados"><dt>Plano</dt><dd>${c.plano ? `${esc(c.plano.nome)} · ${preco(c.plano)}/mês` : c.admin ? "Administração" : "Sem plano (50 conversas e 5 montagens por mês)"}</dd>
           <dt>E-mail</dt><dd>${esc(c.email)}</dd>${c.empresa ? `<dt>Empresa</dt><dd>${esc(c.empresa)}</dd>` : ""}
-          <dt>Válida até</dt><dd>${c.validade ? dataLonga(c.validade) : "Enquanto a assinatura estiver ativa"}</dd></dl>
+          <dt>Válida até</dt><dd>${c.validade ? dataLonga(c.validade) : "Enquanto a assinatura estiver ativa"}</dd>
+          ${c.vitalicio ? `<dt>Download</dt><dd>Os agentes no seu Claude são seus para sempre. Se a assinatura acabar, a conta volta para o plano No seu Claude.</dd>` : ""}</dl>
         ${mudar ? `<div class="ct-acoes">${mudar}</div>` : ""}</div>
     </div>
     <div class="titulo-sec"><div><span class="kick">Os planos</span><h2>Todos têm o Shepherd e as sete ovelhas</h2></div></div>
@@ -1163,6 +1201,14 @@ function cartaoLimite(a, j) {
 }
 
 async function abaConversar(a, el, conversaId = null, opcoes = {}) {
+  if (estado.eu.so_claude) {
+    el.innerHTML = `<div class="cartao chat-off"><span class="kick">Conversar</span><h3 style="font-size:24px">Converse com ${a.slug === "shepherd" ? "o Shepherd" : "a " + esc(a.nome)} no seu Claude.</h3>
+      <p>Com o download, as conversas são no seu Claude, à vontade. Conversar aqui no portal é dos planos mensais.</p>
+      <button class="btn" data-ir-aba="instalar">Instalar no Claude ${I.seta}</button> <a class="btn sec" href="/conta" data-ir>Ver os planos</a></div>
+      ${estado.eu.ponte ? cartaoPonte(estado.eu.ponte) : ""}`;
+    $("[data-ir-aba]", el).onclick = () => mostraAba(a, "instalar");
+    return;
+  }
   const info = await api(`/api/agentes/${a.slug}/conversas`);
   if (!info.ia) {
     el.innerHTML = `<div class="cartao chat-off"><span class="kick">Conversar</span><h3 style="font-size:24px">Use ${a.slug === "shepherd" ? "o Shepherd" : "a " + esc(a.nome)} no seu Claude.</h3>
@@ -1287,6 +1333,39 @@ async function abaConversar(a, el, conversaId = null, opcoes = {}) {
 
 // ---------- Admin ----------
 // O caminho dos clientes: quantos chegaram a cada etapa, e quantos pararam (para ligar).
+// A venda do download: os links de pagamento único do Asaas, os preços e o modo. Nada vale até apertar um botão.
+function cartaoLancamento(lc, d) {
+  const vendidos = d.licencas.filter((l) => l.vitalicio).length, pontes = d.licencas.filter((l) => l.ponte_em).length;
+  const fim = lc.lancamento.ate ? lc.lancamento.ate.split("-").reverse().join("/") : "";
+  const estado = { desligado: ["cinza", "Desligado"], normal: ["verde", "Normal ativo"], lancamento: ["verde", `Lançamento ativo${fim ? " até " + fim : ""}`] }[lc.modo_atual];
+  const venceu = lc.modo === "lancamento" && lc.modo_atual === "normal";
+  const ponte = lc.ponte.url ? ` Quem tem o download vê o convite do 1º mês do Essencial por R$ ${esc(lc.ponte.preco)}, uma vez.` : " Sem o link do 1º mês, o convite não aparece.";
+  const regra = { desligado: "Nenhuma oferta do download vale agora.", normal: `O download por R$ ${esc(lc.normal.preco)}.${ponte}`,
+    lancamento: `O download por R$ ${esc(lc.lancamento.preco)}${fim ? ` até ${fim}` : ""}.${ponte}` }[lc.modo_atual];
+  const botao = (modo, txt, cls = "") => `<button type="submit" class="btn ${cls}" data-modo="${modo}" ${lc.modo === modo ? "disabled" : ""}>${lc.modo === modo ? "✓ " : ""}${txt}</button>`;
+  return `<form class="cartao lanc" id="lancamento" style="margin-bottom:18px"><div class="lanc-topo"><span class="kick">Venda do download · No seu Claude</span>
+      <span class="selo ${estado[0]}">${estado[1]}</span>${venceu ? `<span class="selo cinza">O lançamento acabou em ${fim}</span>` : ""}
+      <small>${vendidos} ${vendidos === 1 ? "download" : "downloads"} · ${pontes} ${pontes === 1 ? "usou" : "usaram"} o 1º mês</small></div>
+    <p class="lanc-txt"><b>Agora:</b> ${regra} Crie no Asaas links de <b>pagamento único</b> e cole aqui. Quem paga o download recebe a licença do plano No seu Claude, para sempre. A regra só muda quando você aperta um botão; os pagamentos dos links daqui valem em qualquer modo.${d.vendas.asaas ? "" : " <b>A venda pelo Asaas está desligada:</b> sem ela, nenhum pagamento vira licença."}</p>
+    <div class="lanc-bloco"><b>Normal</b>
+      <div class="lanc-linha n2">
+        <label class="campo"><span>Link do download (Asaas)</span><input name="normal_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.normal.url)}"></label>
+        <label class="campo"><span>Preço</span><input name="normal_preco" placeholder="97,00" value="${esc(lc.normal.preco)}"></label>
+      </div></div>
+    <div class="lanc-bloco"><b>Lançamento</b>
+      <div class="lanc-linha n3">
+        <label class="campo"><span>Link do download (Asaas)</span><input name="lanc_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.lancamento.url)}"></label>
+        <label class="campo"><span>Preço</span><input name="lanc_preco" placeholder="37,90" value="${esc(lc.lancamento.preco)}"></label>
+        <label class="campo"><span>Último dia</span><input name="ate" type="date" value="${esc(lc.lancamento.ate)}"></label>
+      </div><small class="lanc-dica">Depois do último dia, vale o normal sozinho. Vazio: até você trocar.</small></div>
+    <div class="lanc-bloco"><b>1º mês do Essencial · para quem tem o download, no normal e no lançamento</b>
+      <div class="lanc-linha n2">
+        <label class="campo"><span>Link do 1º mês (Asaas)</span><input name="ponte_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.ponte.url)}"></label>
+        <label class="campo"><span>Preço do 1º mês</span><input name="ponte_preco" placeholder="37,90" value="${esc(lc.ponte.preco)}"></label>
+      </div><small class="lanc-dica">Uma vez por cliente. Depois do 1º mês, o Essencial segue por R$ ${esc(String(d.planos.essencial?.preco ?? ""))}/mês, ou o cliente volta para o seu Claude. Apague o link para tirar o convite.</small></div>
+    <div class="lanc-acoes">${botao("lancamento", "Ativar lançamento")}${botao("normal", "Ativar normal", "sec")}${botao("desligado", "Desligar", "fantasma")}<button type="submit" class="btn fantasma" data-modo="">Só salvar os links</button></div></form>`;
+}
+
 function funilHtml(d) {
   const f = d.funil || [], topo = f[0]?.contas || 0;
   if (!topo) return "";
@@ -1297,7 +1376,7 @@ function funilHtml(d) {
 
 async function telaAdmin() {
   await carregaRebanho();
-  const [d, ls] = await Promise.all([api("/api/admin/licencas"), api("/api/admin/lista").catch(() => ({ lista: [] }))]);
+  const [d, ls, lc] = await Promise.all([api("/api/admin/licencas"), api("/api/admin/lista").catch(() => ({ lista: [] })), api("/api/admin/lancamento").catch(() => null)]);
   const data = (x) => (x ? new Date(x).toLocaleDateString("pt-BR") : "—");
   const zapFmt = (z) => (z ? z.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3") : "—");
   // A lista de espera da oferta da Loja: quem pediu, para mandar o link no lançamento.
@@ -1310,13 +1389,14 @@ async function telaAdmin() {
     <p>${d.vendas.asaas ? "Quem compra pelo Asaas recebe a licença e o código por e-mail, sem você fazer nada. " : ""}${d.vendas.email ? "Ao criar uma licença ou gerar um código novo aqui, o código também vai por e-mail ao cliente." : "Crie a licença com o e-mail da compra e mande o código de ativação ao cliente junto com o link do portal."} O código vale 14 dias.</p>
     <div class="lista-ovelhas" style="margin-top:14px"><span class="selo ${d.vendas.asaas ? "verde" : "cinza"}">Venda pelo Asaas ${d.vendas.asaas ? "ligada" : "desligada"}</span><span class="selo ${d.vendas.email ? "verde" : "cinza"}">E-mail pelo Resend ${d.vendas.email ? "ligado" : "desligado"}</span></div>
     <div class="adm-zera"><div><b>Testar do zero</b><span>Recomeça a sua conta: o que foi feito fica guardado em Minha empresa, em Ciclos anteriores, e você volta ao Começar. O login continua.</span></div><button class="btn sec peq" id="recomeca-eu">Recomeçar a minha conta</button></div></section>
+    ${lc ? cartaoLancamento(lc, d) : ""}
     <form class="cartao" id="nova-lic" style="margin-bottom:18px"><span class="kick">Nova licença</span>
       <div class="form-linha" style="margin-top:12px">
         <label class="campo"><span>E-mail da compra</span><input name="email" type="email" required></label>
         <label class="campo"><span>Nome</span><input name="nome"></label>
         <label class="campo"><span>Empresa</span><input name="empresa"></label>
         <label class="campo"><span>Válida até</span><input name="validade" type="date"></label>
-        <label class="campo"><span>Plano</span><select name="plano"><option value="">Sem plano</option>${Object.entries(d.planos).map(([k, p]) => `<option value="${k}">${esc(p.nome)} · R$ ${p.preco}</option>`).join("")}</select></label>
+        <label class="campo"><span>Plano</span><select name="plano"><option value="">Sem plano</option>${Object.entries(d.planos).map(([k, p]) => `<option value="${k}">${esc(p.nome)} · R$ ${esc(p.preco_txt || String(p.preco))}${p.unico ? " (único)" : ""}</option>`).join("")}</select></label>
         <button class="btn" type="submit">Criar</button>
       </div><div id="codigo-novo"></div></form>
     ${funilHtml(d)}
@@ -1326,6 +1406,7 @@ async function telaAdmin() {
       <td>${l.asaas ? '<small>Asaas</small><br>' : ""}${!l.ativa ? '<span class="selo cinza">Suspensa</span>' : l.ativada ? '<span class="selo verde">Ativa</span>' : '<span class="selo ambar">Aguardando ativação</span>'}${l.codigo_pendente ? '<br><small>código pendente</small>' : ""}</td>
       <td class="adm-onde"><span>${esc(l.jornada.texto)}</span>${l.jornada.parado ? `<span class="selo vermelho">${esc(l.jornada.parado)}</span>` : ""}${l.etapas ? `<small>Claude: ${l.etapas}/${d.total_etapas} etapas</small>` : ""}</td>
       <td class="adm-plano"><select data-plano="${l.id}"><option value="">Sem plano</option>${Object.entries(d.planos).map(([k, p]) => `<option value="${k}" ${l.assinatura === k ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>
+        ${l.vitalicio ? `<small><b>Download</b>${l.plano_efetivo !== l.assinatura ? " · assinatura vencida, vale o No seu Claude" : ""}${l.ponte_em ? ` · 1º mês em ${data(l.ponte_em)}` : ""}</small>` : ""}
         <small>${l.franquia.usadas} de ${l.franquia.limite} conversas${l.franquia.extras ? ` (${l.franquia.extras} extras)` : ""} · plano refeito ${l.franquia.refeitos}/${l.franquia.refazer}</small>
         <button class="btn fantasma peq" data-extras="${l.id}">+${d.pacote.conversas} conversas</button></td>
       <td><span class="adm-custo${l.custo_pct !== null && l.custo_pct > 20 ? " alto" : ""}">R$ ${l.custo_mes.toFixed(2).replace(".", ",")}</span>${l.custo_pct !== null ? `<small>${l.custo_pct}% do plano</small>` : ""}</td><td>${data(l.validade)}</td><td>${data(l.ultimo_acesso)}</td>
@@ -1346,6 +1427,18 @@ async function telaAdmin() {
     a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
     a.download = "lista-de-espera.csv"; a.click();
   };
+  $("#lancamento")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target)), modo = e.submitter?.dataset.modo || undefined;
+    const msg = { lancamento: "Lançamento ativo.", normal: "Venda normal ativa.", desligado: "Venda do download desligada." }[modo] || "Links salvos.";
+    if (modo && !confirm({ lancamento: "Ativar o lançamento agora? Vale na hora para todos os clientes.", normal: "Ativar a regra normal agora? O download volta para o preço normal.", desligado: "Desligar a venda do download?" }[modo])) return;
+    try {
+      await api("/api/admin/lancamento", { method: "PUT", body: { modo, normal: { url: f.normal_url, preco: f.normal_preco },
+        lancamento: { url: f.lanc_url, preco: f.lanc_preco, ate: f.ate }, ponte: { url: f.ponte_url, preco: f.ponte_preco } } });
+      estado.eu = await api("/api/eu");
+      await telaAdmin(); aviso(msg);
+    } catch (err) { aviso(err.message); }
+  });
   $("#nova-lic").addEventListener("submit", async (e) => {
     e.preventDefault();
     try { const r = await api("/api/admin/licencas", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); await telaAdmin(); mostra(r); }

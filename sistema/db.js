@@ -240,6 +240,18 @@ export async function criaSchema() {
     CREATE INDEX IF NOT EXISTS ciclos_licenca ON ciclos(licenca_id, criado_em DESC);
     -- Os planos de assinatura (assinatura.js): o plano da licença, o que conta na franquia e os pacotes extras.
     ALTER TABLE licencas ADD COLUMN IF NOT EXISTS plano TEXT;
+    -- O download (plano No seu Claude): comprado uma vez, vale para sempre, mesmo depois de uma assinatura acabar.
+    -- ponte_em: quando o cliente do download usou o primeiro mês do Essencial com desconto (uma vez só).
+    ALTER TABLE licencas ADD COLUMN IF NOT EXISTS vitalicio BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE licencas ADD COLUMN IF NOT EXISTS ponte_em TIMESTAMPTZ;
+    -- O e-mail "seu 1º mês acaba em 3 dias" já foi (uma vez só).
+    ALTER TABLE licencas ADD COLUMN IF NOT EXISTS aviso_ponte_em TIMESTAMPTZ;
+    -- Configurações feitas na Administração (ex.: 'lancamento': os links e preços do download e do 1º mês).
+    CREATE TABLE IF NOT EXISTS config (
+      chave         TEXT PRIMARY KEY,
+      valor         JSONB NOT NULL,
+      atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
     ALTER TABLE conversas ADD COLUMN IF NOT EXISTS contexto TEXT;
     CREATE TABLE IF NOT EXISTS usos (
       id          SERIAL PRIMARY KEY,

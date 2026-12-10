@@ -2,6 +2,7 @@
 import { scrypt, randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { q } from "./db.js";
+import { planoEfetivo } from "./assinatura.js";
 
 const scryptP = promisify(scrypt);
 export const COOKIE = "rebanho_sessao";
@@ -63,10 +64,13 @@ export async function sessao(req, _res, next) {
   const token = lerCookie(req, COOKIE);
   if (token) {
     const { rows } = await q(
-      `SELECT l.id, l.email, l.nome, l.empresa, l.validade, l.plano FROM sessoes s JOIN licencas l ON l.id = s.licenca_id
-        WHERE s.token_hash = $1 AND s.expira > now() AND l.ativa AND (l.validade IS NULL OR l.validade >= current_date)`,
+      `SELECT l.id, l.email, l.nome, l.empresa, l.validade, l.plano, l.vitalicio, l.ponte_em,
+          (l.validade IS NOT NULL AND l.validade < current_date) AS vencida
+        FROM sessoes s JOIN licencas l ON l.id = s.licenca_id
+        WHERE s.token_hash = $1 AND s.expira > now() AND l.ativa AND (l.vitalicio OR l.validade IS NULL OR l.validade >= current_date)`,
       [sha(token)]);
-    if (rows[0]) req.licenca = { ...rows[0], admin: ehAdmin(rows[0].email) };
+    // O plano que vale hoje (planoEfetivo): quem tem o download e deixou a assinatura acabar volta para o No seu Claude.
+    if (rows[0]) req.licenca = { ...rows[0], plano: planoEfetivo(rows[0]), plano_gravado: rows[0].plano, admin: ehAdmin(rows[0].email) };
   }
   next();
 }

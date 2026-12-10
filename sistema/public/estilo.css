@@ -1703,3 +1703,13 @@ li.aberto .ac-seta{transform:rotate(90deg)}
 .lj-of-ok{display:inline-flex;align-items:center;gap:8px;margin-top:8px;background:rgba(95,224,168,.16);color:#5fe0a8;font-weight:700;padding:10px 16px;border-radius:999px}
 .bv .lj-of-ok{margin-top:0;background:var(--verde-bg);color:var(--verde)}
 .adm-lista-topo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+/* Administração → Lançamento e o convite do 1º mês (a ponte) */
+.lanc-topo{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.lanc-topo small{color:var(--apagado);margin-left:auto}
+.lanc-txt{color:var(--suave);margin:10px 0 14px;max-width:900px}
+.lanc-linha{display:grid;grid-template-columns:2fr 1fr 2fr 1fr 1.2fr;gap:10px;align-items:end}.lanc-linha.n2{grid-template-columns:2fr 1fr}.lanc-linha.n3{grid-template-columns:2fr 1fr 1.2fr}.lanc-linha .campo{margin:0}
+.lanc-bloco{border-top:1px solid var(--linha);padding:14px 0}.lanc-bloco>b{display:block;margin-bottom:10px;color:var(--marinho)}.lanc-dica{display:block;color:var(--apagado);font-size:12px;margin-top:8px}
+.lanc-acoes{display:flex;flex-wrap:wrap;gap:10px;border-top:1px solid var(--linha);padding-top:14px}.lanc-acoes .btn[disabled]{opacity:.6;cursor:default}
+.ponte{border:2px solid var(--indigo);margin-bottom:18px}.ponte h3{font-size:22px;margin:6px 0 6px}.ponte p{color:var(--suave);margin:0 0 14px;max-width:760px}
+.ct-pl .btn{margin-top:14px}
+@media (max-width:900px){.lanc-linha{grid-template-columns:1fr}}
