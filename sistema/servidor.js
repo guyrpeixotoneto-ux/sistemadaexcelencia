@@ -516,18 +516,19 @@ app.get("/api/admin/lancamento", exige, exigeAdmin, (_req, res) => res.json({ ..
 app.put("/api/admin/lancamento", exige, exigeAdmin, assincrono(async (req, res) => {
   const b = req.body || {}, antes = lancamento();
   const n = { ...antes.normal, ...(b.normal || {}) }, l = { ...antes.lancamento, ...(b.lancamento || {}) }, pt = { ...antes.ponte, ...(b.ponte || {}) };
-  const aulas = { ...antes.aulas, ...(b.aulas || {}) };
+  const aulas = { ...antes.aulas, ...(b.aulas || {}) }, pacote = { ...antes.pacote, ...(b.pacote || {}) };
+  const planos = Object.fromEntries(Object.entries(antes.planos).map(([k, p]) => [k, { ...p, ...(b.planos?.[k] || {}) }]));
   if (aulas.url && !/^https:\/\/\S+$/i.test(String(aulas.url).trim())) return res.status(400).json({ erro: "O link das aulas precisa começar com https://." });
   const modo = b.modo === undefined ? antes.modo : b.modo;
   if (!MODOS.includes(modo)) return res.status(400).json({ erro: "Modo inválido." });
-  const urls = [n.url, l.url, pt.url].map((u) => String(u || "").trim());
+  const urls = [n.url, l.url, pt.url, pacote.url, ...Object.values(planos).map((p) => p.url)].map((u) => String(u || "").trim());
   if (urls.some((u) => u && !/^https:\/\/\S+$/i.test(u))) return res.status(400).json({ erro: "Cole o endereço completo do link de pagamento do Asaas (começa com https://)." });
   const ids = urls.filter(Boolean).map(idDoLink);
   if (new Set(ids).size !== ids.length) return res.status(400).json({ erro: "Cada link precisa ser um link diferente no Asaas." });
   if (modo === "normal" && !urls[0]) return res.status(400).json({ erro: "Para ativar o normal, cole o link do download pelo preço normal." });
   if (modo === "lancamento" && !urls[1]) return res.status(400).json({ erro: "Para ativar o lançamento, cole o link do download de lançamento." });
   const ativado_em = modo !== antes.modo ? new Date().toISOString() : antes.ativado_em;
-  await salvaLancamento({ modo, ativado_em, normal: n, lancamento: l, ponte: pt, aulas });
+  await salvaLancamento({ modo, ativado_em, normal: n, lancamento: l, ponte: pt, aulas, planos, pacote });
   res.json({ ...lancamento(), modo_atual: modoAtual() });
 }));
 
@@ -798,7 +799,7 @@ export async function avisaFimDaPonte(portal = "") {
     const dia = l.validade.split("-").reverse().slice(0, 2).join("/");
     const link = urlDoPlano(PONTE_PLANO) || (portal ? `${portal}/conta` : "");
     const assunto = `Seu 1º mês do ${essencial.nome} acaba em ${dia}`;
-    const frase = `O seu 1º mês do ${essencial.nome} acaba em ${dia}. Para o Shepherd e as ovelhas continuarem trabalhando por você no portal (o plano, a rodada da semana e as conversas), assine o ${essencial.nome} por R$ ${essencial.preco}/mês.`;
+    const frase = `O seu 1º mês do ${essencial.nome} acaba em ${dia}. Para o Shepherd e as ovelhas continuarem trabalhando por você no portal (o plano, a rodada da semana e as conversas), assine o ${essencial.nome} por R$ ${essencial.preco_txt}/mês.`;
     const fica = "Se preferir não assinar, tudo bem: a conta volta para o plano No seu Claude, e o download continua seu, para sempre.";
     try {
       await enviaEmail({

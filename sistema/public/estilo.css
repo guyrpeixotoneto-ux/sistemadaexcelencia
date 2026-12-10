@@ -1722,3 +1722,6 @@ li.aberto .ac-seta{transform:rotate(90deg)}
 .aulas-passos div{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);border-radius:18px;padding:18px}
 .aulas-passos b{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:#b9b0ff}.aulas-passos h4{color:#fff;margin:6px 0 4px;font-size:17px}.aulas-passos p{margin:0;color:#d6d1ff;font-size:13.5px;line-height:1.45}
 @media (max-width:900px){.aulas-cartao,.aulas-passos{grid-template-columns:1fr}}
+.lanc-secao{border-top:2px solid var(--linha);padding-top:18px;margin-top:8px}.lanc-secao h3{font-size:19px;margin:0 0 4px}
+.lanc-secao h3 small,.lanc-bloco b small{font-size:12px;font-weight:500;color:var(--apagado);margin-left:8px;letter-spacing:0}
+.lanc-secao>.lanc-linha{margin-top:10px}.lanc-secao .lanc-acoes{border-top:0;padding-top:4px}

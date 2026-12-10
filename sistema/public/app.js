@@ -1347,39 +1347,52 @@ async function abaConversar(a, el, conversaId = null, opcoes = {}) {
 // ---------- Admin ----------
 // O caminho dos clientes: quantos chegaram a cada etapa, e quantos pararam (para ligar).
 // A venda do download: os links de pagamento único do Asaas, os preços e o modo. Nada vale até apertar um botão.
+// Vendas: todos os links de pagamento e preços num lugar só. O download tem modo (desligado, normal ou
+// lançamento), que só muda pelo botão; as assinaturas, o pacote e as aulas valem assim que salvos.
 function cartaoLancamento(lc, d) {
   const vendidos = d.licencas.filter((l) => l.vitalicio).length, pontes = d.licencas.filter((l) => l.ponte_em).length;
   const fim = lc.lancamento.ate ? lc.lancamento.ate.split("-").reverse().join("/") : "";
-  const estado = { desligado: ["cinza", "Desligado"], normal: ["verde", "Normal ativo"], lancamento: ["verde", `Lançamento ativo${fim ? " até " + fim : ""}`] }[lc.modo_atual];
+  const estado = { desligado: ["cinza", "Download desligado"], normal: ["verde", "Download: normal ativo"], lancamento: ["verde", `Download: lançamento ativo${fim ? " até " + fim : ""}`] }[lc.modo_atual];
   const venceu = lc.modo === "lancamento" && lc.modo_atual === "normal";
   const ponte = lc.ponte.url ? ` Quem tem o download vê o convite do 1º mês do Essencial por R$ ${esc(lc.ponte.preco)}, uma vez.` : " Sem o link do 1º mês, o convite não aparece.";
   const regra = { desligado: "Nenhuma oferta do download vale agora.", normal: `O download por R$ ${esc(lc.normal.preco)}.${ponte}`,
     lancamento: `O download por R$ ${esc(lc.lancamento.preco)}${fim ? ` até ${fim}` : ""}.${ponte}` }[lc.modo_atual];
   const botao = (modo, txt, cls = "") => `<button type="submit" class="btn ${cls}" data-modo="${modo}" ${lc.modo === modo ? "disabled" : ""}>${lc.modo === modo ? "✓ " : ""}${txt}</button>`;
-  return `<form class="cartao lanc" id="lancamento" style="margin-bottom:18px"><div class="lanc-topo"><span class="kick">Venda do download · No seu Claude</span>
+  const campoLink = (nome, valor, rot = "Link de pagamento") => `<label class="campo"><span>${rot}</span><input name="${nome}" type="url" placeholder="https://..." value="${esc(valor || "")}"></label>`;
+  const campoPreco = (nome, valor, ph, rot = "Preço") => `<label class="campo"><span>${rot}</span><input name="${nome}" placeholder="${ph}" value="${esc(valor || "")}"></label>`;
+  const assinantes = (k) => d.licencas.filter((l) => l.assinatura === k && l.plano_efetivo === k).length;
+  return `<form class="cartao lanc" id="lancamento" style="margin-bottom:18px"><div class="lanc-topo"><span class="kick">Vendas</span>
       <span class="selo ${estado[0]}">${estado[1]}</span>${venceu ? `<span class="selo cinza">O lançamento acabou em ${fim}</span>` : ""}
       <small>${vendidos} ${vendidos === 1 ? "download" : "downloads"} · ${pontes} ${pontes === 1 ? "usou" : "usaram"} o 1º mês</small></div>
-    <p class="lanc-txt"><b>Agora:</b> ${regra} Crie no Asaas links de <b>pagamento único</b> e cole aqui. Quem paga o download recebe a licença do plano No seu Claude, para sempre. A regra só muda quando você aperta um botão; os pagamentos dos links daqui valem em qualquer modo.${d.vendas.asaas ? "" : " <b>A venda pelo Asaas está desligada:</b> sem ela, nenhum pagamento vira licença."}</p>
-    <div class="lanc-bloco"><b>Normal</b>
-      <div class="lanc-linha n2">
-        <label class="campo"><span>Link do download (Asaas)</span><input name="normal_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.normal.url)}"></label>
-        <label class="campo"><span>Preço</span><input name="normal_preco" placeholder="97,00" value="${esc(lc.normal.preco)}"></label>
-      </div></div>
-    <div class="lanc-bloco"><b>Lançamento</b>
-      <div class="lanc-linha n3">
-        <label class="campo"><span>Link do download (Asaas)</span><input name="lanc_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.lancamento.url)}"></label>
-        <label class="campo"><span>Preço</span><input name="lanc_preco" placeholder="37,90" value="${esc(lc.lancamento.preco)}"></label>
-        <label class="campo"><span>Último dia</span><input name="ate" type="date" value="${esc(lc.lancamento.ate)}"></label>
-      </div><small class="lanc-dica">Depois do último dia, vale o normal sozinho. Vazio: até você trocar.</small></div>
-    <div class="lanc-bloco"><b>1º mês do Essencial · para quem tem o download, no normal e no lançamento</b>
-      <div class="lanc-linha n2">
-        <label class="campo"><span>Link do 1º mês (Asaas)</span><input name="ponte_url" type="url" placeholder="https://www.asaas.com/c/..." value="${esc(lc.ponte.url)}"></label>
-        <label class="campo"><span>Preço do 1º mês</span><input name="ponte_preco" placeholder="37,90" value="${esc(lc.ponte.preco)}"></label>
-      </div><small class="lanc-dica">Uma vez por cliente. Depois do 1º mês, o Essencial segue por R$ ${esc(String(d.planos.essencial?.preco ?? ""))}/mês, ou o cliente volta para o seu Claude. Apague o link para tirar o convite.</small></div>
-    <div class="lanc-bloco"><b>Aulas de implementação · para todos os clientes</b>
-      <div class="lanc-linha n2"><label class="campo"><span>Link das aulas</span><input name="aulas_url" type="url" placeholder="https://..." value="${esc(lc.aulas?.url || "")}"></label><span></span></div>
-      <small class="lanc-dica">O portal mostra as aulas em destaque em Seus agentes, no Painel e em Usar no seu Claude. Sem link, aparece “em breve”. Vale também com a venda desligada.</small></div>
-    <div class="lanc-acoes">${botao("lancamento", "Ativar lançamento")}${botao("normal", "Ativar normal", "sec")}${botao("desligado", "Desligar", "fantasma")}<button type="submit" class="btn fantasma" data-modo="">Só salvar os links</button></div></form>`;
+    <p class="lanc-txt">Todos os links de pagamento e preços do portal ficam aqui. O preço é o que o cliente vê no portal: deixe igual ao do link. ${d.vendas.asaas ? "" : " <b>O recebimento dos pagamentos está desligado:</b> sem ele, nenhum pagamento vira licença."}</p>
+
+    <div class="lanc-secao"><h3>Download · No seu Claude <small>pagamento único, para sempre</small></h3>
+      <p class="lanc-txt"><b>Agora:</b> ${regra} A regra só muda quando você aperta um botão; os pagamentos dos links daqui valem em qualquer modo.</p>
+      <div class="lanc-bloco"><b>Normal</b>
+        <div class="lanc-linha n2">${campoLink("normal_url", lc.normal.url)}${campoPreco("normal_preco", lc.normal.preco, "97,00")}</div></div>
+      <div class="lanc-bloco"><b>Lançamento</b>
+        <div class="lanc-linha n3">${campoLink("lanc_url", lc.lancamento.url)}${campoPreco("lanc_preco", lc.lancamento.preco, "37,90")}
+          <label class="campo"><span>Último dia</span><input name="ate" type="date" value="${esc(lc.lancamento.ate)}"></label></div>
+        <small class="lanc-dica">Depois do último dia, vale o normal sozinho. Vazio: até você trocar.</small></div>
+      <div class="lanc-bloco"><b>1º mês do Essencial · para quem tem o download, no normal e no lançamento</b>
+        <div class="lanc-linha n2">${campoLink("ponte_url", lc.ponte.url)}${campoPreco("ponte_preco", lc.ponte.preco, "37,90", "Preço do 1º mês")}</div>
+        <small class="lanc-dica">Pagamento único, uma vez por cliente. Depois do 1º mês, o Essencial segue pelo preço da assinatura, ou o cliente volta para o seu Claude. Apague o link para tirar o convite.</small></div>
+      <div class="lanc-acoes">${botao("lancamento", "Ativar lançamento")}${botao("normal", "Ativar normal", "sec")}${botao("desligado", "Desligar o download", "fantasma")}</div></div>
+
+    <div class="lanc-secao"><h3>Assinaturas mensais <small>valem assim que salvas</small></h3>
+      ${["essencial", "crescimento", "rede"].map((k) => `<div class="lanc-bloco"><b>${esc(d.planos[k]?.nome || k)} <small>${assinantes(k)} ${assinantes(k) === 1 ? "assinante" : "assinantes"}</small></b>
+        <div class="lanc-linha n2">${campoLink(`plano_${k}_url`, lc.planos[k].url, "Link da assinatura")}${campoPreco(`plano_${k}_preco`, lc.planos[k].preco, "97", "Preço por mês")}</div></div>`).join("")}
+      <small class="lanc-dica">O link da assinatura é o botão “Assinar o…” em Minha assinatura e no e-mail do fim do 1º mês; quem paga por ele entra no plano.</small></div>
+
+    <div class="lanc-secao"><h3>Pacote de +10 conversas <small>pagamento único, vale no mês</small></h3>
+      <div class="lanc-linha n2">${campoLink("pacote_url", lc.pacote.url)}${campoPreco("pacote_preco", lc.pacote.preco, "19")}</div>
+      <small class="lanc-dica">Aparece para o assinante quando as conversas do mês acabam.</small></div>
+
+    <div class="lanc-secao"><h3>Aulas de implementação <small>para todos os clientes</small></h3>
+      <div class="lanc-linha n2">${campoLink("aulas_url", lc.aulas?.url, "Link das aulas")}<span></span></div>
+      <small class="lanc-dica">O portal mostra as aulas em destaque em Seus agentes, no Painel e em Usar no seu Claude. Sem link, aparece “em breve”.</small></div>
+
+    <div class="lanc-acoes"><button type="submit" class="btn" data-modo="">Salvar</button></div></form>`;
 }
 
 function funilHtml(d) {
@@ -1446,11 +1459,13 @@ async function telaAdmin() {
   $("#lancamento")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target)), modo = e.submitter?.dataset.modo || undefined;
-    const msg = { lancamento: "Lançamento ativo.", normal: "Venda normal ativa.", desligado: "Venda do download desligada." }[modo] || "Links salvos.";
-    if (modo && !confirm({ lancamento: "Ativar o lançamento agora? Vale na hora para todos os clientes.", normal: "Ativar a regra normal agora? O download volta para o preço normal.", desligado: "Desligar a venda do download?" }[modo])) return;
+    const msg = { lancamento: "Lançamento ativo.", normal: "Venda normal ativa.", desligado: "Venda do download desligada." }[modo] || "Vendas salvas.";
+    if (modo && !confirm({ lancamento: "Ativar o lançamento agora? Vale na hora para todos os clientes.", normal: "Ativar a regra normal agora? O download volta para o preço normal.", desligado: "Desligar a venda do download? As assinaturas continuam." }[modo])) return;
     try {
       await api("/api/admin/lancamento", { method: "PUT", body: { modo, normal: { url: f.normal_url, preco: f.normal_preco },
-        lancamento: { url: f.lanc_url, preco: f.lanc_preco, ate: f.ate }, ponte: { url: f.ponte_url, preco: f.ponte_preco }, aulas: { url: f.aulas_url } } });
+        lancamento: { url: f.lanc_url, preco: f.lanc_preco, ate: f.ate }, ponte: { url: f.ponte_url, preco: f.ponte_preco }, aulas: { url: f.aulas_url },
+        planos: Object.fromEntries(["essencial", "crescimento", "rede"].map((k) => [k, { url: f[`plano_${k}_url`], preco: f[`plano_${k}_preco`] }])),
+        pacote: { url: f.pacote_url, preco: f.pacote_preco } } });
       estado.eu = await api("/api/eu");
       await telaAdmin(); aviso(msg);
     } catch (err) { aviso(err.message); }

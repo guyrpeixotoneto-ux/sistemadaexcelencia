@@ -8,10 +8,11 @@ import { q } from "./db.js";
 const env = (k, padrao = "") => (process.env[k] || padrao).trim();
 const num = (k, padrao) => (Number.isFinite(Number(process.env[k])) && process.env[k] !== "" && process.env[k] !== undefined ? Number(process.env[k]) : padrao);
 
+// Os preços dos mensais e do pacote são os padrões: a Administração (Vendas) pode trocar (ver aplica).
 export const PLANOS = {
-  essencial: { nome: "Essencial", preco: 97, conversas: 20, refazer: 3 },
-  crescimento: { nome: "Crescimento", preco: 197, conversas: 50, refazer: 5 },
-  rede: { nome: "Rede", preco: 497, conversas: 100, refazer: 9 },
+  essencial: { nome: "Essencial", preco: 97, preco_txt: "97", conversas: 20, refazer: 3 },
+  crescimento: { nome: "Crescimento", preco: 197, preco_txt: "197", conversas: 50, refazer: 5 },
+  rede: { nome: "Rede", preco: 497, preco_txt: "497", conversas: 100, refazer: 9 },
   // O download: os 8 agentes no Claude do próprio cliente, pagos uma vez e para sempre.
   // Aqui no portal: baixar, instalar, Minha empresa (o CEREBRO.md) e os Materiais. A IA do portal fica para os mensais.
   claude: { nome: "No seu Claude", preco: 97, preco_txt: "97,00", conversas: 0, refazer: 0, unico: true }, // o preço vem de precoDoDownload
@@ -22,9 +23,9 @@ export const MENSAIS = Object.fromEntries(Object.entries(PLANOS).filter(([, p]) 
 const SEM_PLANO = { nome: "Sem plano", preco: 0, conversas: 50, refazer: 5 };
 
 export const mensagensPorConversa = () => num("MENSAGENS_POR_CONVERSA", 10);
-export const PACOTE_CONVERSAS = { conversas: 10, preco: 19 };
-// O link de pagamento do pacote, para o botão do cliente (o mesmo link cujo id vai em ASAAS_PACOTE).
-export const urlDoPacote = () => env("PACOTE_URL");
+export const PACOTE_CONVERSAS = { conversas: 10, preco: "19" };
+// O link de pagamento do pacote, para o botão do cliente: o de Administração → Vendas, ou o PACOTE_URL antigo.
+export const urlDoPacote = () => lancamento().pacote.url || env("PACOTE_URL");
 // Quanto vale o dólar na conta do custo da IA, e o preço do modelo por milhão de tokens.
 // O custo é um teto: a leitura do cache (bem mais barata) entra pelo preço cheio.
 const DOLAR = () => num("DOLAR", 5.5);
@@ -52,6 +53,7 @@ export const soNoClaude = (licenca) => !!licenca && !licenca.admin && licenca.pl
 export const PONTE_PLANO = "essencial";
 export const MODOS = ["desligado", "normal", "lancamento"];
 let lanc = null;
+const PRECO_PADRAO = { essencial: "97", crescimento: "197", rede: "497" };
 // O id do link vem do endereço: https://www.asaas.com/c/<id> (aceita o id puro também).
 export const idDoLink = (url) => String(url || "").trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() || "";
 const precoTxt = (s, padrao) => {
@@ -70,7 +72,13 @@ function aplica(v = {}) {
     ponte: { url: url(p.url), preco: precoTxt(p.preco, "37,90") },
     // As aulas de implementação (para todos os clientes). Sem link, o portal mostra "em breve".
     aulas: { url: url(v.aulas?.url) },
+    // As assinaturas mensais e o pacote de +10 conversas: o link de pagamento e o preço que o cliente vê.
+    planos: Object.fromEntries(Object.keys(PRECO_PADRAO).map((k) => [k, { url: url(v.planos?.[k]?.url), preco: precoTxt(v.planos?.[k]?.preco, PRECO_PADRAO[k]) }])),
+    pacote: { url: url(v.pacote?.url), preco: precoTxt(v.pacote?.preco, "19") },
   };
+  // O preço que o portal mostra (e usa na conta do custo da IA) é o daqui.
+  for (const [k, p] of Object.entries(lanc.planos)) Object.assign(PLANOS[k], { preco_txt: p.preco, preco: Number(p.preco.replace(",", ".")) || 0 });
+  PACOTE_CONVERSAS.preco = lanc.pacote.preco;
   return lanc;
 }
 export async function carregaLancamento(forcar = false) {
@@ -95,10 +103,10 @@ export const ponteNoAr = () => modoAtual() !== "desligado" && !!lancamento().pon
 // Os ids dos links que o webhook reconhece (os dois do download e o da ponte).
 export const linksDoDownload = () => [lancamento().normal.url, lancamento().lancamento.url].map(idDoLink).filter(Boolean);
 export const linkDaPonte = () => idDoLink(lancamento().ponte.url);
-// Os links de assinatura do site, para "Assinar o Essencial" depois da ponte (ou direto).
-export const urlDoPlano = (slug) => env(`SITE_LINK_${String(slug).toUpperCase()}`);
+// Os links de assinatura: os de Administração → Vendas, ou os SITE_LINK_* antigos.
+export const urlDoPlano = (slug) => lancamento().planos?.[slug]?.url || env(`SITE_LINK_${String(slug).toUpperCase()}`);
 export const ponteDe = (licenca) => (soNoClaude(licenca) && !licenca.ponte_em && ponteNoAr()
-  ? { plano: PONTE_PLANO, preco: lancamento().ponte.preco, nome: PLANOS[PONTE_PLANO].nome, cheio: PLANOS[PONTE_PLANO].preco, url: lancamento().ponte.url } : null);
+  ? { plano: PONTE_PLANO, preco: lancamento().ponte.preco, nome: PLANOS[PONTE_PLANO].nome, cheio: PLANOS[PONTE_PLANO].preco_txt, url: lancamento().ponte.url } : null);
 // O plano No seu Claude com o preço do modo que vale (para a conta do cliente e a Administração).
 export const planosComPreco = (lista = PLANOS) => Object.fromEntries(Object.entries(lista).map(([k, p]) =>
   [k, k === "claude" ? { ...p, preco_txt: precoDoDownload(), preco: Number(precoDoDownload().replace(",", ".")) || 0 } : p]));
@@ -165,10 +173,11 @@ export async function custoDoMes(licencaId) {
 export function planosDosLinks() {
   const m = {};
   for (const id of linksDoDownload()) m[id] = "claude"; // os links do download, postos em Administração
+  for (const [slug, p] of Object.entries(lancamento().planos)) if (idDoLink(p.url)) m[idDoLink(p.url)] = slug; // e os das assinaturas
   for (const par of env("ASAAS_PLANOS").split(",")) {
     const [link, slug] = par.split(":").map((s) => (s || "").trim());
     if (link && PLANOS[slug]) m[link] = slug;
   }
   return m;
 }
-export const linkDoPacote = () => env("ASAAS_PACOTE");
+export const linkDoPacote = () => idDoLink(lancamento().pacote.url) || env("ASAAS_PACOTE");
